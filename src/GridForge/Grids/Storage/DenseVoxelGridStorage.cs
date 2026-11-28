@@ -63,14 +63,11 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
     }
 
     public bool TryGetClosestVoxel(
-        VoxelGrid grid,
         VoxelIndex closestIndex,
         Vector3d position,
-        out Voxel? result,
-        out Fixed64 distanceSquared)
+        out Voxel? result)
     {
         result = Voxels![closestIndex.x, closestIndex.y, closestIndex.z];
-        distanceSquared = (result!.WorldPosition - position).MagnitudeSquared;
         return true;
     }
 

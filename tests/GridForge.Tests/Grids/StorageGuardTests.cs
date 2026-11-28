@@ -81,9 +81,8 @@ public sealed class StorageGuardTests
         Assert.Equal(0, storage.ConfiguredVoxelCount);
         Assert.False(storage.TryGetVoxel(0, 0, 0, out Voxel voxel));
         Assert.Null(voxel);
-        Assert.False(storage.TryGetClosestVoxel(grid, new VoxelIndex(0, 0, 0), Vector3d.Zero, out Voxel closest, out Fixed64 distanceSquared));
+        Assert.False(storage.TryGetClosestVoxel(new VoxelIndex(0, 0, 0), Vector3d.Zero, out Voxel closest));
         Assert.Null(closest);
-        Assert.Equal(Fixed64.MaxValue, distanceSquared);
         Assert.False(storage.TryGetScanCell(0, out ScanCell scanCell));
         Assert.Null(scanCell);
         Assert.Empty(storage.EnumerateVoxels().ToArray());
@@ -193,36 +192,11 @@ public sealed class StorageGuardTests
     }
 
     [Fact]
-    public void SparseStorage_PrivateClosestQueryHelpers_ShouldHandleCapacityAndPruningEdges()
+    public void SparseStorage_ClosestTreeCapacity_ShouldFitBothChildrenWithoutOverflow()
     {
-        int[] stack = new int[1];
-        int stackCount = 0;
-
-        InvokePushChildIfWithinBest(0, Fixed64.One, stack, ref stackCount, Fixed64.Zero);
-        Assert.Equal(0, stackCount);
-
-        InvokePushChildIfWithinBest(0, Fixed64.Zero, stack, ref stackCount, Fixed64.One);
-        Assert.Equal(1, stackCount);
-        Assert.Equal(0, stack[0]);
-
         Assert.Equal(1, InvokeGetClosestVoxelTreeCapacity(1));
         Assert.Equal(4, InvokeGetClosestVoxelTreeCapacity(2));
         Assert.Equal(int.MaxValue, InvokeGetClosestVoxelTreeCapacity(int.MaxValue));
-
-        Voxel candidate = CreateInitializedVoxel(new VoxelIndex(0, 0, 0));
-        Voxel current = CreateInitializedVoxel(new VoxelIndex(1, 0, 0));
-
-        try
-        {
-            Assert.True(InvokeIsBetterClosestVoxel(candidate, Fixed64.Zero, null, Fixed64.One));
-            Assert.True(InvokeIsBetterClosestVoxel(candidate, Fixed64.Zero, current, Fixed64.One));
-            Assert.False(InvokeIsBetterClosestVoxel(current, Fixed64.One, candidate, Fixed64.One));
-        }
-        finally
-        {
-            candidate.Reset();
-            current.Reset();
-        }
     }
 
     [Fact]
@@ -305,49 +279,6 @@ public sealed class StorageGuardTests
             ?? throw new InvalidOperationException("Could not find SparseVoxelGridStorage.GetClosestVoxelTreeCapacity.");
 
         return (int)method.Invoke(null, new object[] { voxelCapacity });
-    }
-
-    private static void InvokePushChildIfWithinBest(
-        int childIndex,
-        Fixed64 childDistanceSquared,
-        int[] stack,
-        ref int stackCount,
-        Fixed64 bestDistanceSquared)
-    {
-        MethodInfo method = typeof(SparseVoxelGridStorage).GetMethod(
-            "PushChildIfWithinBest",
-            BindingFlags.Static | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Could not find SparseVoxelGridStorage.PushChildIfWithinBest.");
-        object[] arguments = { childIndex, childDistanceSquared, stack, stackCount, bestDistanceSquared };
-
-        method.Invoke(null, arguments);
-        stackCount = (int)arguments[3];
-    }
-
-    private static bool InvokeIsBetterClosestVoxel(
-        Voxel candidate,
-        Fixed64 candidateDistanceSquared,
-        Voxel current,
-        Fixed64 currentDistanceSquared)
-    {
-        MethodInfo method = typeof(SparseVoxelGridStorage).GetMethod(
-            "IsBetterClosestVoxel",
-            BindingFlags.Static | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Could not find SparseVoxelGridStorage.IsBetterClosestVoxel.");
-
-        return (bool)method.Invoke(null, new object[] { candidate, candidateDistanceSquared, current, currentDistanceSquared });
-    }
-
-    private static Voxel CreateInitializedVoxel(VoxelIndex index)
-    {
-        Voxel voxel = new Voxel();
-        voxel.Initialize(
-            new WorldVoxelIndex(1, 1, 1, index),
-            new Vector3d(index.x, index.y, index.z),
-            scanCellKey: 0,
-            isBoundaryVoxel: false,
-            gridVersion: 1);
-        return voxel;
     }
 
     private struct CountingVoxelVisitor : IVoxelStorageVisitor

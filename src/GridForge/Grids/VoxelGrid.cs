@@ -918,17 +918,9 @@ public class VoxelGrid
     /// <param name="result">The closest physical voxel, if found.</param>
     /// <returns>True if a physical voxel was resolved; otherwise false.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryGetClosestVoxel(Vector3d position, out Voxel? result) =>
-        TryGetClosestVoxel(position, out result, out _);
-
-    internal bool TryGetClosestVoxel(
-        Vector3d position,
-        out Voxel? result,
-        out Fixed64 distanceSquared)
+    public bool TryGetClosestVoxel(Vector3d position, out Voxel? result)
     {
         result = null;
-        distanceSquared = Fixed64.MaxValue;
-
         if (!IsActive)
         {
             GridForgeLogger.Channel.Warn($"This Grid is not currently allocated.");
@@ -939,7 +931,7 @@ public class VoxelGrid
             return false;
 
         VoxelIndex closestIndex = Topology.GetClosestVoxelIndex(BoundsMin, Width, Height, Length, position);
-        return _storage!.TryGetClosestVoxel(this, closestIndex, position, out result, out distanceSquared);
+        return _storage!.TryGetClosestVoxel(closestIndex, position, out result);
     }
 
     /// <summary>

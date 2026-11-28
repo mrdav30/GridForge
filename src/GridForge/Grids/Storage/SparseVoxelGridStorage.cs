@@ -134,25 +134,20 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
     }
 
     public bool TryGetClosestVoxel(
-        VoxelGrid grid,
         VoxelIndex closestIndex,
         Vector3d position,
-        out Voxel? result,
-        out Fixed64 distanceSquared)
+        out Voxel? result)
     {
         result = null;
-        distanceSquared = Fixed64.MaxValue;
 
         if (_voxels == null || ConfiguredVoxelCount == 0)
             return false;
 
         if (TryGetVoxel(closestIndex.x, closestIndex.y, closestIndex.z, out result))
-        {
-            distanceSquared = (result!.WorldPosition - position).MagnitudeSquared;
             return true;
-        }
 
-        return TryGetClosestVoxelFromTree(position, out result, out distanceSquared);
+        result = GetClosestVoxelFromTree(position);
+        return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -416,124 +411,73 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         return false;
     }
 
-    private bool TryGetClosestVoxelFromTree(
-        Vector3d position,
-        out Voxel? result,
-        out Fixed64 distanceSquared)
+    private Voxel GetClosestVoxelFromTree(Vector3d position)
     {
-        result = null;
-        distanceSquared = Fixed64.MaxValue;
-
-        int rootNodeIndex = _closestVoxelTree!.RootNodeIndex;
-
-        SwiftBVHNode<Voxel, FixedBoundVolume>[] nodes = _closestVoxelTree.NodePool;
+        Voxel best = _voxels![0];
+        ClosestQueryDistance bestDistance = new ClosestQueryDistance(position, best.WorldPosition);
+        SwiftBVHNode<Voxel, FixedBoundVolume>[] nodes = _closestVoxelTree!.NodePool;
         EnsureClosestQueryStackCapacity(nodes.Length);
-
         int[] stack = _closestQueryStack!;
-        int stackCount = 0;
-        stack[stackCount++] = rootNodeIndex;
+        int count = 0;
+        int next = _closestVoxelTree.RootNodeIndex;
 
-        while (stackCount > 0)
+        while (true)
         {
-            int nodeIndex = stack[--stackCount];
-            ref SwiftBVHNode<Voxel, FixedBoundVolume> node = ref nodes[nodeIndex];
-            Fixed64 nodeDistanceSquared = GetDistanceSquaredToBounds(position, node.Bounds);
-            if (nodeDistanceSquared > distanceSquared)
-                continue;
-
+            ref SwiftBVHNode<Voxel, FixedBoundVolume> node = ref nodes[next];
             if (node.IsLeaf)
             {
                 Voxel candidate = node.Value;
-                Fixed64 candidateDistanceSquared = (candidate.WorldPosition - position).MagnitudeSquared;
-                if (IsBetterClosestVoxel(candidate, candidateDistanceSquared, result, distanceSquared))
+                ClosestQueryDistance distance = new ClosestQueryDistance(position, candidate.WorldPosition);
+                int comparison = distance.CompareTo(bestDistance, position);
+                if (comparison < 0 || (comparison == 0 && candidate.Index.CompareTo(best.Index) < 0))
                 {
-                    result = candidate;
-                    distanceSquared = candidateDistanceSquared;
+                    best = candidate;
+                    bestDistance = distance;
                 }
-
-                continue;
+            }
+            else
+            {
+                int near = node.LeftChildIndex;
+                int far = node.RightChildIndex;
+                Fixed64 nearDistance = GetBoundsDistanceSquared(position, nodes[near].Bounds);
+                Fixed64 farDistance = GetBoundsDistanceSquared(position, nodes[far].Bounds);
+                if (nearDistance > farDistance)
+                {
+                    (near, far) = (far, near);
+                    (nearDistance, farDistance) = (farDistance, nearDistance);
+                }
+                // Descend immediately; only the pending farther subtree needs a stack slot.
+                if (!bestDistance.Excludes(nearDistance))
+                {
+                    if (!bestDistance.Excludes(farDistance))
+                        stack[count++] = far;
+                    next = near;
+                    continue;
+                }
             }
 
-            PushClosestChildrenFirst(position, nodes, node, stack, ref stackCount, distanceSquared);
-        }
-
-        return true;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsBetterClosestVoxel(
-        Voxel candidate,
-        Fixed64 candidateDistanceSquared,
-        Voxel? current,
-        Fixed64 currentDistanceSquared)
-    {
-        if (current == null)
-            return true;
-
-        if (candidateDistanceSquared != currentDistanceSquared)
-            return candidateDistanceSquared < currentDistanceSquared;
-
-        return candidate.Index.CompareTo(current.Index) < 0;
-    }
-
-    private static void PushClosestChildrenFirst(
-        Vector3d position,
-        SwiftBVHNode<Voxel, FixedBoundVolume>[] nodes,
-        SwiftBVHNode<Voxel, FixedBoundVolume> node,
-        int[] stack,
-        ref int stackCount,
-        Fixed64 bestDistanceSquared)
-    {
-        int leftIndex = node.LeftChildIndex;
-        int rightIndex = node.RightChildIndex;
-
-        Fixed64 leftDistanceSquared = GetDistanceSquaredToBounds(position, nodes[leftIndex].Bounds);
-        Fixed64 rightDistanceSquared = GetDistanceSquaredToBounds(position, nodes[rightIndex].Bounds);
-
-        if (leftDistanceSquared <= rightDistanceSquared)
-        {
-            PushChildIfWithinBest(rightIndex, rightDistanceSquared, stack, ref stackCount, bestDistanceSquared);
-            PushChildIfWithinBest(leftIndex, leftDistanceSquared, stack, ref stackCount, bestDistanceSquared);
-        }
-        else
-        {
-            PushChildIfWithinBest(leftIndex, leftDistanceSquared, stack, ref stackCount, bestDistanceSquared);
-            PushChildIfWithinBest(rightIndex, rightDistanceSquared, stack, ref stackCount, bestDistanceSquared);
+            if (count == 0)
+                return best;
+            next = stack[--count];
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void PushChildIfWithinBest(
-        int childIndex,
-        Fixed64 childDistanceSquared,
-        int[] stack,
-        ref int stackCount,
-        Fixed64 bestDistanceSquared)
+    private static Fixed64 GetBoundsDistanceSquared(Vector3d point, FixedBoundVolume bounds)
     {
-        if (childDistanceSquared <= bestDistanceSquared)
-            stack[stackCount++] = childIndex;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static FixedBoundVolume CreateVoxelPointBounds(Voxel voxel) =>
-        new(voxel.WorldPosition, voxel.WorldPosition);
-
-    private static Fixed64 GetDistanceSquaredToBounds(Vector3d position, FixedBoundVolume bounds)
-    {
-        Fixed64 x = GetAxisDistance(position.X, bounds.Min.X, bounds.Max.X);
-        Fixed64 y = GetAxisDistance(position.Y, bounds.Min.Y, bounds.Max.Y);
-        Fixed64 z = GetAxisDistance(position.Z, bounds.Min.Z, bounds.Max.Z);
+        Fixed64 x = GetAxisDistance(point.X, bounds.Min.X, bounds.Max.X);
+        Fixed64 y = GetAxisDistance(point.Y, bounds.Min.Y, bounds.Max.Y);
+        Fixed64 z = GetAxisDistance(point.Z, bounds.Min.Z, bounds.Max.Z);
         return x * x + y * y + z * z;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Fixed64 GetAxisDistance(Fixed64 value, Fixed64 min, Fixed64 max)
-    {
-        if (value < min)
-            return min - value;
+    private static Fixed64 GetAxisDistance(Fixed64 value, Fixed64 min, Fixed64 max) =>
+        value < min ? min - value : value > max ? value - max : Fixed64.Zero;
 
-        return value > max ? value - max : Fixed64.Zero;
-    }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static FixedBoundVolume CreateVoxelPointBounds(Voxel voxel) =>
+        new(voxel.WorldPosition, voxel.WorldPosition);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int GetClosestVoxelTreeCapacity(int voxelCapacity)

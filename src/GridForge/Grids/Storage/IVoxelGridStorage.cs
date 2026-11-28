@@ -25,11 +25,9 @@ internal interface IVoxelGridStorage
     bool TryGetVoxel(int x, int y, int z, out Voxel? result);
 
     bool TryGetClosestVoxel(
-        VoxelGrid grid,
         VoxelIndex closestIndex,
         Vector3d position,
-        out Voxel? result,
-        out Fixed64 distanceSquared);
+        out Voxel? result);
 
     bool TryGetScanCell(int key, out ScanCell? result);
 

@@ -21,49 +21,13 @@ internal static class HexCoordinateUtility
     private static readonly Fixed64 RawRoundingTolerance = Fixed64.FromRaw(4096);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Vector3d AxialToWorldOffset(VoxelIndex index, GridTopologyMetrics metrics)
-    {
-        Fixed64 q = new(index.x);
-        Fixed64 r = new(index.z);
-        Fixed64 y = index.y * metrics.LayerHeight;
-
-        if (metrics.HexOrientation == HexOrientation.FlatTop)
-        {
-            return new Vector3d(
-                metrics.CellRadius * Fixed64.Three * Fixed64.Half * q,
-                y,
-                metrics.CellRadius * Sqrt3 * (r + q * Fixed64.Half));
-        }
-
-        return new Vector3d(
-            metrics.CellRadius * Sqrt3 * (q + r * Fixed64.Half),
-            y,
-            metrics.CellRadius * Fixed64.Three * Fixed64.Half * r);
-    }
+    internal static Vector3d AxialToWorldOffset(VoxelIndex index, GridTopologyMetrics metrics) =>
+        new HexPlanarBasis(metrics).GetOffset(index, metrics.LayerHeight);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static void WorldOffsetToAxial(
-        Fixed64 worldX,
-        Fixed64 worldZ,
-        GridTopologyMetrics metrics,
-        out Fixed64 q,
-        out Fixed64 r)
-    {
-        // Invert the same quantized basis used by AxialToWorldOffset. Using the
-        // ideal irrational inverse here introduces an error proportional to the
-        // address, especially when a radius is only a few raw units.
-        Fixed64 width = metrics.CellRadius * Sqrt3;
-        Fixed64 rowStep = metrics.CellRadius * Fixed64.Three * Fixed64.Half;
-        if (metrics.HexOrientation == HexOrientation.FlatTop)
-        {
-            q = worldX / rowStep;
-            r = worldZ / width - q * Fixed64.Half;
-            return;
-        }
-
-        r = worldZ / rowStep;
-        q = worldX / width - r * Fixed64.Half;
-    }
+    internal static void WorldOffsetToAxial(Fixed64 worldX, Fixed64 worldZ, GridTopologyMetrics metrics,
+        out Fixed64 q, out Fixed64 r) =>
+        new HexPlanarBasis(metrics).GetAxial(worldX, worldZ, out q, out r);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static VoxelIndex RoundAxial(Fixed64 q, Fixed64 y, Fixed64 r)

@@ -37,6 +37,17 @@ internal static class GridLatticeAxis
         return (int)Math.Clamp(index, int.MinValue, int.MaxValue);
     }
 
+    // Compare the raw remainder to the other half of the interval, preserving
+    // the nearest-even midpoint rule without rounding the quotient first.
+    internal static int ClosestIndex(Fixed64 offset, Fixed64 cellSize, int size)
+    {
+        long index = Math.DivRem(Math.Max(0L, offset.m_rawValue), cellSize.m_rawValue, out long remainder);
+        long complement = cellSize.m_rawValue - remainder;
+        if (remainder > complement || (remainder == complement && (index & 1) != 0))
+            index++;
+        return (int)Math.Min(index, size - 1);
+    }
+
     // Inclusive count between outward-snapped centers, or zero for an unsupported axis.
     internal static int GetLength(Fixed64 min, Fixed64 max, Fixed64 cellSize)
     {

@@ -22,7 +22,7 @@ internal interface IGridTopology
 
     int NeighborSlotCount { get; }
 
-    GridDimensions CalculateDimensions(Vector3d boundsMin, Vector3d boundsMax);
+    GridDimensions NormalizeConfiguration(Vector3d min, Vector3d max, out Vector3d boundsMin, out Vector3d boundsMax);
 
     (Vector3d min, Vector3d max) NormalizeBounds(Vector3d min, Vector3d max, Fixed64? padding = null);
 

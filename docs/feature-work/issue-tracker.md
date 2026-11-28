@@ -41,21 +41,7 @@ resolutions or documented investigation closures.
 
 ## Active Issues
 
-### GF-Issue-020 — Closest grid can select the farther of two distant grids
-
-**Confirmed on 2026-11-28, medium priority.** On GridForge `b220bc3c9325`
-with local FixedMathSharp `8fdf889322f1`, register two unit rectangular
-singletons at X = 100,000 and X = 50,000 in that order, both with Y = Z = 0.
-`GridWorld.TryGetClosestGrid(Vector3d.Zero, out grid)` returns the first
-grid. The exact squared distances are 10,000,000,000 and 2,500,000,000.
-Both saturate to `Fixed64.MaxValue` in the current bounds-distance comparison,
-so the farther grid wins the apparent tie. Both grids have valid center
-lattices under the [coordinate admission plan](grid-coordinate-ranges-and-sectors-plan.md).
-
-Add a public regression in both registration orders. Compare the nearest
-bounds points using an overflow-safe squared-distance comparison from
-FixedMathSharp, preserve existing ordering on genuine ties, and check the
-related closest-grid/voxel and planar callers for the same failure.
+None currently.
 
 ## Performance Investigation Queue
 
@@ -73,6 +59,7 @@ identified explicitly below.
 
 | Issue                                                                                                                                                                                                                                                | Resolved/closed | Outcome                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                    |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="gf-issue-020--closest-grid-can-select-the-farther-of-two-distant-grids"></a>GF-Issue-020 | 2026-11-28 | Closest queries order bounds and physical centers across the full coordinate range. Sparse traversal retains genuine ties. | [Reproducer and verification](grid-coordinate-ranges-and-sectors-plan.md#horizontal-hex-projection-and-gf-issue-020) |
 | <a id="gf-issue-019"></a>GF-Issue-019 | 2026-11-28 | Reentrant replacement of a grid or sparse voxel no longer delivers its predecessor's occupant or obstacle event to a new local subscriber. | [Reproduction and lifetime checks](done/world-observation-lifetimes-plan.md#gf-issue-019) |
 | <a id="gf-issue-018"></a>GF-Issue-018 | 2026-11-28 | Occupant mutations verify the receiver, registered grid and physical voxel before changing counts or tickets. Reentrant bulk removal checks the captured ticket. | [Reproduction and ownership checks](done/world-observation-lifetimes-plan.md#gf-issue-018) |
 | <a id="gf-issue-017"></a>GF-Issue-017 | 2026-11-28 | Grid registration during blocker application now requests a fresh coverage pass with the same token. Explicit removal cancels the pending pass. Four regressions verify all three physical voxels and cleanup in cached and uncached modes. | [Blocker regressions](../../tests/GridForge.Tests/Blockers/BlockerTests.cs) and [reproduction and verification](done/runtime-counter-lifetimes-plan.md#gf-issue-017) |

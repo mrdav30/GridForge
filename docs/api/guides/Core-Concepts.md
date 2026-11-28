@@ -127,7 +127,11 @@ use the same bounds as an address space but only configured voxels physically
 exist. Missing sparse voxels are intentional absence for lookup, tracing,
 blockers, occupants, partitions, scan cells, and neighbor resolution.
 Closest-voxel lookup is center-based and only considers physical voxels, while
-closest-grid lookup is based on registered grid bounds. `GridWorld` closest
+closest-grid lookup is based on registered grid bounds. Distance ordering
+remains exact even when the squared distances are too large for `Fixed64` or
+differ by less than one raw unit of squared distance. On a finite hex grid,
+the nearest physical center can lie along a slanted edge some distance from
+the independently clamped axial address. `GridWorld` closest
 query methods can also take an optional `GridTopologyKind` filter when
 mixed-topology worlds should resolve only rectangular-prism or hex-prism grids.
 

@@ -2019,7 +2019,7 @@ public sealed partial class GridWorld : IDisposable
         if (!CanResolveActiveGrid())
             return false;
 
-        Fixed64 closestDistanceSquared = Fixed64.MaxValue;
+        ClosestQueryDistance closestBoundsDistance = default;
         foreach (VoxelGrid candidateGrid in ActiveGrids)
         {
             if (!candidateGrid.IsActive
@@ -2028,11 +2028,18 @@ public sealed partial class GridWorld : IDisposable
                 continue;
             }
 
-            Fixed64 distanceSquared = GetDistanceSquaredToBounds(position, candidateGrid.BoundsMin, candidateGrid.BoundsMax);
-            if (outGrid == null || distanceSquared < closestDistanceSquared)
+            Vector3d boundsPoint = Vector3d.Clamp(position, candidateGrid.BoundsMin, candidateGrid.BoundsMax);
+            if (position == boundsPoint)
             {
                 outGrid = candidateGrid;
-                closestDistanceSquared = distanceSquared;
+                return true;
+            }
+
+            ClosestQueryDistance boundsDistance = new ClosestQueryDistance(position, boundsPoint);
+            if (outGrid == null || boundsDistance.CompareTo(closestBoundsDistance, position) < 0)
+            {
+                outGrid = candidateGrid;
+                closestBoundsDistance = boundsDistance;
             }
         }
 
@@ -2156,16 +2163,14 @@ public sealed partial class GridWorld : IDisposable
         if (!CanResolveActiveGrid())
             return false;
 
-        Fixed64 closestDistanceSquared = Fixed64.MaxValue;
+        ClosestQueryDistance closestDistance = default;
         if (TryGetClosestGrid(position, out VoxelGrid? closestBoundsGrid, topologyKind)
             && closestBoundsGrid!.ConfiguredVoxelCount != 0)
         {
-            bool resolved = closestBoundsGrid.TryGetClosestVoxel(
-                position,
-                out outVoxel,
-                out closestDistanceSquared);
+            bool resolved = closestBoundsGrid.TryGetClosestVoxel(position, out outVoxel);
             Debug.Assert(resolved);
             outGrid = closestBoundsGrid;
+            closestDistance = new ClosestQueryDistance(position, outVoxel!.WorldPosition);
         }
 
         foreach (VoxelGrid candidateGrid in ActiveGrids)
@@ -2180,26 +2185,19 @@ public sealed partial class GridWorld : IDisposable
             if (ReferenceEquals(candidateGrid, outGrid))
                 continue;
 
-            Fixed64 boundsDistanceSquared = GetDistanceSquaredToBounds(position, candidateGrid.BoundsMin, candidateGrid.BoundsMax);
-            if (outVoxel != null && boundsDistanceSquared > closestDistanceSquared)
+            Vector3d boundsPoint = Vector3d.Clamp(position, candidateGrid.BoundsMin, candidateGrid.BoundsMax);
+            ClosestQueryDistance boundsDistance = new ClosestQueryDistance(position, boundsPoint);
+            if (outVoxel != null && boundsDistance.CompareTo(closestDistance, position) > 0)
                 continue;
 
-            candidateGrid.TryGetClosestVoxel(
-                position,
-                out Voxel? candidateVoxel,
-                out Fixed64 candidateDistanceSquared);
-
-            if (IsBetterClosestVoxel(
-                candidateDistanceSquared,
-                candidateGrid,
-                candidateVoxel!,
-                closestDistanceSquared,
-                outGrid,
-                outVoxel))
+            candidateGrid.TryGetClosestVoxel(position, out Voxel? candidateVoxel);
+            ClosestQueryDistance candidateDistance = new ClosestQueryDistance(position, candidateVoxel!.WorldPosition);
+            int comparison = outVoxel == null ? -1 : candidateDistance.CompareTo(closestDistance, position);
+            if (comparison < 0 || (comparison == 0 && candidateGrid.GridIndex < outGrid!.GridIndex))
             {
                 outGrid = candidateGrid;
                 outVoxel = candidateVoxel;
-                closestDistanceSquared = candidateDistanceSquared;
+                closestDistance = candidateDistance;
             }
         }
 
@@ -2449,41 +2447,6 @@ public sealed partial class GridWorld : IDisposable
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool MatchesTopologyKind(VoxelGrid grid, GridTopologyKind? topologyKind) =>
         !topologyKind.HasValue || grid.TopologyKind == topologyKind.Value;
-
-    private static bool IsBetterClosestVoxel(
-        Fixed64 candidateDistanceSquared,
-        VoxelGrid candidateGrid,
-        Voxel candidateVoxel,
-        Fixed64 closestDistanceSquared,
-        VoxelGrid? closestGrid,
-        Voxel? closestVoxel)
-    {
-        if (closestVoxel == null || closestGrid == null)
-            return true;
-
-        if (candidateDistanceSquared != closestDistanceSquared)
-            return candidateDistanceSquared < closestDistanceSquared;
-
-        return candidateGrid.GridIndex < closestGrid.GridIndex;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Fixed64 GetDistanceSquaredToBounds(Vector3d position, Vector3d boundsMin, Vector3d boundsMax)
-    {
-        Fixed64 x = GetAxisDistanceToBounds(position.X, boundsMin.X, boundsMax.X);
-        Fixed64 y = GetAxisDistanceToBounds(position.Y, boundsMin.Y, boundsMax.Y);
-        Fixed64 z = GetAxisDistanceToBounds(position.Z, boundsMin.Z, boundsMax.Z);
-        return x * x + y * y + z * z;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Fixed64 GetAxisDistanceToBounds(Fixed64 coordinate, Fixed64 min, Fixed64 max)
-    {
-        if (coordinate < min)
-            return min - coordinate;
-
-        return coordinate > max ? coordinate - max : Fixed64.Zero;
-    }
 
     private bool CanResolveGrid(int index)
     {

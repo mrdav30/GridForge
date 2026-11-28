@@ -78,9 +78,10 @@ Gravitas-aware Unity host can add the collider counts to that selection.
 
 The
 [coordinate-range and sector plan](grid-coordinate-ranges-and-sectors-plan.md)
-starts with numeric admission. Two adjacent distant sectors already work in a
-bounded rectangular fixture. Continuing a live simulation as that frame moves
-still requires a handoff proof with its physics or navigation consumer.
+now enforces finite-grid admission for rectangular grids and both hex
+orientations. Two adjacent distant sectors already work in a bounded
+rectangular fixture. Continuing a live simulation as that frame moves still
+requires a handoff proof with its physics or navigation consumer.
 
 The [named-grid plan](named-grids-and-priority-lookup-plan.md) uses the
 three-grid, shared-cell example as its first proof. Exact partial-cell

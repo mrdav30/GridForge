@@ -11,8 +11,10 @@ using GridForge.Spatial;
 
 namespace GridForge.Grids.Topology;
 
-internal sealed class HexPrismTopology : IGridTopology
+internal sealed partial class HexPrismTopology : IGridTopology
 {
+    private readonly HexPlanarBasis _basis;
+
     public GridTopologyKind Kind => GridTopologyKind.HexPrism;
 
     public GridTopologyMetrics Metrics { get; }
@@ -26,11 +28,35 @@ internal sealed class HexPrismTopology : IGridTopology
     public HexPrismTopology(GridTopologyMetrics metrics)
     {
         Metrics = GridTopologyMetrics.Normalize(GridTopologyKind.HexPrism, metrics);
+        _basis = new HexPlanarBasis(Metrics);
     }
 
-    public GridDimensions CalculateDimensions(Vector3d boundsMin, Vector3d boundsMax)
+    public GridDimensions NormalizeConfiguration(Vector3d min, Vector3d max, out Vector3d boundsMin, out Vector3d boundsMax)
     {
-        VoxelIndex maxIndex = GetMaxIndex(boundsMin, boundsMax);
+        boundsMin = new Vector3d(min.X, GridLatticeAxis.Floor(min.Y, Metrics.LayerHeight), min.Z);
+        boundsMax = default;
+
+        // The forward basis forms 3 * radius before halving. A valid triple
+        // also bounds the smaller width (sqrt(3) * radius).
+        if (Metrics.CellRadius.m_rawValue > long.MaxValue / 3
+            || !Vector2d.TrySubtract(max.ToVector2d(), min.ToVector2d(), out Vector2d span))
+            return default;
+
+        _basis.GetAxial(span.X, span.Y, out Fixed64 q, out Fixed64 r);
+        // A valid Q by R address space has lastQ + lastR <= AddressCount - 1.
+        // A saturated inverse or cube sum cannot describe an admissible corner.
+        if (FixedMath.Max(FixedMath.Max(q, r), q + r) >= new Fixed64(int.MaxValue))
+            return default;
+
+        VoxelIndex maxIndex = GetMaxIndex(span, q, r);
+        // Each horizontal coordinate increases monotonically over nonnegative
+        // local indices. Checking the furthest offset and then its translation
+        // proves both operations fit at every center.
+        if (!_basis.TryGetOffset(maxIndex, out Vector2d offset)
+            || !Vector2d.TryAdd(min.ToVector2d(), offset, out Vector2d corner))
+            return default;
+
+        boundsMax = new Vector3d(corner.X, GridLatticeAxis.Ceiling(max.Y, Metrics.LayerHeight), corner.Y);
         int height = GridLatticeAxis.GetLength(boundsMin.Y, boundsMax.Y, Metrics.LayerHeight);
         return new GridDimensions(maxIndex.x + 1, height, maxIndex.z + 1);
     }
@@ -48,8 +74,10 @@ internal sealed class HexPrismTopology : IGridTopology
         Fixed64 yMax = GridLatticeAxis.Ceiling(max.Y, Metrics.LayerHeight);
         Vector3d normalizedMin = new(min.X, yMin, min.Z);
 
-        VoxelIndex maxIndex = GetMaxIndex(normalizedMin, max);
-        Vector3d planarOffset = HexCoordinateUtility.AxialToWorldOffset(maxIndex, Metrics);
+        Vector2d span = max.ToVector2d() - min.ToVector2d();
+        _basis.GetAxial(span.X, span.Y, out Fixed64 q, out Fixed64 r);
+        VoxelIndex maxIndex = GetMaxIndex(span, q, r);
+        Vector3d planarOffset = _basis.GetOffset(maxIndex, Metrics.LayerHeight);
         Vector3d normalizedMax = new Vector3d(min.X + planarOffset.X, yMax, min.Z + planarOffset.Z);
 
         return (normalizedMin, normalizedMax);
@@ -91,46 +119,19 @@ internal sealed class HexPrismTopology : IGridTopology
         return true;
     }
 
-    public VoxelIndex GetClosestVoxelIndex(
-        Vector3d boundsMin,
-        int width,
-        int height,
-        int length,
-        Vector3d position)
-    {
-        HexCoordinateUtility.WorldOffsetToAxial(
-            position.X - boundsMin.X,
-            position.Z - boundsMin.Z,
-            Metrics,
-            out Fixed64 q,
-            out Fixed64 r);
-        HexCoordinateUtility.RoundCube(q, r, out int roundedQ, out int roundedR);
-
-        int roundedY = ((position.Y - boundsMin.Y) / Metrics.LayerHeight).RoundToInt();
-        return new VoxelIndex(
-            FixedMath.Clamp(roundedQ, 0, width - 1),
-            FixedMath.Clamp(roundedY, 0, height - 1),
-            FixedMath.Clamp(roundedR, 0, length - 1));
-    }
-
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Vector3d GetWorldPosition(Vector3d boundsMin, VoxelIndex index) =>
-        boundsMin + HexCoordinateUtility.AxialToWorldOffset(index, Metrics);
+        boundsMin + _basis.GetOffset(index, Metrics.LayerHeight);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Vector3d GetWorldOffset((int x, int y, int z) offset) =>
-        HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(offset.x, offset.y, offset.z), Metrics);
+        _basis.GetOffset(new VoxelIndex(offset.x, offset.y, offset.z), Metrics.LayerHeight);
 
     public VoxelIndex GetNeighborOffset(int slot) => HexDirectionUtility.Offsets[slot];
 
     public bool TryGetNeighborSlotFromWorldDelta(Vector3d worldDelta, out int slot)
     {
-        HexCoordinateUtility.WorldOffsetToAxial(
-            worldDelta.X,
-            worldDelta.Z,
-            Metrics,
-            out Fixed64 q,
-            out Fixed64 r);
+        _basis.GetAxial(worldDelta.X, worldDelta.Z, out Fixed64 q, out Fixed64 r);
         HexCoordinateUtility.RoundCube(q, r, out int roundedQ, out int roundedR);
 
         int yDirection = worldDelta.Y.Sign();
@@ -225,29 +226,22 @@ internal sealed class HexPrismTopology : IGridTopology
     private VoxelIndex GetVoxelIndex(Vector3d boundsMin, Vector3d position)
     {
         Vector3d offset = position - boundsMin;
-        HexCoordinateUtility.WorldOffsetToAxial(offset.X, offset.Z, Metrics, out Fixed64 q, out Fixed64 r);
+        _basis.GetAxial(offset.X, offset.Z, out Fixed64 q, out Fixed64 r);
         HexCoordinateUtility.RoundCube(q, r, out int roundedQ, out int roundedR);
         return new VoxelIndex(roundedQ, GridLatticeAxis.FloorIndex(offset.Y, Metrics.LayerHeight), roundedR);
     }
 
-    private VoxelIndex GetMaxIndex(Vector3d boundsMin, Vector3d boundsMax)
+    private VoxelIndex GetMaxIndex(Vector2d span, Fixed64 qMax, Fixed64 rMax)
     {
-        HexCoordinateUtility.WorldOffsetToAxial(
-            boundsMax.X - boundsMin.X,
-            boundsMax.Z - boundsMin.Z,
-            Metrics,
-            out Fixed64 qMax,
-            out Fixed64 rMax);
-
         // An odd raw width at an odd coupled index rounds its half-raw center to even.
         // Its continuous inverse can sit on either side of the integer address.
         // Preserve exact authored corners before applying outward rounding.
         HexCoordinateUtility.RoundCube(qMax, rMax, out int roundedQ, out int roundedR);
         VoxelIndex rounded = new VoxelIndex(roundedQ, 0, roundedR);
-        Vector3d projected = HexCoordinateUtility.AxialToWorldOffset(rounded, Metrics);
+        Vector3d projected = _basis.GetOffset(rounded, Metrics.LayerHeight);
         if (roundedQ >= 0 && roundedR >= 0
-            && projected.X == boundsMax.X - boundsMin.X
-            && projected.Z == boundsMax.Z - boundsMin.Z)
+            && projected.X == span.X
+            && projected.Z == span.Y)
         {
             return rounded;
         }

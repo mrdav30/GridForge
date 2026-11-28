@@ -156,7 +156,8 @@ public readonly partial struct GridConfiguration
     /// The normalized address count must fit a positive Int32. On rectangular axes
     /// and the vertical hex axis, both outward-snapped cell centers and their
     /// difference must fit Fixed64. Complete cell prisms have separate geometry limits.
-    /// Hex horizontal projection requires representable axial intermediates.
+    /// Hex horizontal admission checks the quantized basis, inverse axial range,
+    /// farthest center offset and its translation into the world frame.
     /// Storage kind and hex orientation enum values are not exhaustively validated here.
     /// No grid is registered or physical voxels materialized.
     /// </remarks>
@@ -167,17 +168,11 @@ public readonly partial struct GridConfiguration
             return false;
 
         // Unmanaged restoration can bypass the constructor's component-wise ordering.
-        (Vector3d boundsMin, Vector3d boundsMax) = topology!.NormalizeBounds(
+        GridDimensions dimensions = topology!.NormalizeConfiguration(
             Vector3d.Min(BoundsMin, BoundsMax),
-            Vector3d.Max(BoundsMin, BoundsMax));
-        GridConfiguration normalizedConfiguration = new(
-            boundsMin,
-            boundsMax,
-            ScanCellSize,
-            TopologyKind,
-            TopologyMetrics,
-            StorageKind);
-        GridDimensions dimensions = topology.CalculateDimensions(boundsMin, boundsMax);
+            Vector3d.Max(BoundsMin, BoundsMax),
+            out Vector3d boundsMin,
+            out Vector3d boundsMax);
 
         if (dimensions.Width <= 0 || dimensions.Height <= 0 || dimensions.Length <= 0)
         {
@@ -192,6 +187,8 @@ public readonly partial struct GridConfiguration
             return false;
         }
 
+        GridConfiguration normalizedConfiguration = new GridConfiguration(
+            boundsMin, boundsMax, ScanCellSize, TopologyKind, TopologyMetrics, StorageKind);
         descriptor = new NormalizedGridConfiguration(normalizedConfiguration, topology, dimensions);
         return true;
     }

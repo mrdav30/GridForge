@@ -20,6 +20,118 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ExactClosestOrdering_SelectsNearerBoundsRegardlessOfRegistrationOrder(bool farFirst)
+    {
+        Vector3d far = new(100_000, 0, 0);
+        Vector3d near = new(50_000, 0, 0);
+        Vector3d first = farFirst ? far : near;
+        Vector3d second = farFirst ? near : far;
+        Assert.True(_world.TryAddGrid(new GridConfiguration(first, first), out _));
+        Assert.True(_world.TryAddGrid(new GridConfiguration(second, second), out _));
+
+        Assert.True(_world.TryGetClosestGrid(Vector3d.Zero, out VoxelGrid winner));
+        Assert.Equal(near, winner.BoundsMin);
+        Assert.True(_world.TryGetClosestGrid(Vector2d.Zero, out VoxelGrid planar));
+        Assert.Same(winner, planar);
+    }
+
+    [Fact]
+    public void ExactClosestOrdering_ResolvesOpposingComponentRoundingErrors()
+    {
+        GridTopologyMetrics metrics = GridTopologyMetrics.Rectangular(Fixed64.MinIncrement);
+        Fixed64 component = Fixed64.FromRaw(45_000);
+        Vector3d far = new(component, component, component);
+        Vector3d near = new(Fixed64.FromRaw(60_000), Fixed64.Zero, Fixed64.Zero);
+        Assert.True(_world.TryAddGrid(new GridConfiguration(far, far, topologyMetrics: metrics), out _));
+        Assert.True(_world.TryAddGrid(new GridConfiguration(near, near, topologyMetrics: metrics), out ushort nearSlot));
+
+        // 3 * 45000² exceeds 60000², but the former rounds to zero in all
+        // components and the latter rounds up to one squared-distance raw unit.
+        Assert.True(far.MagnitudeSquared < near.MagnitudeSquared);
+        Assert.True(_world.TryGetClosestGrid(Vector3d.Zero, out VoxelGrid grid));
+        Assert.Equal(nearSlot, grid.GridIndex);
+        Assert.True(_world.TryGetClosestVoxel(Vector3d.Zero, out Voxel voxel));
+        Assert.Equal(near, voxel.WorldPosition);
+    }
+
+    [Theory]
+    [InlineData(65_536, 3)]
+    [InlineData(92_682, 4)]
+    public void ExactClosestOrdering_SelectsNearerBoundsAroundComparisonMargin(int rawZ, int roundedGap)
+    {
+        GridTopologyMetrics metrics = GridTopologyMetrics.Rectangular(Fixed64.MinIncrement);
+        Fixed64 component = Fixed64.FromRaw(65_536);
+        Vector3d far = new(component, component, Fixed64.FromRaw(rawZ));
+        Vector3d near = new(Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
+        Assert.Equal(roundedGap, far.MagnitudeSquared.m_rawValue - near.MagnitudeSquared.m_rawValue);
+        Assert.True(_world.TryAddGrid(new GridConfiguration(far, far, topologyMetrics: metrics), out _));
+        Assert.True(_world.TryAddGrid(new GridConfiguration(near, near, topologyMetrics: metrics), out ushort nearSlot));
+
+        Assert.True(_world.TryGetClosestGrid(Vector3d.Zero, out VoxelGrid grid));
+        Assert.Equal(nearSlot, grid.GridIndex);
+    }
+
+    [Fact]
+    public void ExactClosestOrdering_DistinguishesDistancesThatRoundToZero()
+    {
+        GridTopologyMetrics metrics = GridTopologyMetrics.Rectangular(Fixed64.MinIncrement);
+        Vector3d far = new(Fixed64.MinIncrement, Fixed64.MinIncrement, Fixed64.Zero);
+        Vector3d near = new(Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
+        Assert.True(_world.TryAddGrid(new GridConfiguration(far, far, topologyMetrics: metrics), out _));
+        Assert.True(_world.TryAddGrid(new GridConfiguration(near, near, topologyMetrics: metrics), out ushort nearSlot));
+
+        Assert.True(_world.TryGetClosestGrid(Vector3d.Zero, out VoxelGrid grid));
+        Assert.Equal(nearSlot, grid.GridIndex);
+        Assert.True(_world.TryGetClosestVoxel(Vector3d.Zero, out Voxel voxel));
+        Assert.Equal(near, voxel.WorldPosition);
+    }
+
+    [Fact]
+    public void ExactClosestOrdering_SelectsNearerVoxelAcrossWorldExtremes()
+    {
+        Vector3d far = new(-100_000, 0, 0);
+        Vector3d near = new(-50_000, 0, 0);
+        Assert.True(_world.TryAddGrid(new GridConfiguration(far, far), out _));
+        Assert.True(_world.TryAddGrid(new GridConfiguration(near, near), out ushort nearSlot));
+        Vector3d query = new(Fixed64.MaxValue, Fixed64.Zero, Fixed64.Zero);
+
+        Assert.True(_world.TryGetClosestGridAndVoxel(query, out VoxelGrid grid, out Voxel voxel));
+        Assert.Equal(nearSlot, grid.GridIndex);
+        Assert.Equal(near, voxel.WorldPosition);
+        Assert.True(_world.TryGetClosestVoxel(query.ToVector2d(), out Voxel planar));
+        Assert.Same(voxel, planar);
+    }
+
+    [Fact]
+    public void ExactClosestOrdering_SelectsNearestSparseLeafWhenSquaredDistancesSaturate()
+    {
+        GridConfiguration configuration = new(new Vector3d(-100_000, 0, 0), Vector3d.Zero,
+            storageKind: GridStorageKind.Sparse);
+        VoxelIndex near = new(50_000, 0, 0);
+        Assert.True(_world.TryAddGrid(configuration, new[] { new VoxelIndex(0, 0, 0), near }, out ushort slot));
+
+        Assert.True(_world.ActiveGrids[slot].TryGetClosestVoxel(Vector3d.Zero, out Voxel voxel));
+        Assert.Equal(near, voxel.Index);
+    }
+
+    [Theory]
+    [InlineData(GridStorageKind.Dense)]
+    [InlineData(GridStorageKind.Sparse)]
+    public void ExactClosestOrdering_DistinguishesOneRawUnitAboveAWideCellMidpoint(GridStorageKind kind)
+    {
+        GridConfiguration input = new(Vector3d.Zero, new Vector3d(128, 0, 0),
+            topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)), storageKind: kind);
+        VoxelIndex near = new(1, 0, 0);
+        Assert.True(_world.TryAddGrid(input, new[] { new VoxelIndex(0, 0, 0), near }, out ushort slot));
+        Vector3d query = new(new Fixed64(64) + Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
+
+        Assert.True(_world.ActiveGrids[slot].TryGetClosestVoxel(query, out Voxel voxel));
+        Assert.Equal(near, voxel.Index);
+    }
+
+    [Theory]
     [InlineData(GridStorageKind.Dense, GridTopologyKind.RectangularPrism, HexOrientation.PointyTop)]
     [InlineData(GridStorageKind.Sparse, GridTopologyKind.RectangularPrism, HexOrientation.PointyTop)]
     [InlineData(GridStorageKind.Dense, GridTopologyKind.HexPrism, HexOrientation.PointyTop)]
@@ -125,9 +237,6 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
 
         Assert.False(grid.TryGetClosestVoxel(Vector3d.Zero, out Voxel voxelOnly));
         Assert.Null(voxelOnly);
-        Assert.False(grid.TryGetClosestVoxel(Vector3d.Zero, out Voxel withDistance, out Fixed64 distanceSquared));
-        Assert.Null(withDistance);
-        Assert.Equal(Fixed64.MaxValue, distanceSquared);
     }
 
     [Theory]
@@ -194,8 +303,6 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
         Assert.True(grid.TryGetVoxel(expectedIndex, out Voxel expectedVoxel));
         Assert.True(grid.TryGetClosestVoxel(position, out Voxel voxelOnly));
         Assert.Same(expectedVoxel, voxelOnly);
-        Assert.True(grid.TryGetClosestVoxel(position, out Voxel withDistance, out Fixed64 distanceSquared));
-        Assert.Same(expectedVoxel, withDistance);
-        Assert.Equal(expectedDistanceSquared, distanceSquared);
+        Assert.Equal(expectedDistanceSquared, (voxelOnly.WorldPosition - position).MagnitudeSquared);
     }
 }

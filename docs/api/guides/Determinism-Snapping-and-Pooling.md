@@ -69,8 +69,8 @@ normalize its authored bounds again and rebuild derived keys and local indices.
 
 Successful admission covers the center lattice. A unit cell centered at
 `Fixed64.MinValue` can resolve to a voxel while `TryGetCellPrism` returns
-`false` because the outer face lies beyond the numeric limit. Query padding,
-distances and hex horizontal projection also have their own arithmetic limits.
+`false` because the outer face lies beyond the numeric limit. Query padding
+and geometry operations also have their own arithmetic limits.
 
 ### Hex Projection And Rounding
 
@@ -87,16 +87,16 @@ rounding; bounds normalization recognizes exactly projected axial corners before
 applying its existing outward ceiling/tolerance rule. Authored corners therefore
 preserve their address dimensions when normalized repeatedly.
 
-These guarantees require representable, unsaturated intermediate arithmetic: the
-basis (including `CellRadius * 3`), axial projection, translated centers,
-relative offsets, inverse coordinates, and cube coordinate `-q - r` must fit
-`Fixed64`. Saturation is not an invertible coordinate mapping. No minimum radius
-beyond a positive representable value is imposed; individual geometry queries
-can have stricter prism-representability checks. Normalized address counts
-remain limited to `Int32.MaxValue`, including sparse grids. This correction
-preserves forward centers, but grids previously affected by inverse drift can
-resolve different indices or normalize to different bounds; rebuild derived
-dimensions and configuration keys from the authored input.
+`TryNormalize` checks the horizontal basis, the displacement between authored
+corners, the axial and cube range, and the offset and translated position of
+the normalized far corner. The same checks apply to both orientations and to
+dense and sparse grids. An 800,000,000-unit radius, for example, fails because
+the intermediate tripled radius exceeds `Fixed64`, even for a singleton.
+A failure returns a default descriptor and registration leaves the world
+untouched. Use a smaller metric or a smaller region with representable
+intermediates. Rebuild derived dimensions and configuration keys from the
+authored input when migrating. Positive radii as small as one raw unit remain
+eligible. Exact prism queries can have stricter requirements.
 
 ## Runtime Generations Validate Reuse
 

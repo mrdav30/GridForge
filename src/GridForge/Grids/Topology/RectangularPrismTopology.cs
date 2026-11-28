@@ -29,10 +29,13 @@ internal sealed class RectangularPrismTopology : IGridTopology
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public GridDimensions CalculateDimensions(Vector3d boundsMin, Vector3d boundsMax) =>
-        new(GridLatticeAxis.GetLength(boundsMin.X, boundsMax.X, Metrics.CellWidth),
+    public GridDimensions NormalizeConfiguration(Vector3d min, Vector3d max, out Vector3d boundsMin, out Vector3d boundsMax)
+    {
+        (boundsMin, boundsMax) = NormalizeBounds(min, max);
+        return new GridDimensions(GridLatticeAxis.GetLength(boundsMin.X, boundsMax.X, Metrics.CellWidth),
             GridLatticeAxis.GetLength(boundsMin.Y, boundsMax.Y, Metrics.LayerHeight),
             GridLatticeAxis.GetLength(boundsMin.Z, boundsMax.Z, Metrics.CellLength));
+    }
 
     public (Vector3d min, Vector3d max) NormalizeBounds(Vector3d min, Vector3d max, Fixed64? padding = null)
     {
@@ -95,9 +98,9 @@ internal sealed class RectangularPrismTopology : IGridTopology
         int length,
         Vector3d position) =>
         new(
-            GetClosestAxisIndex(position.X - boundsMin.X, Metrics.CellWidth, width),
-            GetClosestAxisIndex(position.Y - boundsMin.Y, Metrics.LayerHeight, height),
-            GetClosestAxisIndex(position.Z - boundsMin.Z, Metrics.CellLength, length));
+            GridLatticeAxis.ClosestIndex(position.X - boundsMin.X, Metrics.CellWidth, width),
+            GridLatticeAxis.ClosestIndex(position.Y - boundsMin.Y, Metrics.LayerHeight, height),
+            GridLatticeAxis.ClosestIndex(position.Z - boundsMin.Z, Metrics.CellLength, length));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Vector3d GetWorldPosition(Vector3d boundsMin, VoxelIndex index) =>
@@ -188,9 +191,5 @@ internal sealed class RectangularPrismTopology : IGridTopology
         new(GridLatticeAxis.Ceiling(position.X, Metrics.CellWidth),
             GridLatticeAxis.Ceiling(position.Y, Metrics.LayerHeight),
             GridLatticeAxis.Ceiling(position.Z, Metrics.CellLength));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int GetClosestAxisIndex(Fixed64 offset, Fixed64 cellSize, int size) =>
-        FixedMath.Clamp((offset / cellSize).RoundToInt(), 0, size - 1);
 
 }

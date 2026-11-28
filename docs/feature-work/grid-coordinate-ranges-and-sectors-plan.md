@@ -4,12 +4,11 @@
 
 ## Purpose And Status
 
-**Status: finite-axis admission implemented for rectangular grids and hex
-layers.** Support a logical world whose populated regions can lie beyond
+**Status: finite-grid admission implemented for rectangular grids and both
+hex orientations.** Support a logical world whose populated regions can lie beyond
 the range of a single Fixed64 coordinate. Nearby resident grids must still
 support ordinary point and neighbor queries, including across a sector seam.
-Horizontal hex admission, sector addressing, streaming policy and live
-simulation handoff remain open.
+Sector addressing, streaming policy and live simulation handoff remain open.
 
 ## Existing Coordinate Contract
 
@@ -137,8 +136,7 @@ counts. Normalization orders restored corners before snapping. An out-of-range
 endpoint, positive span beyond Fixed64, or address count beyond Int32 fails
 before storage preparation, slot/generation allocation and change publication.
 An admitted grid uses the same descriptor for sparse input validation and live
-dimensions. Both hex orientations retain their existing horizontal axial
-projection. The [range guide](../api/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges)
+dimensions. The [range guide](../api/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges)
 describes the caller contract and migration.
 
 The original coarse-span regressions failed on all three rectangular axes and
@@ -153,8 +151,6 @@ representable. Scan dimensions are bounded by the admitted address count.
 Padded trace bounds and distance comparisons have query-specific intermediates.
 The nearest-grid probe reproduced a separate squared-distance ordering failure,
 tracked as [GF-Issue-020](issue-tracker.md#gf-issue-020--closest-grid-can-select-the-farther-of-two-distant-grids).
-The next topology proof covers the quantized horizontal hex basis, axial
-projection, translated centers and cube rounding at the coordinate limits.
 
 ### Verification on local develop, 2026-11-28
 
@@ -181,7 +177,92 @@ measurements. Sharing the uniform-axis arithmetic and removing repeated
 dimension calculation added one internal source file and five net runtime
 source lines, including comments and XML.
 
-- [ ] Define success and failure for normalization and registration, including
+### Horizontal hex projection and GF-Issue-020
+
+On GridForge `1d394c1ca344`, a query from zero with singleton grids at
+X = 100,000 and 50,000 selected the farther grid when it was registered first.
+Both squared distances saturated. The same ordering error was reproduced for
+physical voxels, including sparse tree queries and offsets whose squared
+distances round to zero. Regression tests now exercise both registration
+orders, planar and spatial queries, and genuine ties. Bounds queries compare
+the clamped points, and voxel queries compare physical centers. The rounded
+squared distance can rule out a candidate when the gap exceeds three raw
+units (at most half a unit of rounding per component per candidate).
+FixedMathSharp's exact comparison resolves closer scores and saturation ties.
+
+Both hex orientations now validate the quantized basis and the furthest
+selected axial corner during admission. Projected offsets increase
+monotonically over the nonnegative local address rectangle. Checking the
+furthest offset and its translation guarantees that all intermediate centers
+fit in the same frame. The tolerance for a non-authored axial corner and
+the independent checked prism contract remain applicable. The immutable
+topology reuses its basis for subsequent inverse and forward projection.
+
+Before the fix, both orientations admitted a radius of 800,000,000 despite an
+unrepresentable tripled radius. They also admitted the ±1,500,000,000 span
+at radius 128 and a translated far center 35 raw units beyond the maximum.
+Independent integer oracles checked 17,880 authored corners and 38,792
+non-authored inputs, including tiny radii, repeated normalization and translated
+extrema. Before the fix 354 authored and 9,970 non-authored cases disagreed.
+The candidate matched all 56,672.
+
+Nearest lookup on a bounded hex grid also needs a physical-center comparison
+at slanted edges. For example, with pointy-top radius two raw units and local
+addresses Q = 0..6, R = 0..8, querying at horizontal raw offset (−99, 3)
+used to select (0,1) although the origin was closer. The corrected lookup
+considers the closest staggered rows and projects onto the exposed column
+edges. Odd raw widths require at most four collinear row sequences per edge.
+The search cost is bounded independently of the grid dimensions. Independent
+integer oracles verified 12,600 queries against enumerated centers and 9,720
+edge queries with `Int32.MaxValue` possible rows. Maintained regressions cover
+a two-billion-row edge without allocating its voxels.
+
+### Horizontal projection and closest-query verification
+
+Windows local-source builds on develop passed for both target frameworks.
+Release and ReleaseLean each passed 1,384 tests and covered all 9,602
+reported lines, 4,437 branches and 1,178 executable methods. DocFX passed
+with warnings treated as errors. The three new internal source files and the
+removal of redundant storage distance outputs and projection arithmetic
+added 89 net runtime source lines, including comments.
+
+The following are local Release measurements against `1d394c1ca344` on the
+same sibling revisions listed above. The first three rows use the existing
+BenchmarkDotNet closest-query ShortRun workloads. The pointy lookup ran twice
+per version with tiering disabled, alternating versions in the same benchmark
+payload with only GridForge.dll exchanged. All four workloads measured zero
+managed allocation. The final three rows show the range of median times across
+both orientations on 32×64 and 1×512 dense grids, with zero allocation across
+every 4,096-query batch.
+
+| Warm operation | Committed | Candidate |
+| --- | ---: | ---: |
+| Sparse closest configured voxel workload | 7.36 µs | 5.94 µs |
+| World closest grid bounds workload | 641 ns | 520 ns |
+| World closest grid and voxel workload | 1.892 µs | 1.894 µs |
+| Pointy world-to-index, 65,536 lookups | 6.69–6.74 ms | 5.62–5.64 ms |
+| Dense hex closest, exact center | 119–126 ns | 111–119 ns |
+| Dense hex closest, interior offset | 150–158 ns | 144–152 ns |
+| Dense hex closest, exterior offset | 152–167 ns | 643–649 ns |
+
+For the dense closest probe use radius 2, unit layer height and a fixed
+seed (31079). Draw resident cells uniformly for centers and near-interior
+offsets. For exterior lookups alternate the two column edges and place the
+query 7–17 units outward along its row. Warm four batches and take the median
+of five with tiering disabled. The old exterior lookup returned incorrect
+winners in all four workloads. The exact edge search costs about 0.5 µs
+more per exterior query. Acceptance of that cost remains open.
+
+Trailblazer passed 136 Release context, binding, hex and closest-query tests.
+Gravitas passed all 43 focused world-context, partition and extreme sparse-span
+tests. A broader Gravitas selection passed 165 of 174. Swapping only the
+GridForge assembly back to the committed baseline reproduced all nine failures
+at the same setup assertions. Those fixtures request unit rectangular grids
+ending at `Fixed64.MaxValue`, whose outward-snapped positive endpoint cannot
+fit. Their collider assertions never run. Gravitas tracks the fixture migration
+as `GRV-Issue-159`.
+
+- [x] Define success and failure for normalization and registration, including
       output validity and whether a checked failure returns false or throws.
       Preserve existing defaults and ordinary valid configurations. Make any
       intentional narrowing of supported input explicit and document migration.
@@ -189,7 +270,7 @@ source lines, including comments and XML.
       or generation, publish events, change versions/counts, retain storage or
       partially attach to the spatial index. Audit actual existing failure
       mutation before strengthening this into a new atomicity guarantee.
-- [ ] Reuse lower-stack arithmetic and topology owners. Check full cell extents,
+- [x] Reuse lower-stack arithmetic and topology owners. Check full cell extents,
       hex basis/projection and cube coordinates, snapping/padding and supported
       index conversions; checking only bounds endpoints or voxel centers is
       insufficient. Never make saturation an implicit coordinate mapping.

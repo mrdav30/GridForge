@@ -45,7 +45,7 @@ public class HexPrismGridTests
             topology.NormalizeBounds(Vector3d.Zero, Vector3d.Zero, Fixed64.Zero);
         (Vector3d paddedMin, Vector3d paddedMax) =
             topology.NormalizeBounds(Vector3d.Zero, Vector3d.Zero, Fixed64.One);
-        GridDimensions dimensions = topology.CalculateDimensions(new Vector3d(2, 0, 2), Vector3d.Zero);
+        GridDimensions dimensions = topology.NormalizeConfiguration(new Vector3d(2, 0, 2), Vector3d.Zero, out _, out _);
 
         Assert.Equal(Vector3d.Zero, unpaddedMin);
         Assert.Equal(Vector3d.Zero, unpaddedMax);
@@ -537,9 +537,9 @@ public class HexPrismGridTests
             new Vector3d(0, 0, 0),
             oneOneOffset,
             Fixed64.Half);
-        GridDimensions clampedDimensions = topology.CalculateDimensions(
+        GridDimensions clampedDimensions = topology.NormalizeConfiguration(
             new Vector3d(0, 0, 0),
-            new Vector3d(-1, 0, -1));
+            new Vector3d(-1, 0, -1), out _, out _);
 
         Assert.Equal(Vector3d.FromDouble(-0.5, -1, -0.5), paddedMin);
         Assert.True(paddedMax.X > oneOneOffset.X);
