@@ -562,7 +562,7 @@ public class GridTracerTests : IDisposable
         Fixed64 coordinate = Fixed64.FromRaw(coordinateRaw);
         Vector3d point = new(coordinate, Fixed64.Zero, coordinate);
         Assert.True(_world.TryAddGrid(
-            new GridConfiguration(point, point),
+            new GridConfiguration(point, point, topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.MinIncrement)),
             out ushort targetGridIndex));
         for (int index = 0; index < 8; index++)
         {
@@ -590,6 +590,7 @@ public class GridTracerTests : IDisposable
 
         Voxel voxel = Assert.Single(results);
         Assert.Equal(targetGridIndex, voxel.GridIndex);
+        Assert.Equal(point, voxel.WorldPosition);
     }
 
     [Theory]

@@ -30,9 +30,9 @@ internal sealed class RectangularPrismTopology : IGridTopology
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public GridDimensions CalculateDimensions(Vector3d boundsMin, Vector3d boundsMax) =>
-        new(((boundsMax.X - boundsMin.X) / Metrics.CellWidth).FloorToInt() + 1,
-            ((boundsMax.Y - boundsMin.Y) / Metrics.LayerHeight).FloorToInt() + 1,
-            ((boundsMax.Z - boundsMin.Z) / Metrics.CellLength).FloorToInt() + 1);
+        new(GridLatticeAxis.GetLength(boundsMin.X, boundsMax.X, Metrics.CellWidth),
+            GridLatticeAxis.GetLength(boundsMin.Y, boundsMax.Y, Metrics.LayerHeight),
+            GridLatticeAxis.GetLength(boundsMin.Z, boundsMax.Z, Metrics.CellLength));
 
     public (Vector3d min, Vector3d max) NormalizeBounds(Vector3d min, Vector3d max, Fixed64? padding = null)
     {
@@ -78,12 +78,15 @@ internal sealed class RectangularPrismTopology : IGridTopology
         if (!IsInBounds(boundsMin, boundsMax, width, height, length, position))
             return false;
 
-        result = new VoxelIndex(
-            ((position.X - boundsMin.X) / Metrics.CellWidth).FloorToInt(),
-            ((position.Y - boundsMin.Y) / Metrics.LayerHeight).FloorToInt(),
-            ((position.Z - boundsMin.Z) / Metrics.CellLength).FloorToInt());
+        result = GetFloorIndex(position - boundsMin);
         return true;
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private VoxelIndex GetFloorIndex(Vector3d offset) =>
+        new(GridLatticeAxis.FloorIndex(offset.X, Metrics.CellWidth),
+            GridLatticeAxis.FloorIndex(offset.Y, Metrics.LayerHeight),
+            GridLatticeAxis.FloorIndex(offset.Z, Metrics.CellLength));
 
     public VoxelIndex GetClosestVoxelIndex(
         Vector3d boundsMin,
@@ -156,13 +159,8 @@ internal sealed class RectangularPrismTopology : IGridTopology
         int width,
         int height,
         int length,
-        Vector3d position)
-    {
-        return new Vector3d(
-            FixedMath.Clamp(((position.X - boundsMin.X) / Metrics.CellWidth).FloorToInt() * Metrics.CellWidth + boundsMin.X, boundsMin.X, boundsMax.X),
-            FixedMath.Clamp(((position.Y - boundsMin.Y) / Metrics.LayerHeight).FloorToInt() * Metrics.LayerHeight + boundsMin.Y, boundsMin.Y, boundsMax.Y),
-            FixedMath.Clamp(((position.Z - boundsMin.Z) / Metrics.CellLength).FloorToInt() * Metrics.CellLength + boundsMin.Z, boundsMin.Z, boundsMax.Z));
-    }
+        Vector3d position) =>
+        Vector3d.Clamp(FloorToCellOrigin(position), boundsMin, boundsMax);
 
     public Vector3d CeilToGrid(
         Vector3d boundsMin,
@@ -170,40 +168,26 @@ internal sealed class RectangularPrismTopology : IGridTopology
         int width,
         int height,
         int length,
-        Vector3d position)
-    {
-        return new Vector3d(
-            FixedMath.Clamp(((position.X - boundsMin.X) / Metrics.CellWidth).CeilToInt() * Metrics.CellWidth + boundsMin.X, boundsMin.X, boundsMax.X),
-            FixedMath.Clamp(((position.Y - boundsMin.Y) / Metrics.LayerHeight).CeilToInt() * Metrics.LayerHeight + boundsMin.Y, boundsMin.Y, boundsMax.Y),
-            FixedMath.Clamp(((position.Z - boundsMin.Z) / Metrics.CellLength).CeilToInt() * Metrics.CellLength + boundsMin.Z, boundsMin.Z, boundsMax.Z));
-    }
+        Vector3d position) =>
+        Vector3d.Clamp(CeilToCellOrigin(position), boundsMin, boundsMax);
 
     public (int x, int y, int z) SnapToScanCell(Vector3d boundsMin, Vector3d position, int scanCellSize)
     {
-        return (((position.X - boundsMin.X) / Metrics.CellWidth).FloorToInt() / scanCellSize,
-            ((position.Y - boundsMin.Y) / Metrics.LayerHeight).FloorToInt() / scanCellSize,
-            ((position.Z - boundsMin.Z) / Metrics.CellLength).FloorToInt() / scanCellSize);
+        VoxelIndex index = GetFloorIndex(position - boundsMin);
+        return (index.x / scanCellSize, index.y / scanCellSize, index.z / scanCellSize);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Vector3d FloorToCellOrigin(Vector3d position) =>
-        new(FloorToCellOrigin(position.X, Metrics.CellWidth),
-            FloorToCellOrigin(position.Y, Metrics.LayerHeight),
-            FloorToCellOrigin(position.Z, Metrics.CellLength));
+        new(GridLatticeAxis.Floor(position.X, Metrics.CellWidth),
+            GridLatticeAxis.Floor(position.Y, Metrics.LayerHeight),
+            GridLatticeAxis.Floor(position.Z, Metrics.CellLength));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Vector3d CeilToCellOrigin(Vector3d position) =>
-        new(CeilToCellOrigin(position.X, Metrics.CellWidth),
-            CeilToCellOrigin(position.Y, Metrics.LayerHeight),
-            CeilToCellOrigin(position.Z, Metrics.CellLength));
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Fixed64 FloorToCellOrigin(Fixed64 coordinate, Fixed64 cellSize) =>
-        (coordinate / cellSize).FloorToInt() * cellSize;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Fixed64 CeilToCellOrigin(Fixed64 coordinate, Fixed64 cellSize) =>
-        (coordinate / cellSize).CeilToInt() * cellSize;
+        new(GridLatticeAxis.Ceiling(position.X, Metrics.CellWidth),
+            GridLatticeAxis.Ceiling(position.Y, Metrics.LayerHeight),
+            GridLatticeAxis.Ceiling(position.Z, Metrics.CellLength));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static int GetClosestAxisIndex(Fixed64 offset, Fixed64 cellSize, int size) =>

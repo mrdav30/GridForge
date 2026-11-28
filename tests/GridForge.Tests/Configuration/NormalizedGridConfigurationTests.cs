@@ -1,3 +1,5 @@
+using System;
+using System.Runtime.InteropServices;
 using Chronicler.Diagnostics;
 using FixedMathSharp;
 using GridForge.Grids;
@@ -5,12 +7,208 @@ using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using Xunit;
+#if !GRIDFORGE_DISABLE_MEMORYPACK
+using MemoryPack;
+#endif
 
 namespace GridForge.Configuration.Tests;
 
 [Collection("GridForgeCollection")]
 public class NormalizedGridConfigurationTests
 {
+    [Fact]
+    public void RectangularAdmission_RestoredReversedComponent_OrdersBeforeSnapping()
+    {
+        Vector3d first = Vector3d.FromDouble(2.25, 0.25, 0);
+        Vector3d second = Vector3d.FromDouble(0.25, 1.25, 0);
+        GridConfiguration authored = new(first, second);
+        // An unmanaged configuration payload can preserve corners that bypassed the constructor.
+#if GRIDFORGE_DISABLE_MEMORYPACK
+        byte[] bytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in authored, 1)).ToArray();
+#else
+        byte[] bytes = MemoryPackSerializer.Serialize(authored);
+#endif
+        MemoryMarshal.Write(bytes.AsSpan((int)Marshal.OffsetOf<GridConfiguration>(nameof(GridConfiguration.BoundsMin))), in first);
+        MemoryMarshal.Write(bytes.AsSpan((int)Marshal.OffsetOf<GridConfiguration>(nameof(GridConfiguration.BoundsMax))), in second);
+#if GRIDFORGE_DISABLE_MEMORYPACK
+        GridConfiguration restored = MemoryMarshal.Read<GridConfiguration>(bytes);
+#else
+        GridConfiguration restored = MemoryPackSerializer.Deserialize<GridConfiguration>(bytes);
+#endif
+        Assert.Equal(first, restored.BoundsMin);
+        Assert.Equal(second, restored.BoundsMax);
+        Assert.True(restored.TryNormalize(out NormalizedGridConfiguration descriptor));
+        Assert.Equal(Vector3d.Zero, descriptor.Configuration.BoundsMin);
+        Assert.Equal(new Vector3d(3, 2, 0), descriptor.Configuration.BoundsMax);
+        Assert.Equal(12, descriptor.AddressCount);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void RectangularAdmission_RejectsUnrepresentableCenterSpan(int axis)
+    {
+        Vector3d min = Vector3d.Zero;
+        Vector3d max = Vector3d.Zero;
+        min[axis] = new Fixed64(-1_500_000_000);
+        max[axis] = new Fixed64(1_500_000_000);
+        GridConfiguration input = new(min, max, topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)));
+
+        Assert.False(input.TryNormalize(out NormalizedGridConfiguration descriptor));
+        Assert.Equal(default, descriptor);
+    }
+
+    [Fact]
+    public void RectangularAdmission_RejectsCoarseSpanBeforeRegistration()
+    {
+        using GridWorld world = new();
+        int additions = 0;
+        world.OnActiveGridAdded += _ => additions++;
+        uint initialVersion = world.Version;
+        GridConfiguration oversized = new(
+            new Vector3d(-1_500_000_000, 0, 0),
+            new Vector3d(1_500_000_000, 0, 0),
+            topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)),
+            storageKind: GridStorageKind.Sparse);
+        VoxelIndex origin = new(0, 0, 0);
+
+        Assert.False(world.TryAddGrid(oversized, new[] { origin }, out ushort rejected));
+        Assert.Equal(ushort.MaxValue, rejected);
+        Assert.Equal(initialVersion, world.Version);
+        Assert.Equal(0UL, world.ChangeSequence);
+        Assert.Empty(world.ActiveGrids);
+        Assert.Empty(world.BoundsTracker);
+        Assert.Equal(0, additions);
+
+        GridConfiguration valid = new(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse);
+        Assert.True(world.TryAddGrid(valid, new[] { origin }, out ushort slot));
+        Assert.Equal((ushort)0, slot);
+        Assert.Equal(1L, world.ActiveGrids[slot].SpawnToken);
+        Assert.True(world.TryGetVoxel(Vector3d.Zero, out Voxel voxel));
+        Assert.Equal(origin, voxel.Index);
+        Assert.Equal(1, additions);
+    }
+
+    [Theory]
+    [InlineData(-4)]
+    [InlineData(4)]
+    public void RectangularAdmission_TinyCellsAtDistantLatticeIndex_RoundTrip(int coordinate)
+    {
+        Fixed64 edge = Fixed64.FromRaw(2);
+        Fixed64 center = new(coordinate);
+        Vector3d min = new(center - Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
+        Vector3d max = new(center + Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
+        GridConfiguration input = new(min, max,
+            topologyMetrics: GridTopologyMetrics.Rectangular(edge, Fixed64.One, Fixed64.One),
+            storageKind: GridStorageKind.Sparse);
+        Vector3d first = new(center - edge, Fixed64.Zero, Fixed64.Zero);
+        Vector3d last = new(center + edge, Fixed64.Zero, Fixed64.Zero);
+        VoxelIndex lastIndex = new(2, 0, 0);
+
+        Assert.True(input.TryNormalize(out NormalizedGridConfiguration descriptor));
+        Assert.Equal(3, descriptor.AddressCount);
+        Assert.Equal(first, descriptor.Configuration.BoundsMin);
+        Assert.Equal(last, descriptor.Configuration.BoundsMax);
+        using GridWorld world = new();
+        Assert.True(world.TryAddGrid(input, new[] { lastIndex }, out ushort slot));
+        VoxelGrid grid = world.ActiveGrids[slot];
+        Assert.True(world.TryGetVoxel(last, out Voxel voxel));
+        Assert.Equal(lastIndex, voxel.Index);
+        Assert.Equal(last, voxel.WorldPosition);
+        Assert.Equal((last, last), grid.NormalizeBounds(last, last));
+    }
+
+    [Theory]
+    [InlineData(-128)]
+    [InlineData(128)]
+    public void RectangularAdmission_RawNeighborsOfCoarseCenter_SnapOutward(int coordinate)
+    {
+        Fixed64 center = new(coordinate);
+        GridConfiguration input = new(
+            new Vector3d(center - Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero),
+            new Vector3d(center + Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero),
+            topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)));
+
+        Assert.True(input.TryNormalize(out NormalizedGridConfiguration descriptor));
+        Assert.Equal(3, descriptor.Width);
+        Assert.Equal(new Vector3d(coordinate - 128, 0, 0), descriptor.Configuration.BoundsMin);
+        Assert.Equal(new Vector3d(coordinate + 128, 0, 0), descriptor.Configuration.BoundsMax);
+    }
+
+    [Theory]
+    [InlineData(long.MinValue)]
+    [InlineData(long.MaxValue)]
+    public void RectangularAdmission_RejectsUnrepresentableOutwardSnap(long raw)
+    {
+        Vector3d point = new(Fixed64.FromRaw(raw), Fixed64.Zero, Fixed64.Zero);
+        GridConfiguration input = new(point, point,
+            topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.FromRaw(3)));
+
+        Assert.False(input.TryNormalize(out NormalizedGridConfiguration descriptor));
+        Assert.Equal(default, descriptor);
+    }
+
+    [Fact]
+    public void RectangularAdmission_FloorAndLookupKeepPointBelowWideCellBoundary()
+    {
+        using GridWorld world = new();
+        GridConfiguration input = new(Vector3d.Zero, new Vector3d(256, 0, 0),
+            scanCellSize: 1, topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)));
+        Assert.True(world.TryAddGrid(input, out ushort slot));
+        VoxelGrid grid = world.ActiveGrids[slot];
+        Vector3d point = new(new Fixed64(128) - Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
+
+        Assert.Equal(Vector3d.Zero, grid.FloorToGrid(point));
+        Assert.Equal((0, 0, 0), grid.SnapToScanCell(point));
+        Vector3d beforeOrigin = new(-Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
+        Assert.Equal((-1, 0, 0), grid.SnapToScanCell(beforeOrigin));
+        Assert.True(world.TryGetVoxel(point, out Voxel voxel));
+        Assert.Equal(new VoxelIndex(0, 0, 0), voxel.Index);
+    }
+
+    [Fact]
+    public void RectangularAdmission_CeilingKeepsPointAboveWideCellBoundary()
+    {
+        using GridWorld world = new();
+        GridConfiguration input = new(Vector3d.Zero, new Vector3d(256, 0, 0),
+            topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)));
+        Assert.True(world.TryAddGrid(input, out ushort slot));
+        Vector3d point = new(new Fixed64(128) + Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
+
+        Assert.Equal(new Vector3d(256, 0, 0), world.ActiveGrids[slot].CeilToGrid(point));
+    }
+
+    [Fact]
+    public void RectangularAdmission_EnforcesInclusiveDimensionLimitWithSmallestMetric()
+    {
+        GridTopologyMetrics metrics = GridTopologyMetrics.Rectangular(Fixed64.MinIncrement);
+        GridConfiguration supported = new(Vector3d.Zero,
+            new Vector3d(Fixed64.FromRaw(int.MaxValue - 1L), Fixed64.Zero, Fixed64.Zero),
+            topologyMetrics: metrics);
+        GridConfiguration oversized = new(Vector3d.Zero,
+            new Vector3d(Fixed64.FromRaw(int.MaxValue), Fixed64.Zero, Fixed64.Zero),
+            topologyMetrics: metrics);
+
+        Assert.True(supported.TryNormalize(out NormalizedGridConfiguration descriptor));
+        Assert.Equal(int.MaxValue, descriptor.AddressCount);
+        Assert.True(descriptor.IsValidIndex(new VoxelIndex(int.MaxValue - 1, 0, 0)));
+        Assert.False(oversized.TryNormalize(out _));
+    }
+
+    [Fact]
+    public void RectangularAdmission_LargestMetricAdmitsExactCentersWithFalliblePrisms()
+    {
+        Vector3d last = new(Fixed64.MaxValue, Fixed64.Zero, Fixed64.Zero);
+        GridConfiguration input = new(Vector3d.Zero, last,
+            topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.MaxValue));
+
+        Assert.True(input.TryNormalize(out NormalizedGridConfiguration descriptor));
+        Assert.Equal(2, descriptor.AddressCount);
+        Assert.Equal(last, descriptor.Configuration.BoundsMax);
+        Assert.False(descriptor.TryGetCellPrism(new VoxelIndex(1, 0, 0), out _));
+    }
+
     [Fact]
     public void TryNormalize_RectangularConfiguration_ReturnsBindingDescriptor()
     {

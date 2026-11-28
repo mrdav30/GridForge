@@ -15,6 +15,71 @@ public class HexQuantizedLatticeTests
     [Theory]
     [InlineData(HexOrientation.PointyTop)]
     [InlineData(HexOrientation.FlatTop)]
+    public void VerticalAdmission_RejectsUnrepresentableSpanBeforeReconstructingBounds(HexOrientation orientation)
+    {
+        GridConfiguration configuration = new GridConfiguration(
+            new Vector3d(0, -1_500_000_000, 0), new Vector3d(0, 1_500_000_000, 0),
+            topologyKind: GridTopologyKind.HexPrism,
+            topologyMetrics: GridTopologyMetrics.Hex(Fixed64.One, new Fixed64(128), orientation),
+            storageKind: GridStorageKind.Sparse);
+
+        Assert.False(configuration.TryNormalize(out NormalizedGridConfiguration descriptor));
+        Assert.Equal(default, descriptor);
+    }
+
+    [Theory]
+    [InlineData(HexOrientation.PointyTop)]
+    [InlineData(HexOrientation.FlatTop)]
+    public void VerticalAdmission_UsesExactLayerBelowAWideCellBoundary(HexOrientation orientation)
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        GridConfiguration input = new(Vector3d.Zero, new Vector3d(0, 256, 0), scanCellSize: 1,
+            topologyKind: GridTopologyKind.HexPrism,
+            topologyMetrics: GridTopologyMetrics.Hex(Fixed64.One, new Fixed64(128), orientation));
+        Assert.True(world.TryAddGrid(input, out ushort slot));
+        VoxelGrid grid = world.ActiveGrids[slot];
+        Vector3d point = new(Fixed64.Zero, new Fixed64(128) - Fixed64.MinIncrement, Fixed64.Zero);
+
+        Assert.True(world.TryGetVoxel(point, out Voxel voxel));
+        Assert.Equal(new VoxelIndex(0, 0, 0), voxel.Index);
+        Assert.Equal(Vector3d.Zero, grid.FloorToGrid(point));
+        Assert.Equal(Vector3d.Zero, grid.CeilToGrid(point));
+        Assert.Equal((0, 0, 0), grid.SnapToScanCell(point));
+    }
+
+    [Theory]
+    [InlineData(HexOrientation.PointyTop, 1)]
+    [InlineData(HexOrientation.FlatTop, -1)]
+    public void VerticalAdmission_TinyLayersAtNonzeroOriginResolveThroughLiveGrid(
+        HexOrientation orientation, int origin)
+    {
+        Fixed64 center = new Fixed64(origin);
+        Fixed64 edge = Fixed64.FromRaw(2);
+        Vector3d min = new Vector3d(Fixed64.Zero, center - Fixed64.MinIncrement, Fixed64.Zero);
+        Vector3d max = new Vector3d(Fixed64.Zero, center + Fixed64.MinIncrement, Fixed64.Zero);
+        GridConfiguration configuration = new GridConfiguration(min, max,
+            topologyKind: GridTopologyKind.HexPrism,
+            topologyMetrics: GridTopologyMetrics.Hex(Fixed64.One, edge, orientation),
+            storageKind: GridStorageKind.Sparse);
+
+        Assert.True(configuration.TryNormalize(out NormalizedGridConfiguration descriptor));
+        Assert.Equal(center - edge, descriptor.Configuration.BoundsMin.Y);
+        Assert.Equal(center + edge, descriptor.Configuration.BoundsMax.Y);
+        Assert.Equal(3, descriptor.Height);
+        VoxelIndex middle = new VoxelIndex(0, 1, 0);
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        Assert.True(world.TryAddGrid(configuration, new[] { middle }, out ushort slot));
+        VoxelGrid grid = world.ActiveGrids[slot];
+        Vector3d position = new Vector3d(Fixed64.Zero, center, Fixed64.Zero);
+        Assert.True(world.TryGetVoxel(position, out Voxel voxel));
+        Assert.Equal(middle, voxel.Index);
+        Assert.Equal(position, voxel.WorldPosition);
+        Assert.Equal((descriptor.Configuration.BoundsMin, descriptor.Configuration.BoundsMax), grid.NormalizeBounds(min, max));
+    }
+
+    [Theory]
+    [InlineData(HexOrientation.PointyTop)]
+    [InlineData(HexOrientation.FlatTop)]
     public void NonAuthoredBounds_ShouldNormalizeOutwardAndRemainStable(HexOrientation orientation)
     {
         Vector3d min = new Vector3d(-1000, 0, 1000);

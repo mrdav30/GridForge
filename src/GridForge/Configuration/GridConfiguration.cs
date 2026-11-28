@@ -114,14 +114,8 @@ public readonly partial struct GridConfiguration
         if (boundsMin > boundsMax)
             GridForgeLogger.Channel.Warn($"GridMin was greater than GridMax, auto-correcting values.");
 
-        BoundsMin = new Vector3d(
-            FixedMath.Min(boundsMin.X, boundsMax.X),
-            FixedMath.Min(boundsMin.Y, boundsMax.Y),
-            FixedMath.Min(boundsMin.Z, boundsMax.Z));
-        BoundsMax = new Vector3d(
-            FixedMath.Max(boundsMin.X, boundsMax.X),
-            FixedMath.Max(boundsMin.Y, boundsMax.Y),
-            FixedMath.Max(boundsMin.Z, boundsMax.Z));
+        BoundsMin = Vector3d.Min(boundsMin, boundsMax);
+        BoundsMax = Vector3d.Max(boundsMin, boundsMax);
 
         ScanCellSize = scanCellSize > 0 ? scanCellSize : DefaultScanCellSize;
         TopologyKind = topologyKind;
@@ -158,15 +152,24 @@ public readonly partial struct GridConfiguration
     /// True when the topology and dimensions are supported; otherwise false and
     /// <paramref name="descriptor"/> is default.
     /// </returns>
-    /// <remarks>Validates supported topology, metric positivity, positive dimensions, and an address count no greater than Int32.MaxValue. Storage kind and hex orientation enum values are not exhaustively validated here. No grid is registered and no physical voxels are materialized. Arithmetic follows underlying fixed-point operations; false is not a general exception-catching boundary.</remarks>
+    /// <remarks>
+    /// The normalized address count must fit a positive Int32. On rectangular axes
+    /// and the vertical hex axis, both outward-snapped cell centers and their
+    /// difference must fit Fixed64. Complete cell prisms have separate geometry limits.
+    /// Hex horizontal projection requires representable axial intermediates.
+    /// Storage kind and hex orientation enum values are not exhaustively validated here.
+    /// No grid is registered or physical voxels materialized.
+    /// </remarks>
     public readonly bool TryNormalize(out NormalizedGridConfiguration descriptor)
     {
         descriptor = default;
         if (!GridTopologyFactory.TryCreate(this, out IGridTopology? topology))
             return false;
 
-        (Vector3d boundsMin, Vector3d boundsMax) =
-            topology!.NormalizeBounds(BoundsMin, BoundsMax);
+        // Unmanaged restoration can bypass the constructor's component-wise ordering.
+        (Vector3d boundsMin, Vector3d boundsMax) = topology!.NormalizeBounds(
+            Vector3d.Min(BoundsMin, BoundsMax),
+            Vector3d.Max(BoundsMin, BoundsMax));
         GridConfiguration normalizedConfiguration = new(
             boundsMin,
             boundsMax,

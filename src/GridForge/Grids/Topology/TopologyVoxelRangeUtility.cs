@@ -128,12 +128,10 @@ internal static class TopologyVoxelRangeUtility
         if (xMin > xMax || zMin > zMax)
             return false;
 
-        int yMin = System.Math.Max(
-            0,
-            ((clippedMin.Y - grid.BoundsMin.Y) / layerHeight).FloorToInt());
-        int yMax = System.Math.Min(
-            grid.Height - 1,
-            ((clippedMax.Y - grid.BoundsMin.Y) / layerHeight).CeilToInt());
+        // Clipping to the grid's center bounds keeps both outward layer indices in range.
+        int yMin = GridLatticeAxis.FloorIndex(clippedMin.Y - grid.BoundsMin.Y, layerHeight);
+        Fixed64 lastLayer = GridLatticeAxis.Ceiling(clippedMax.Y, layerHeight);
+        int yMax = GridLatticeAxis.FloorIndex(lastLayer - grid.BoundsMin.Y, layerHeight);
 
         minIndex = new VoxelIndex(xMin, yMin, zMin);
         maxIndex = new VoxelIndex(xMax, yMax, zMax);

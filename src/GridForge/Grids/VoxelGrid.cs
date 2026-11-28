@@ -260,15 +260,13 @@ public class VoxelGrid
     /// <param name="world">The world that will own this grid.</param>
     /// <param name="gridIndex">The unique index of this grid in the world.</param>
     /// <param name="spawnToken">The world-local allocation generation for this grid.</param>
-    /// <param name="configuration">The normalized configuration settings for the grid.</param>
-    /// <param name="topology">The validated topology instance for this grid.</param>
+    /// <param name="descriptor">The validated bounds, topology and dimensions for this registration.</param>
     /// <param name="configuredVoxels">The validated sparse voxel indices to materialize.</param>
     internal void Initialize(
         GridWorld world,
         ushort gridIndex,
         long spawnToken,
-        GridConfiguration configuration,
-        IGridTopology topology,
+        in NormalizedGridConfiguration descriptor,
         VoxelIndex[] configuredVoxels)
     {
         Version = 1;
@@ -276,20 +274,18 @@ public class VoxelGrid
         World = world;
         GridIndex = gridIndex;
 
-        Configuration = configuration;
-        _topology = topology;
+        Configuration = descriptor.Configuration;
+        _topology = descriptor.Topology;
 
         SpawnToken = spawnToken;
 
-        // +1 to account for inclusive bounds and to ensure that even the smallest grids (1x1x1) remain valid.
-        GridDimensions dimensions = topology.CalculateDimensions(BoundsMin, BoundsMax);
-        Width = dimensions.Width;
-        Height = dimensions.Height;
-        Length = dimensions.Length;
-        Size = Width * Height * Length;
+        Width = descriptor.Width;
+        Height = descriptor.Height;
+        Length = descriptor.Length;
+        Size = descriptor.AddressCount;
 
         ConfigureScanDimensions();
-        if (configuration.StorageKind == GridStorageKind.Sparse)
+        if (Configuration.StorageKind == GridStorageKind.Sparse)
         {
             _sparseStorage.Initialize(this, configuredVoxels);
             _storage = _sparseStorage;

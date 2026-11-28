@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-020`.
+- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-021`.
 - Assign an ID at intake and preserve it through closure; never delete or reuse
   IDs. Check Git history before advancing or repairing the counter. Unknown
   historical IDs stay reserved rather than acquiring an inferred cause.
@@ -41,7 +41,21 @@ resolutions or documented investigation closures.
 
 ## Active Issues
 
-None currently.
+### GF-Issue-020 — Closest grid can select the farther of two distant grids
+
+**Confirmed on 2026-11-28, medium priority.** On GridForge `b220bc3c9325`
+with local FixedMathSharp `8fdf889322f1`, register two unit rectangular
+singletons at X = 100,000 and X = 50,000 in that order, both with Y = Z = 0.
+`GridWorld.TryGetClosestGrid(Vector3d.Zero, out grid)` returns the first
+grid. The exact squared distances are 10,000,000,000 and 2,500,000,000.
+Both saturate to `Fixed64.MaxValue` in the current bounds-distance comparison,
+so the farther grid wins the apparent tie. Both grids have valid center
+lattices under the [coordinate admission plan](grid-coordinate-ranges-and-sectors-plan.md).
+
+Add a public regression in both registration orders. Compare the nearest
+bounds points using an overflow-safe squared-distance comparison from
+FixedMathSharp, preserve existing ordering on genuine ties, and check the
+related closest-grid/voxel and planar callers for the same failure.
 
 ## Performance Investigation Queue
 

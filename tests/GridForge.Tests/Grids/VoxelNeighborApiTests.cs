@@ -169,13 +169,14 @@ public sealed class VoxelNeighborApiTests : IDisposable
         Fixed64 coordinate = Fixed64.FromRaw(coordinateRaw);
         Vector3d point = new(coordinate, coordinate, coordinate);
         Assert.True(world.TryAddGrid(
-            new GridConfiguration(point, point),
+            new GridConfiguration(point, point, topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.MinIncrement)),
             out ushort sourceGridIndex));
 
         VoxelGrid sourceGrid = world.ActiveGrids[sourceGridIndex];
         Assert.True(sourceGrid.TryGetVoxel(
             new VoxelIndex(0, 0, 0),
             out Voxel source));
+        Assert.Equal(point, source.WorldPosition);
 
         SwiftList<Voxel> results = new();
         source.GetNeighborsInto(

@@ -1,0 +1,53 @@
+//=======================================================================
+// GridLatticeAxis.cs
+//=======================================================================
+// MIT License, Copyright (c) 2024-present David Oravsky (mrdav30)
+// See LICENSE file in the project root for full license information.
+//=======================================================================
+
+using System;
+using System.Runtime.CompilerServices;
+using FixedMathSharp;
+
+namespace GridForge.Grids.Topology;
+
+internal static class GridLatticeAxis
+{
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Fixed64 Floor(Fixed64 coordinate, Fixed64 cellSize)
+    {
+        Fixed64 remainder = coordinate % cellSize;
+        return coordinate - (remainder < Fixed64.Zero ? remainder + cellSize : remainder);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static Fixed64 Ceiling(Fixed64 coordinate, Fixed64 cellSize)
+    {
+        Fixed64 remainder = coordinate % cellSize;
+        return coordinate + (remainder > Fixed64.Zero ? cellSize - remainder : -remainder);
+    }
+
+    // Outside-grid scan positions can have negative or unrepresentably large local indices.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static int FloorIndex(Fixed64 offset, Fixed64 cellSize)
+    {
+        long index = Math.DivRem(offset.m_rawValue, cellSize.m_rawValue, out long remainder);
+        if (remainder < 0)
+            index--;
+        return (int)Math.Clamp(index, int.MinValue, int.MaxValue);
+    }
+
+    // Inclusive count between outward-snapped centers, or zero for an unsupported axis.
+    internal static int GetLength(Fixed64 min, Fixed64 max, Fixed64 cellSize)
+    {
+        // Projection needs the full center offset to fit. Clipping at both limits
+        // necessarily fails this check.
+        if (!Fixed64.TrySubtract(max, min, out Fixed64 span))
+            return 0;
+
+        // If only one end clipped, the other is on the lattice and the span
+        // cannot be a whole number of intervals.
+        long lastIndex = Math.DivRem(span.m_rawValue, cellSize.m_rawValue, out long remainder);
+        return remainder == 0 && (ulong)lastIndex < int.MaxValue ? (int)lastIndex + 1 : 0;
+    }
+}

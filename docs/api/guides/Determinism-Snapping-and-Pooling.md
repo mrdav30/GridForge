@@ -50,6 +50,28 @@ That means:
 When tests or tools need different cell geometry, create the grid with explicit
 topology metrics and keep expectations local to that grid.
 
+### Finite coordinate ranges
+
+On each rectangular axis and on the vertical layer axis of a hex grid,
+`GridConfiguration.TryNormalize` snaps the minimum down and the maximum up to
+exact multiples of the cell spacing. The snapped centers and their difference
+must fit `Fixed64`. The dimensions include both end centers, and the total
+address count must fit a positive `Int32` for dense and sparse grids alike.
+A small grid can sit far from zero even when its absolute cell number exceeds
+`Int32`. Its local cell indices still start at zero.
+
+For example, X centers at −1,500,000,000 and +1,500,000,000 with width 128
+would need a center offset of 3,000,000,000. Normalization returns `false`
+and a default descriptor. `GridWorld.TryAddGrid` rejects it before allocating a
+slot or generation or publishing a change. Split a grid with this extent into
+smaller regions with representable spans. If correcting an existing layout,
+normalize its authored bounds again and rebuild derived keys and local indices.
+
+Successful admission covers the center lattice. A unit cell centered at
+`Fixed64.MinValue` can resolve to a voxel while `TryGetCellPrism` returns
+`false` because the outer face lies beyond the numeric limit. Query padding,
+distances and hex horizontal projection also have their own arithmetic limits.
+
 ### Hex Projection And Rounding
 
 Hex centers use a quantized fixed-point basis: the full width is

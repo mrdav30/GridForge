@@ -31,7 +31,7 @@ internal sealed class HexPrismTopology : IGridTopology
     public GridDimensions CalculateDimensions(Vector3d boundsMin, Vector3d boundsMax)
     {
         VoxelIndex maxIndex = GetMaxIndex(boundsMin, boundsMax);
-        int height = ((boundsMax.Y - boundsMin.Y) / Metrics.LayerHeight).FloorToInt() + 1;
+        int height = GridLatticeAxis.GetLength(boundsMin.Y, boundsMax.Y, Metrics.LayerHeight);
         return new GridDimensions(maxIndex.x + 1, height, maxIndex.z + 1);
     }
 
@@ -44,13 +44,13 @@ internal sealed class HexPrismTopology : IGridTopology
         min -= fixedPadding;
         max += fixedPadding;
 
-        Fixed64 yMin = FloorToLayerOrigin(min.Y);
-        Fixed64 yMax = CeilToLayerOrigin(max.Y);
+        Fixed64 yMin = GridLatticeAxis.Floor(min.Y, Metrics.LayerHeight);
+        Fixed64 yMax = GridLatticeAxis.Ceiling(max.Y, Metrics.LayerHeight);
         Vector3d normalizedMin = new(min.X, yMin, min.Z);
 
         VoxelIndex maxIndex = GetMaxIndex(normalizedMin, max);
-        int maxY = ((yMax - yMin) / Metrics.LayerHeight).FloorToInt();
-        Vector3d normalizedMax = normalizedMin + HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(maxIndex.x, maxY, maxIndex.z), Metrics);
+        Vector3d planarOffset = HexCoordinateUtility.AxialToWorldOffset(maxIndex, Metrics);
+        Vector3d normalizedMax = new Vector3d(min.X + planarOffset.X, yMax, min.Z + planarOffset.Z);
 
         return (normalizedMin, normalizedMax);
     }
@@ -79,15 +79,7 @@ internal sealed class HexPrismTopology : IGridTopology
         if (!IsInsideCoarseBounds(boundsMin, boundsMax, position))
             return false;
 
-        HexCoordinateUtility.WorldOffsetToAxial(
-            position.X - boundsMin.X,
-            position.Z - boundsMin.Z,
-            Metrics,
-            out Fixed64 q,
-            out Fixed64 r);
-
-        Fixed64 layer = (position.Y - boundsMin.Y) / Metrics.LayerHeight;
-        VoxelIndex rounded = HexCoordinateUtility.RoundAxial(q, layer, r);
+        VoxelIndex rounded = GetVoxelIndex(boundsMin, position);
         if ((uint)rounded.x >= (uint)width
             || (uint)rounded.y >= (uint)height
             || (uint)rounded.z >= (uint)length)
@@ -212,15 +204,7 @@ internal sealed class HexPrismTopology : IGridTopology
 
     public (int x, int y, int z) SnapToScanCell(Vector3d boundsMin, Vector3d position, int scanCellSize)
     {
-        HexCoordinateUtility.WorldOffsetToAxial(
-            position.X - boundsMin.X,
-            position.Z - boundsMin.Z,
-            Metrics,
-            out Fixed64 q,
-            out Fixed64 r);
-
-        Fixed64 layer = (position.Y - boundsMin.Y) / Metrics.LayerHeight;
-        VoxelIndex index = HexCoordinateUtility.RoundAxial(q, layer, r);
+        VoxelIndex index = GetVoxelIndex(boundsMin, position);
         return (index.x / scanCellSize, index.y / scanCellSize, index.z / scanCellSize);
     }
 
@@ -231,20 +215,19 @@ internal sealed class HexPrismTopology : IGridTopology
         int length,
         Vector3d position)
     {
-        HexCoordinateUtility.WorldOffsetToAxial(
-            position.X - boundsMin.X,
-            position.Z - boundsMin.Z,
-            Metrics,
-            out Fixed64 q,
-            out Fixed64 r);
-
-        Fixed64 layer = (position.Y - boundsMin.Y) / Metrics.LayerHeight;
-        VoxelIndex rounded = HexCoordinateUtility.RoundAxial(q, layer, r);
-
+        VoxelIndex rounded = GetVoxelIndex(boundsMin, position);
         return new VoxelIndex(
             FixedMath.Clamp(rounded.x, 0, width - 1),
             FixedMath.Clamp(rounded.y, 0, height - 1),
             FixedMath.Clamp(rounded.z, 0, length - 1));
+    }
+
+    private VoxelIndex GetVoxelIndex(Vector3d boundsMin, Vector3d position)
+    {
+        Vector3d offset = position - boundsMin;
+        HexCoordinateUtility.WorldOffsetToAxial(offset.X, offset.Z, Metrics, out Fixed64 q, out Fixed64 r);
+        HexCoordinateUtility.RoundCube(q, r, out int roundedQ, out int roundedR);
+        return new VoxelIndex(roundedQ, GridLatticeAxis.FloorIndex(offset.Y, Metrics.LayerHeight), roundedR);
     }
 
     private VoxelIndex GetMaxIndex(Vector3d boundsMin, Vector3d boundsMax)
@@ -283,14 +266,6 @@ internal sealed class HexPrismTopology : IGridTopology
         boundsMin.X <= position.X && position.X <= boundsMax.X
         && boundsMin.Y <= position.Y && position.Y <= boundsMax.Y
         && boundsMin.Z <= position.Z && position.Z <= boundsMax.Z;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Fixed64 FloorToLayerOrigin(Fixed64 coordinate) =>
-        (coordinate / Metrics.LayerHeight).FloorToInt() * Metrics.LayerHeight;
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private Fixed64 CeilToLayerOrigin(Fixed64 coordinate) =>
-        (coordinate / Metrics.LayerHeight).CeilToInt() * Metrics.LayerHeight;
 
     private static bool TryGetNeighborSlot(VoxelIndex neighborOffset, out int slot)
     {

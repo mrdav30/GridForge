@@ -12,13 +12,18 @@ public sealed partial class GridPlanarNavigationBodyTraceTests
     [InlineData(true)]
     public void ExtremeVirtualNeighbor_IsRejectedWithoutWrapping(bool distinctTarget)
     {
-        Fixed64 x = Fixed64.MaxValue - Fixed64.Half;
+        Fixed64 x = new(int.MaxValue);
         VoxelGrid grid = Add(new Vector3d(x, Fixed64.Zero, Fixed64.Zero), new Vector3d(x, Fixed64.Zero, Fixed64.One));
         VoxelIndex target = new VoxelIndex(0, 0, distinctTarget ? 1 : 0);
+        Assert.True(GridCellGeometry.TryGetPrism(grid, default, out _));
+        Assert.True(GridCellGeometry.TryGetPrism(grid, target, out _));
+        Assert.False(Fixed64.TryAdd(x, Fixed64.One, out _));
         Vector2d start = grid.GetWorldPosition(default).ToVector2d();
         Vector2d end = grid.GetWorldPosition(target).ToVector2d();
         GridNavigationBodyTraceReport report = Trace(grid, default, target, start, end, Fixed64.Zero, Fixed64.FromFraction(1, 8));
         Assert.Equal(GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry, report.Status);
+        Assert.Equal(1, report.GridCandidateCount);
+        Assert.Equal(!distinctTarget, report.AddressCandidateCount > 0);
         Assert.Empty(_results);
         AssertScratchEmpty();
     }

@@ -992,22 +992,9 @@ public class VoxelGridTests : IDisposable
     {
         GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelGrid grid = new();
-        InvokeGridInitialize(grid, world, globalIndex, new GridConfiguration(min, max));
+        Assert.True(new GridConfiguration(min, max).TryNormalize(out NormalizedGridConfiguration descriptor));
+        grid.Initialize(world, globalIndex, 1L, descriptor, Array.Empty<VoxelIndex>());
         return grid;
-    }
-
-    private static void InvokeGridInitialize(VoxelGrid grid, GridWorld world, ushort globalIndex, GridConfiguration configuration)
-    {
-        MethodInfo initializeMethod = typeof(VoxelGrid).GetMethod(
-            "Initialize",
-            BindingFlags.Instance | BindingFlags.NonPublic,
-            null,
-            new[] { typeof(GridWorld), typeof(ushort), typeof(long), typeof(GridConfiguration), typeof(IGridTopology), typeof(VoxelIndex[]) },
-            null);
-
-        Assert.NotNull(initializeMethod);
-        Assert.True(configuration.TryNormalize(out NormalizedGridConfiguration descriptor));
-        initializeMethod.Invoke(grid, new object[] { world, globalIndex, 1L, descriptor.Configuration, descriptor.Topology, Array.Empty<VoxelIndex>() });
     }
 
     private static void InvokeGridReset(VoxelGrid grid)

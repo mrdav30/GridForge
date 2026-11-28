@@ -1381,21 +1381,24 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ClosureDiscovery_ShouldFailClosedAtTheFixedPointWorldEdge(bool neighborCenterOverflows)
+    [InlineData(int.MaxValue, 1, true)]
+    [InlineData(2_147_483_640, 6, false)]
+    public void ClosureDiscovery_ShouldFailClosedAtTheFixedPointWorldEdge(int alignedX, int cellWidth, bool neighborCenterOverflows)
     {
-        Fixed64 distanceFromMaximum = neighborCenterOverflows ? Fixed64.Half : Fixed64.One;
-        Assert.True(Fixed64.TrySubtract(
-            Fixed64.MaxValue,
-            distanceFromMaximum,
-            out Fixed64 sourceX));
+        Fixed64 sourceX = new(alignedX);
+        Fixed64 width = new(cellWidth);
+        Assert.Equal(!neighborCenterOverflows, Fixed64.TryAdd(sourceX, width, out Fixed64 neighborX));
+        if (!neighborCenterOverflows)
+            Assert.False(Fixed64.TryAdd(neighborX, width * Fixed64.Half, out _));
         Vector3d minimum = new(sourceX, Fixed64.Zero, Fixed64.Zero);
         Vector3d maximum = new(sourceX, Fixed64.Zero, Fixed64.One);
-        Assert.True(_world.TryAddGrid(new GridConfiguration(minimum, maximum), out ushort gridIndex));
+        GridTopologyMetrics metrics = GridTopologyMetrics.Rectangular(width, Fixed64.One, Fixed64.One);
+        Assert.True(_world.TryAddGrid(new GridConfiguration(minimum, maximum, topologyMetrics: metrics), out ushort gridIndex));
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         WorldVoxelIndex source = Address(grid, default);
         WorldVoxelIndex target = Address(grid, new VoxelIndex(0, 0, 1));
+        Assert.True(GridCellGeometry.TryGetPrism(grid, source.VoxelIndex, out _));
+        Assert.True(GridCellGeometry.TryGetPrism(grid, target.VoxelIndex, out _));
         SwiftList<GridNavigationBodyTraceCell> results = new(2);
         GridNavigationBodyTraceScratch scratch = new(gridCapacity: 1, addressCapacity: 2);
 

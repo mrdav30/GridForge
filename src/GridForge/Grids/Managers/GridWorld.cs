@@ -1340,13 +1340,9 @@ public sealed partial class GridWorld : IDisposable
         if (!configuration.TryNormalize(out NormalizedGridConfiguration descriptor))
             return false;
 
-        GridConfiguration normalizedConfiguration = descriptor.Configuration;
-        IGridTopology topology = descriptor.Topology!;
-        GridDimensions dimensions = descriptor.Dimensions;
-
         if (!TryPrepareConfiguredVoxels(
-            normalizedConfiguration,
-            dimensions,
+            descriptor.Configuration,
+            descriptor.Dimensions,
             configuredVoxels,
             configuredVoxelMask,
             out VoxelIndex[] preparedVoxels))
@@ -1380,7 +1376,7 @@ public sealed partial class GridWorld : IDisposable
                 allocatedIndex = (ushort)ActiveGrids.Add(newGrid);
                 BoundsTracker.Add(boundsKey, allocatedIndex);
 
-                newGrid.Initialize(this, allocatedIndex, gridGeneration, normalizedConfiguration, topology, preparedVoxels);
+                newGrid.Initialize(this, allocatedIndex, gridGeneration, descriptor, preparedVoxels);
                 UpdateMaxTopologyCellEdge(newGrid.Topology.MaxCellEdge);
                 RegisterGrid(newGrid, allocatedIndex);
                 bool indexed = _boundedGrids.TryAddUnique(newGrid);

@@ -4,12 +4,12 @@
 
 ## Purpose And Status
 
-**Status: streamed large-world scenario selected and bounded probes run on
-2026-11-28.** Support a logical world whose populated regions can lie beyond
+**Status: finite-axis admission implemented for rectangular grids and hex
+layers.** Support a logical world whose populated regions can lie beyond
 the range of a single Fixed64 coordinate. Nearby resident grids must still
 support ordinary point and neighbor queries, including across a sector seam.
-The first production slice is reliable admission of finite grids. Sector
-addressing, streaming policy and live simulation handoff remain design work.
+Horizontal hex admission, sector addressing, streaming policy and live
+simulation handoff remain open.
 
 ## Existing Coordinate Contract
 
@@ -36,7 +36,8 @@ implemented.
 
 [GridConfiguration.TryNormalize](../../src/GridForge/Configuration/GridConfiguration.cs)
 checks topology, metrics, dimensions and the `Int32.MaxValue` address-count
-ceiling. It is not a universal arithmetic-overflow admission boundary. The
+ceiling. On uniform axes it also validates exact outward snapping and the full
+center-to-center span. The
 [determinism guide](../api/guides/Determinism-Snapping-and-Pooling.md) makes
 unsaturated intermediates an explicit condition for hex projection. The
 rectangular path also uses finite intermediate spans. Accepted centers do not
@@ -104,16 +105,16 @@ across a frame change still need a consumer proof.
 
 ## Phase 0 — Numeric Admission And Scenario Selection
 
-- [ ] Inventory configuration normalization, center projection, exact cell
+- [x] Inventory configuration normalization, center projection, exact cell
       prisms, spatial-index bounds, padded coverage, relative offsets and
       nearest/distance calculations. Follow rectangular and both hex
       orientations, dense/sparse storage and planar/spatial callers.
-- [ ] Separate documented unsupported arithmetic from desired stronger
+- [x] Separate documented unsupported arithmetic from desired stronger
       admission. Record which operations a successful configuration must support
       and which queries retain independent checked failure. Do not imply that
       arbitrary query radii or distances become safe merely because registration
       succeeds.
-- [ ] Capture a small ordinary baseline and boundary counterexamples without
+- [x] Capture a small ordinary baseline and boundary counterexamples without
       materializing enormous grids. Use normalized descriptors and explicit
       sparse addresses where suitable. Classify failures against the current
       supported contract before calling them implementation defects.
@@ -129,11 +130,62 @@ across a frame change still need a consumer proof.
 
 ## Phase 1 — Prove Supported Finite Grids
 
+### Uniform axes
+
+Rectangular X/Y/Z and hex layer Y share exact lattice snapping and inclusive
+counts. Normalization orders restored corners before snapping. An out-of-range
+endpoint, positive span beyond Fixed64, or address count beyond Int32 fails
+before storage preparation, slot/generation allocation and change publication.
+An admitted grid uses the same descriptor for sparse input validation and live
+dimensions. Both hex orientations retain their existing horizontal axial
+projection. The [range guide](../api/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges)
+describes the caller contract and migration.
+
+The original coarse-span regressions failed on all three rectangular axes and
+both hex layer orientations. At spacing 128, a point one raw unit below or
+above a cell boundary also exposed premature rounding in floor/ceiling and
+lookup. The runtime now uses exact uniform-axis floor and outward snapping
+for these mappings. Center lookup and full prism construction still have
+distinct representability requirements.
+
+The spatial index registers center bounds and adds a contact envelope when
+representable. Scan dimensions are bounded by the admitted address count.
+Padded trace bounds and distance comparisons have query-specific intermediates.
+The nearest-grid probe reproduced a separate squared-distance ordering failure,
+tracked as [GF-Issue-020](issue-tracker.md#gf-issue-020--closest-grid-can-select-the-farther-of-two-distant-grids).
+The next topology proof covers the quantized horizontal hex basis, axial
+projection, translated centers and cube rounding at the coordinate limits.
+
+### Verification on local develop, 2026-11-28
+
+The candidate was tested on Windows with .NET SDK 10.0.302 against GridForge
+`b220bc3c9325` plus this change and the FixedMathSharp, SwiftCollections and
+Chronicler revisions recorded above. Serial local-stack builds passed for
+`netstandard2.1` and `net10.0` in Release and ReleaseLean. The full net10.0
+suites passed 1,358 tests each. Fresh strict coverage in each variant covered
+all 9,588 lines, 4,383 branches and 1,177 executable methods. DocFX built
+with warnings treated as errors.
+
+Independent arbitrary-precision comparisons checked exact admission, snapped
+endpoints and dimensions in 20,810 rectangular cases. A separate 3,264-case
+matrix checked rectangular and hex vertical inputs. Focused Release consumer
+tests passed for Trailblazer context/binding (22, `ac2564bc9b2c`) and Gravitas
+context/partition/extreme sparse sweeps (43, `7702d822c94c`).
+
+The existing Release BenchmarkDotNet ShortRun workloads ran three measured
+iterations each on the same local stack. Registering the 64 adjacent grids
+averaged 4.077 ms before and 2.085 ms after, with 1.02 MB allocated per
+batch in both runs. The warm `TraceLine` workload averaged 166.7 µs before
+and 79.43 µs after, with 424 B allocated in both. These are short local
+measurements. Sharing the uniform-axis arithmetic and removing repeated
+dimension calculation added one internal source file and five net runtime
+source lines, including comments and XML.
+
 - [ ] Define success and failure for normalization and registration, including
       output validity and whether a checked failure returns false or throws.
       Preserve existing defaults and ordinary valid configurations. Make any
       intentional narrowing of supported input explicit and document migration.
-- [ ] Validate before publication. Rejected input must not consume a grid slot
+- [x] Validate before publication. Rejected input must not consume a grid slot
       or generation, publish events, change versions/counts, retain storage or
       partially attach to the spatial index. Audit actual existing failure
       mutation before strengthening this into a new atomicity guarantee.
@@ -141,12 +193,12 @@ across a frame change still need a consumer proof.
       hex basis/projection and cube coordinates, snapping/padding and supported
       index conversions; checking only bounds endpoints or voxel centers is
       insufficient. Never make saturation an implicit coordinate mapping.
-- [ ] Add focused production-behavior regressions with independent expected
+- [x] Add focused uniform-axis regressions with independent expected
       dimensions, positions and geometry. Exercise each axis, negative bounds,
       raw-unit neighbors, zero/invalid metrics, tiny/large metrics, dimension
       limits, extrema and restored configuration paths. Rejection must preserve
       world state; subsequent ordinary registration and queries must still work.
-- [ ] Review the first working slice independently before expanding. Run real
+- [x] Review the first working slice independently before expanding. Run real
       lookup/coverage/index callers, preserve warm allocation and measure
       affected registration/query costs. Record net runtime growth, new files
       and removed duplicate arithmetic. Stop rather than spreading guards
