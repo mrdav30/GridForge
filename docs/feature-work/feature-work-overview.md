@@ -33,10 +33,6 @@ plans instead of burying it in notes.
 The following plans are selected for design and bounded investigation.
 The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 
-- [Partition Diagnostics](partition-diagnostics-plan.md)
-  - Add optional renderer-neutral partition facts, starting with an actual
-    physics-partition diagnostic consumer. Define bounded copied output and
-    attachment/content invalidation separately from navigation proof stamps.
 - [Grid Coordinate Ranges And Sectors](grid-coordinate-ranges-and-sectors-plan.md)
   - Establish supported coordinate arithmetic and rejection before selecting a
     sector hierarchy. Gate integer-sector/local frames and any live rebasing on
@@ -74,6 +70,11 @@ pass.
     tracker maintenance into speculative optimization work.
 
 ## Deferred Design
+
+The [selected-cell physics inspector](partition-diagnostics-plan.md) can use
+the existing GridForge and Gravitas APIs. Revisit the selection handoff when
+GridForge-Unity takes the DLLs from the next GridForge release. A future
+Gravitas-aware Unity host can add the collider counts to that selection.
 
 The
 [coordinate-range and sector plan](grid-coordinate-ranges-and-sectors-plan.md)
@@ -185,26 +186,23 @@ selected migrations or promises to add another backend.
    effective-query scope. Use
    near-limit and small overlap fixtures rather than long soaks or huge grids.
    Record supported behavior, hypotheses and confirmed defects separately.
-2. Complete one optional partition producer and actual diagnostic consumer.
-   Preserve exact-type lookup, bounded output, pooled lifetimes and independent
-   navigation-proof invalidation; review the first slice before expansion.
-3. Prove named configuration and one composed overlap scene, then carry the same
+2. Prove named configuration and one composed overlap scene, then carry the same
    visibility/scope contract through world coverage, navigation, physics and
    tools. Preserve explicit grid access and resident state; do not declare
    completion from only a point-query priority sort.
-4. Prove the bounded procedural recipe and existing sparse registration path.
+3. Prove the bounded procedural recipe and existing sparse registration path.
    Follow the accepted named-configuration contract when it lands. Compare exact
    layouts, generation/materialization costs and retained storage before adding
    branching, room chunks or adapter preview.
-5. Select large-world sector representation only if the coordinate plan's
+4. Select large-world sector representation only if the coordinate plan's
    concrete consumer requires it. Prove one seam/query/continuation cycle across
    affected GridForge, Trailblazer, Gravitas and adapter owners before
    broadening.
-6. Validate accepted changes for both target frameworks and Standard/Lean
+5. Validate accepted changes for both target frameworks and Standard/Lean
    variants, preserve strict full-coverage and relevant consumer gates, and
    record exact source graphs and results. Coordinate affected CI source pins
    after accepted upstream work lands; preserve existing CI policy.
-7. Close and archive completed plans, including explicit no-change/defer
+6. Close and archive completed plans, including explicit no-change/defer
    decisions. Keep trackers for reproduced defects and measured signals, and
    update current guides/XML for adopted behavior. Release validation remains
    separately scoped and uses the released dependency chain before consumers.
