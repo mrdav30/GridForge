@@ -75,6 +75,27 @@ This corrects the earlier point-only scope proposal. It does not authorize
 silently deleting lower state, moving occupants, or treating every independent
 physics body as voxel geometry.
 
+### Streamed seam acceptance case
+
+Use the [sector handoff fixture](grid-coordinate-ranges-and-sectors-plan.md#phase-2--prove-a-streamed-large-world)
+once aligned overlap works. The base regions meet at a shared exit. Add a named
+overlay with higher Priority covering the two facing exit cells. Sector address
+ownership identifies where to load content. Automatic queries in resident
+overlap use the same grid precedence on either side of the seam.
+
+With distinct priorities, reverse registration order and reconstruct in the
+neighboring aligned frame. Expect the same logical winner on both exit cells.
+A hole in the winning overlay masks the underlying floor there. Removing the
+overlay reveals it again. Check automatic point and body queries under the
+declared effective-world scope and verify the actor's accepted move or refusal.
+For an explicitly bound actor, verify the binding or its explicit handoff.
+
+Repeat with equal priorities as a separate control. The lowest live GridIndex
+wins at each overlapping location, so a different load or slot-reuse history
+can change the winner. When the same layer must win across streamed reloads,
+give the overlapping layers distinct priorities. Revisit the tie-break here
+if equal-priority content must also preserve its winner across load orders.
+
 ## Existing Owners And Required Changes
 
 | Owner                                                                                                                                                                                                                                                              | Current behavior                                                                           | Planning consequence                                                                                                                             |

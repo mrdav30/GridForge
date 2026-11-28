@@ -4,16 +4,12 @@
 
 ## Purpose And Status
 
-**Status: planned; source investigation only.** Establish an explicit supported
-coordinate domain and failure contract before selecting any sector hierarchy or
-large-world representation. No runtime change, probe, regression, benchmark or
-new validation result is claimed by this plan.
-
-The audit used GridForge `ea52599521f3b86a80d6c3c5d1f2dacb36fc6c82` and the
-current sibling FixedMathSharp source. Refresh affected source identities before
-implementation. This document owns the design, phase decisions and evidence;
-keep confirmed defects in the issue tracker and measured signals in the
-benchmark backlog rather than treating every unsupported input as a bug.
+**Status: streamed large-world scenario selected and bounded probes run on
+2026-11-28.** Support a logical world whose populated regions can lie beyond
+the range of a single Fixed64 coordinate. Nearby resident grids must still
+support ordinary point and neighbor queries, including across a sector seam.
+The first production slice is reliable admission of finite grids. Sector
+addressing, streaming policy and live simulation handoff remain design work.
 
 ## Existing Coordinate Contract
 
@@ -41,9 +37,11 @@ implemented.
 [GridConfiguration.TryNormalize](../../src/GridForge/Configuration/GridConfiguration.cs)
 checks topology, metrics, dimensions and the `Int32.MaxValue` address-count
 ceiling. It is not a universal arithmetic-overflow admission boundary. The
-[determinism guide](../api/guides/Determinism-Snapping-and-Pooling.md) requires
-representable, unsaturated intermediates. Accepted centers do not automatically
-prove that complete prisms, padded bounds, query offsets or distances fit.
+[determinism guide](../api/guides/Determinism-Snapping-and-Pooling.md) makes
+unsaturated intermediates an explicit condition for hex projection. The
+rectangular path also uses finite intermediate spans. Accepted centers do not
+automatically prove that complete prisms, padded bounds, query offsets or
+distances fit.
 [GridCellGeometry](../../src/GridForge/Grids/Topology/GridCellGeometry.cs)
 already rejects unrepresentable exact geometry through checked construction.
 
@@ -61,12 +59,48 @@ not establish a GridForge sector-routing or persistent-world contract.
 | Represent positions beyond one Fixed64 chart     | Reusable arithmetic upstream; spatial identity/routing in GridForge       | Retain an integer sector address plus bounded local values; do not require a global Fixed64 sum.                |
 | Translate a live simulation origin               | Coordinated host, GridForge and affected physics/navigation owners        | Specify atomic translation, invalidation and continuation; this is distinct from grouping or offline placement. |
 
-Do not mandate a `Sector` between `GridWorld` and `VoxelGrid`, replace every
-position type, or add a global registry to finish the first phase. The target
-scenario remains open: streaming/grouping alone and seamless cross-sector
-interaction have different costs and contracts. Select it from a real consumer,
-not an assumed hierarchy. No simulation clock belongs to this work; runtime
-identity and revision-counter policy is a separate concern.
+Model the first consumer with a durable signed integer sector address, a stable
+content/grid key and bounded local coordinates. Keep adjacent resident grids
+in one bounded `GridWorld`, so existing queries, physics and navigation agree
+on one frame. A host can prototype this mapping with the existing registration
+API. It does not require a new parent object for every `VoxelGrid`.
+
+### Review evidence on develop, 2026-11-28
+
+The Windows net10.0 probes used GridForge `9bca97f4a161`, FixedMathSharp
+`8fdf889322f1`, SwiftCollections `4d22e574c8de` and Chronicler
+`0281469ecc40` with local source references. Results matched in Release and
+ReleaseLean. The filtered normalized configuration, cell geometry, sparse grid
+and mixed topology neighbor suites passed 153 tests per configuration.
+
+| Probe | Observed result |
+| --- | --- |
+| Rectangular sparse grid, X centers from −256 to +256, width 128, one Y and Z address | Normalization returned the expected five X addresses and the last center round-tripped. |
+| Same setup, X centers from −1,500,000,000 to +1,500,000,000 | Exact width is 23,437,501. Normalization returned 16,777,217. Registering only its reported last address succeeded. Lookup at +1,500,000,000 returned that cell, centered one Fixed64 raw unit below 647,483,648. |
+| Unit singleton at X = `Fixed64.MinValue`, then at `MinValue + 1` world unit | Both centers registered and resolved. Exact prism construction failed at the minimum and succeeded one unit inward. A singleton at zero with width one world unit plus one raw unit also registered, but its half-width was unrepresentable. |
+| Width-two rectangular singleton with requested X bounds `0..0`, `1..1`, then `2..2` | Normalized X counts were 1, 2 and 1. Translating bounds by one unit changes the lattice under outward snapping. |
+
+The coarse rectangular span exceeds Fixed64 during endpoint subtraction even
+though both endpoints and the exact cell count fit. It gives Phase 1 a
+regression target for stronger admission. A successful
+descriptor should have exact dimensions and round-trippable centers. Reject
+inputs before publication when the whole mapping cannot meet that contract.
+Keep the existing checked failure for exact prisms unless a consumer requires
+stricter geometry and the narrower metric domain is explicitly adopted.
+
+For the streaming probe, two 32×1×32 unit grids had logical X sector addresses
+100,000,000 and 100,000,001. Their local origins denote logical X cell centers
+3,200,000,000 and 3,200,000,032. For these adjacent keys the host computed
+`(sectorX - anchorSectorX) * 32` as an integer. Anchoring at the west sector
+placed the origins at X = 0 and 32. Reconstructing in a new world anchored
+at the east sector placed them at −32 and 0. Each grid retained local
+`(0,0,0)`. Both load orders resolved every
+[generated floor cell](deterministic-procedural-grid-generation-plan.md).
+Unloading and reloading the west grid reproduced its floor and rejected its
+previous voxel handle. In a separate authored fixture, west local `(31,0,16)`
+and east local `(0,0,16)` resolved as neighbors in both directions under
+both anchors and load orders. Live actors, swept queries and save/continue
+across a frame change still need a consumer proof.
 
 ## Phase 0 — Numeric Admission And Scenario Selection
 
@@ -83,23 +117,15 @@ identity and revision-counter policy is a separate concern.
       materializing enormous grids. Use normalized descriptors and explicit
       sparse addresses where suitable. Classify failures against the current
       supported contract before calling them implementation defects.
-- [ ] Check this source-derived, **unexecuted hypothesis**: rectangular X bounds
-      `-1,500,000,000 .. +1,500,000,000`, cell width `128`, and one address on
-      Y/Z. Both endpoints fit Fixed64 and the exact X count is `23,437,501`, but
-      `CalculateDimensions` subtracts endpoints before division, so its
-      intermediate span can saturate. This lies outside the documented
-      unsaturated-intermediate requirement; no observed result or defect is
-      asserted here. Existing unit-cell extreme-dimension tests do not settle
-      this coarse-cell case.
-- [ ] Select a concrete host scenario: loading named regions, repeated authored
-      local origins, or movement/query continuity across distant sectors. Record
-      required extent, cell metrics, interaction reach, active-grid counts and
-      serialization expectations. Missing selection does not block drafting
-      numeric admission, but it blocks committing to a sector representation.
-- [ ] Record the disposition: implement bounded admission, retain existing
-      documented limits, or stop for a specific missing upstream operation.
-      Prefer admission hardening as the first coherent production slice; a
-      sector hierarchy is not its prerequisite.
+- [x] Reproduce the coarse rectangular span using a single physical sparse cell
+      and compare the observed dimensions and endpoint with exact arithmetic.
+- [x] Select and exercise adjacent streamed regions beyond absolute Fixed64
+      range, including repeated local origins, seam lookup and grid reload.
+- [ ] Set production limits for the resident window, largest query reach and
+      simultaneous active regions. Specify the host state to persist at handoff.
+- [x] Select stronger finite-grid admission as the first production slice.
+      Reuse checked lower-stack operations and record any specific missing
+      primitive discovered while implementing the contract.
 
 ## Phase 1 — Prove Supported Finite Grids
 
@@ -126,30 +152,50 @@ identity and revision-counter policy is a separate concern.
       and removed duplicate arithmetic. Stop rather than spreading guards
       without a coherent supported-domain contract.
 
-## Phase 2 — Gate Any Large-World Sector Design
+## Phase 2 — Prove A Streamed Large World
 
-This phase is conditional on a selected consumer after numeric admission. An
-explicit retain/host-owned-grouping decision is a completed outcome.
+Start with the two-sector consumer above. Promote only the addressing and
+routing that consumers need to share. Keep residency, content generation and
+persistence policy with the host. Changing the active frame during a running
+simulation requires an explicit handoff or a coordinated rebase.
 
 - [ ] Specify sector address width/range, extent and axis meaning independently
       of reusable grid slots and transient world tokens. Define a canonical
       bounded local interval, negative-coordinate carry/borrow and
       exact-boundary ownership. Equivalent positions must normalize to one
-      representation.
+      representation. With 32 rectangular cells per sector, global integer
+      cell X = −1 maps to (sector −1, local 31), −32 to (−1, 0) and −33 to
+      (−2, 31). Specify point ownership separately from closed cell contact
+      and trace coverage. Hex Q/R addresses require their own projection.
 - [ ] Define checked conversion into a chosen working frame, including finite
       relative displacement and distance limits. Large absolute locations must
       remain representable without first summing into global Fixed64. Reuse
       upstream checked/wide operations; do not copy arithmetic or silently wrap
       integer sector differences. Define explicit failure when a relative query
       cannot fit its working chart.
+- [ ] Preserve lattice alignment on frame changes. Use whole-cell-aligned
+      translations for the first fixture. Before supporting mixed metrics,
+      prove preserved normalized dimensions, local addresses, projected
+      centers and seams under the proposed origin rule.
+- [ ] Move a live actor through the generated shared exit on aligned unit
+      grids, first in the unobstructed case. Then place a named overlay across
+      the exit and apply the [named-grid overlap rules](named-grids-and-priority-lookup-plan.md#streamed-seam-acceptance-case).
+      Compare the selected logical grid and cell, the actor's accepted motion
+      and its resident binding before and after a frame handoff. Repeat with a
+      sparse hole in the overlay and after removing it. Keep the translation
+      aligned so a changed cell count cannot masquerade as a priority change.
 - [ ] Specify cross-sector query scope, seam ownership, deterministic ordering,
       deduplication and hard candidate/output capacities. Account for every
       traversed sector; reject or report incomplete work explicitly. A sector
       directory is not proof of voxel presence, topology contact or clearance.
+      Distinguish an unloaded sector from a missing cell in a resident sparse
+      grid. Reserve chart headroom for the largest supported interaction.
 - [ ] Separate durable content/sector addresses from runtime registration
       identity. Define unload/reload, reuse, reset and abandoned-future
       behavior. A matching local index or persisted sector key must not validate
       an old live handle.
+      Normalized configuration keys also include frame-relative bounds and can
+      change when the host reconstructs the same logical grid in another frame.
 - [ ] Decide whether live rebasing is needed. If selected, enumerate all
       translated state: grid/voxel coordinates, indexes, blockers, host-owned
       occupants, partitions, diagnostic snapshots, pending queries and borrowed

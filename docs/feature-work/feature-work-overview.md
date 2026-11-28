@@ -34,13 +34,13 @@ The following plans are selected for design and bounded investigation.
 The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 
 - [Grid Coordinate Ranges And Sectors](grid-coordinate-ranges-and-sectors-plan.md)
-  - Establish supported coordinate arithmetic and rejection before selecting a
-    sector hierarchy. Gate integer-sector/local frames and any live rebasing on
-    a concrete cross-stack consumer and explicit conversion/query contracts.
+  - Harden finite-grid arithmetic and prove streaming beyond absolute Fixed64
+    range with integer sector addresses and a bounded resident GridWorld.
 - [Deterministic Procedural Grid Generation](deterministic-procedural-grid-generation-plan.md)
   - Prove one seeded, work-bounded rectangular layout recipe and sparse-grid
-    materialization path. Keep engine placement and physics/navigation policy
-    with their existing owners; expand algorithms only from measured need.
+    materialization path. Connect two independently generated interiors through
+    a shared exit. Engine placement and physics/navigation policy stay with
+    their existing owners.
 - [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
   - Support optional authored names with deterministic derivation and an
     auxiliary name-to-slot lookup; internal identities and spatial lookup stay
@@ -78,9 +78,9 @@ Gravitas-aware Unity host can add the collider counts to that selection.
 
 The
 [coordinate-range and sector plan](grid-coordinate-ranges-and-sectors-plan.md)
-starts with numeric admission. A sector hierarchy, global coordinate replacement
-or live-origin rebasing remains conditional on Phase 0 scenario selection and
-cross-stack ownership evidence; no such runtime representation is selected yet.
+starts with numeric admission. Two adjacent distant sectors already work in a
+bounded rectangular fixture. Continuing a live simulation as that frame moves
+still requires a handoff proof with its physics or navigation consumer.
 
 The [named-grid plan](named-grids-and-priority-lookup-plan.md) uses the
 three-grid, shared-cell example as its first proof. Exact partial-cell
@@ -194,10 +194,9 @@ selected migrations or promises to add another backend.
    Follow the accepted named-configuration contract when it lands. Compare exact
    layouts, generation/materialization costs and retained storage before adding
    branching, room chunks or adapter preview.
-4. Select large-world sector representation only if the coordinate plan's
-   concrete consumer requires it. Prove one seam/query/continuation cycle across
-   affected GridForge, Trailblazer, Gravitas and adapter owners before
-   broadening.
+4. Use the bounded region as the streamed-world consumer. Prove durable
+   addressing, seam queries and continuation when the active frame changes.
+   Check affected physics, navigation and adapter owners before broadening.
 5. Validate accepted changes for both target frameworks and Standard/Lean
    variants, preserve strict full-coverage and relevant consumer gates, and
    record exact source graphs and results. Coordinate affected CI source pins
