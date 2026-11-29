@@ -5,10 +5,11 @@
 ## Purpose And Status
 
 **Status: finite-grid admission implemented for rectangular grids and both
-hex orientations. A host-owned world handoff now has a working Gravitas
-consumer proof.** A moving circle crossed two distant rectangular sectors
-and continued in a reconstructed frame. Public sector addressing, navigation
-continuation and production streaming limits remain open.
+hex orientations. Host-owned handoffs have working Gravitas and top-down
+Trailblazer consumer proofs.** Both consumers cross distant unit rectangular
+sectors. A guided actor's tick-by-tick continuation depends on when the host
+reacquires its route. Public sector addressing and production streaming limits
+remain open.
 
 ## Existing Coordinate Contract
 
@@ -333,6 +334,36 @@ routing that consumers need to share. Keep residency, content generation and
 persistence policy with the host. Changing the active frame during a running
 simulation requires an explicit handoff or a coordinated rebase.
 
+### Rectangular working-frame contract
+
+The host fixtures use a signed 64-bit sector X and a Q32.32 local X in the
+half-open interval [0, 32). Z is a bounded row in the unit XZ grid and Y is
+layer zero. The same scalar arithmetic applies independently to a rectangular
+axis of width 32. The fixtures cross only X seams.
+
+| Operation | Exact rule for one axis |
+| --- | --- |
+| Normalize | Carry the floor of local X divided by 32 into the sector using checked addition. Keep the nonnegative remainder. Thus −1, −32 and −33 from sector zero become (−1, 31), (−1, 0) and (−2, 31). One Fixed64 raw unit below local zero belongs to the preceding sector. |
+| Place a canonical point | Subtract the anchor sector from the point sector using checked integer arithmetic. A delta from −67,108,864 through +67,108,863 permits **every** canonical local X. Multiply by 32, convert the fitting integer origin to Fixed64 and use `Fixed64.TryAdd` to add local X. Reject an out-of-range delta before converting. |
+| Admit an interaction | Check the bounds of the actual request in the chart. At the minimum representable center, a unit cell's exact prism already fails. At the maximum point, adding one raw unit fails. Even two representable points can have an unrepresentable displacement. A neighboring sector key also needs checked addition at the signed 64-bit limits. |
+
+This avoids ever forming the absolute Fixed64 position. In Q32.32, one sector
+is `1L << 37` raw units. For a signed raw local value, an arithmetic shift
+right by 37 gives the floor carry and the low 37 bits give the remainder.
+The host can reject overflow before publishing the new position. World and
+grid generation tokens stay outside the durable address.
+
+The Windows develop probe checked 165 normalizations and 2,310 projections
+in each of Release and ReleaseLean. Its independent oracle formed the absolute
+raw value in `BigInteger`, took the Euclidean quotient and remainder, and
+checked the exact relative value against the signed 64-bit raw range. The
+inputs included signed sector extrema, both relative-chart limits and their
+outer neighbors, local raw extrema, and both sides of exact sector boundaries.
+Every successful projection normalized back to the same durable point.
+GridForge's exact prism query and FixedMathSharp's checked arithmetic supplied
+the interaction-boundary controls. A production resident-window size still
+depends on the host's largest query or movement.
+
 ### Live Gravitas handoff
 
 The first consumer can use a **new world at a completed physics tick**. Keep
@@ -432,18 +463,103 @@ midpoint cuts), 32 grid overlap controls (two anchors,
 two base orders, overlay first/last, distinct/equal priorities, intact/hole),
 eight paired live admission/removal cases and eight paired in-flight/refused
 replays. These runs cover one force-free, contact-free dynamic circle.
-Trailblazer map publication, pending physics contacts and events, multi-body
-continuation, and setup/retained-memory costs still need consumer evidence.
+The next fixture adds navigation publication and a guided controller. Pending
+physics contacts and events, multi-body continuation and retained-memory costs
+remain open.
 
-- [ ] Specify sector address width/range, extent and axis meaning independently
+### Trailblazer route and controller handoff
+
+**For a planned streaming boundary, use an arrived waypoint between two
+treks.** The host can rebuild the stationary circle and its controller from
+the logical waypoint and issue the next goal through the ordinary public API.
+This preserved every movement tick in the two-leg fixture and required no
+serialized controller edits. An arbitrary mid-trek checkpoint can reach the
+same destination on a different tick.
+
+Use the two corridors and signed X seams above. Give each
+`NavigationMapBuilder` a stable map ID derived from the signed sector key,
+the frame-relative grid configuration and a top-down layer at Y = 0. Add the
+generated floor as Solid cells with clearance 2. Admit both maps and policy
+`corridor` revision 1, advance the navigation context and check the operation
+receipts and both materialized maps before acquiring a guide. Use a radius-¼
+circle, Solid traversal, no special capabilities, and an immediate A* or Flow
+request. The fixture's `NavigationWorkBudget` constructor arguments were
+`(8192, 128, 128, 512, 512, 128, 128, 128, 1024, 4096, 0)`.
+
+* **Route reacquisition.** From west-frame X = 29 through 34 (and in reverse),
+  the guide returned six exact centers and cost five. At X = 31 or 32, retain
+  the current and goal `NavigationCellAddress` values. Dispose the outgoing
+  lease and context, publish the maps in opposite order under the new anchor,
+  then request a new guide. Every remaining map ID, local index, translated
+  center and remaining cost matched the uninterrupted route. The released lease
+  was stale and the replacement world rejected the old voxel handle.
+* **Missing terrain.** Removing east local (0, 0, exit row) immediately made
+  the live lease stale. After publication, a new cross-seam request returned
+  `NoPath`. Restoring the voxel and advancing recovered the six-center route.
+  Unloading the east grid with its map still registered returned `Stale`
+  after one tick in this fixture. Explicitly removing the map and waiting for
+  its applied receipt yielded `NoMap` for the endpoint and the guide.
+* **Which map owns the actor?** Resolving the same physical point against
+  each named map accepted west only at 31.25, either map at 31.5, and east
+  only at 31.75. At 31.5 the live controller kept its incoming map and one
+  occupancy ticket (west 31 eastbound, east 0 westbound). Both physics
+  partitions contained the collider. At 31.75 the durable sector is still
+  west. Retain the controller's accepted map separately from the sector key.
+
+For live motion, attach both contexts to one world. Use a kinematic
+`SolidBody2D`, top-down `GravitasNavigator2D`, speed one and 4 Hz.
+Each actor tick runs navigation simulate, physics simulate, navigator prepare,
+physics late simulate, navigator commit and navigation late simulate, in order.
+Compare the accepted pose and velocity, committed logical cell, its occupancy
+ticket, physics partition contents, collider query and arrival tick. Exercise
+both travel directions and reverse registration order on reconstruction.
+Capture only after commit. Saving while motion was prepared threw, and
+populating a prior checkpoint invalidated the outstanding commit. A fresh
+shell also rejected a commit until it had prepared a new frame.
+
+| Handoff at a completed tick | Result against the uninterrupted controller |
+| --- | --- |
+| Arrived waypoint between treks | From X = 30 eastbound or 33 westbound, finish the first trek at 31 or 32 respectively. Cancel guidance and commit one neutral tick before saving. Recreate the body and matching shell at that logical cell, then issue the second goal (34 or 29) on both runs. Every one of the 13 subsequent ticks matched, including facing and rotation. The fresh shell emitted one initial committed-cell notification for its existing waypoint; subsequent notifications matched. Hosts that trigger gameplay on cell entry must recognize this initial binding. |
+| In flight at X = 31.5, default rechecks | The reconstructed controller recovered the same accepted map, velocity and occupancy immediately. Its fresh guide returned to the incoming cell center. Eastbound, its next four X positions were 31.25, 31, 31.25 and 31.5. Uninterrupted movement reached 32.5 over those ticks. Arrival took 14 further ticks versus 10. Westbound mirrored the result. An unmodified checkpoint rebuilt at the **same anchor** incurred the same delay. |
+| Destination-side cell center with per-frame rechecks | Configure `ConfigurePathRechecks(1, 0)` on the outgoing controller from the start. After tick 8 at X = 32 eastbound or 31 westbound, populate the replacement and immediately reissue the same immutable goal before its next simulation step. The next eight quarter-unit commits and arrival matched the uninterrupted run. This establishes a specific reacquisition cadence for a straight, clear route. |
+
+The two in-flight controls translated the root `Center` of a schema-v2
+`Navigator2D` JSON record into the new chart, restored the physical body at
+that center, and populated a shell with the same global ID, initial map,
+layer, profile and motor. The map-local goal, accepted map and velocity carry
+across this particular translation. Rewriting a record field was a probe of
+ownership. A general-purpose translated checkpoint would also have to account
+for carriers, other frame-relative state and schema evolution.
+
+**Windows local develop verification.** GridForge `1285a1487790`,
+Trailblazer `ac2564bc9b2c`, Gravitas `5e1fcc5cfa99` and the three lower-stack
+revisions recorded above. Build the Trailblazer core and Gravitas adapter test
+projects serially using the source flags in the closeout section. In each of
+Release and ReleaseLean, 32 route reconstructions, eight sparse mutation
+sequences, 48 explicit-map endpoint checks and 16 cases per live handoff in
+the table passed. Four fresh-shell midpoint controls selected their explicitly
+configured initial map on the first neutral commit, and two prepared-motion
+controls rejected stale commits. The live matrix crossed positive and negative seams in both
+directions and both original registration orders with A* and Flow. The
+existing seam, publication, top-down and endpoint tests passed 388/388 in
+Release and 385/385 in Lean. The focused planar adapter tests passed 38/38
+and 33/33 respectively.
+
+### Remaining Phase 2 work
+
+- [x] Specify sector address width/range, extent and axis meaning for the
+      [unit rectangular fixture](#rectangular-working-frame-contract) independently
       of reusable grid slots and transient world tokens. Define a canonical
       bounded local interval, negative-coordinate carry/borrow and
       exact-boundary ownership. Equivalent positions must normalize to one
       representation. With 32 rectangular cells per sector, global integer
       cell X = −1 maps to (sector −1, local 31), −32 to (−1, 0) and −33 to
       (−2, 31). Specify point ownership separately from closed cell contact
-      and trace coverage. Hex Q/R addresses require their own projection.
-- [ ] Define checked conversion into a chosen working frame, including finite
+      and trace coverage. Hex Q/R projection remains open.
+- [x] Define checked point conversion into the rectangular working frame and
+      separate admission for relative displacements and interactions.
+      See the boundary oracle above.
+- [ ] Set production bounds for queries in a chosen working frame, including finite
       relative displacement and distance limits. Large absolute locations must
       remain representable without first summing into global Fixed64. Reuse
       upstream checked/wide operations; do not copy arithmetic or silently wrap
@@ -473,17 +589,20 @@ continuation, and setup/retained-memory costs still need consumer evidence.
       an old live handle.
       Normalized configuration keys also include frame-relative bounds and can
       change when the host reconstructs the same logical grid in another frame.
-- [ ] Decide whether live rebasing is needed. If selected, enumerate all
-      translated state: grid/voxel coordinates, indexes, blockers, host-owned
+- [x] Use a new world at a host-selected handoff for these two consumers.
+      Reopen live rebasing if a consumer requires an arbitrary cut that
+      preserves in-flight contact or guidance state exactly. A live rebase
+      would need to translate grid/voxel coordinates, indexes, blockers, host-owned
       occupants, partitions, diagnostic snapshots, pending queries and borrowed
       data. Define one publication/invalidation boundary and the effects of
       failure; grouping must not secretly translate existing state.
-- [ ] Review Gravitas, Trailblazer and adapters at their actual context
-      boundaries. They bind explicit GridWorld instances and consume world-space
-      positions. Cover bodies, accepted motion, occupancy transfer, maps/graph
-      publication, guide proofs, prepared frames and host/render transforms. Do
-      not hide an offset inside GridForge while consumers interpret another
-      frame.
+- [x] Review the top-down Gravitas and Trailblazer adapter at their shared
+      world boundary. The live fixtures cover accepted motion, occupancy,
+      map publication, guide reacquisition, prepared frames and the host body
+      transform. Both libraries see the same chart.
+- [ ] Verify host/render transforms in an engine adapter when it adopts this
+      handoff. Contact-bearing physics and other navigation modes require
+      separate continuation proofs.
 - [x] Prove one seam crossing and nearby query through a complete consumer
       cycle, then unload/reload and save/populate/continue. Include negative
       seams, distant rejection, different load orders and stale identities.

@@ -82,8 +82,10 @@ now enforces finite-grid admission for rectangular grids and both hex
 orientations. A Gravitas circle now crosses a generated exit between distant
 rectangular sectors in both directions and continues after a host-owned world
 handoff. The host can use a sparse overlay to gate the crossing while physics
-retains all resident partition memberships. Trailblazer navigation continuation and
-production streaming limits remain open.
+retains all resident partition memberships. Top-down Trailblazer also rebuilds
+the route in the new frame. A planned waypoint handoff preserved every
+movement tick in the fixture. Reacquiring at the seam midpoint took four extra
+ticks under default guidance. Production streaming limits remain open.
 
 The [named-grid plan](named-grids-and-priority-lookup-plan.md) uses the
 three-grid, shared-cell example as its first proof. Exact partial-cell
