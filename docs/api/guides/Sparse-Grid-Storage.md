@@ -162,8 +162,13 @@ The start is free and counts toward the fill. Required corridors are carved
 west first, then east, each from the start along Z and then X. The random
 walk resumes at the start. Every attempted move consumes one step, including
 revisits and attempts to leave the grid. A zero budget can therefore complete
-a one-cell floor at the start. Work limits govern moves. After carving, the
-generator copies and sorts the N unique cells in O(N log N) time.
+a one-cell floor at the start. Work limits govern moves.
+
+For regions of up to 1,024 addresses (`width * length`), the walker records
+visits in at most 128 bytes on the stack. It scans the bits in X/Z order to
+produce the caller-owned floor array. Larger regions use a sparse set that
+grows with the number of visited cells. On completion the walker copies and
+sorts those N cells in O(N log N) time.
 
 | Status | Output |
 | --- | --- |

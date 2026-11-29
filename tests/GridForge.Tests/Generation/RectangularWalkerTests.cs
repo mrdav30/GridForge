@@ -19,13 +19,48 @@ public class RectangularWalkerTests
         int target, WalkerExits exits, int expectedSteps, string expectedHash)
     {
         Assert.Equal(1, RectangularWalker.AlgorithmVersion);
-        VoxelIndex start = new VoxelIndex(x, 0, z);
-        Assert.Equal(WalkerStatus.WorkLimitReached, RectangularWalker.Generate(42, sector, 32, 32,
+        AssertReplayAtExactLimit(sector, 32, 32, new VoxelIndex(x, 0, z), target, exits, expectedSteps, expectedHash);
+    }
+
+    [Theory]
+    [InlineData(31, 33, 20709, "1DEDD624478B91AB8AA51D6F8DC54E3C8B981AABDF985A6FAD8771BBF31BDDA5")]
+    [InlineData(32, 32, 20627, "BBDA732EF592B5459F5774CE7473EDCD89EF26B5C2347AC1EF094A6AF13D4857")]
+    [InlineData(25, 41, 16900, "11DA760060461996AD7B504C218A8A709FEBF2B75AA83E34CF2D2C44B725F851")]
+    public void NearFullFloor_ReplaysAcrossTheSmallRegionCutoff(int width, int length, int expectedSteps, string expectedHash)
+    {
+        // The final address is occupied in each domain. One other cell remains a hole.
+        VoxelIndex start = new VoxelIndex(width - 1, 0, length - 1);
+        AssertReplayAtExactLimit(100000000L, width, length, start, width * length - 1,
+            WalkerExits.West | WalkerExits.East, expectedSteps, expectedHash);
+    }
+
+    [Fact]
+    public void SmallRegion_ExhaustedWalkAllocatesNoManagedScratch()
+    {
+        VoxelIndex start = new VoxelIndex(16, 0, 16);
+        const int budget = 82; // This floor completes on move 83.
+        RectangularWalker.Generate(42, 100000000L, 32, 32, start, 64, budget, WalkerExits.East, out _, out _);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        WalkerStatus status = RectangularWalker.Generate(42, 100000000L, 32, 32, start, 64, budget,
+            WalkerExits.East, out VoxelIndex[] floor, out int steps);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(WalkerStatus.WorkLimitReached, status);
+        Assert.Equal(budget, steps);
+        Assert.Empty(floor);
+        Assert.Equal(0L, allocated);
+    }
+
+    private static void AssertReplayAtExactLimit(long sector, int width, int length, VoxelIndex start, int target,
+        WalkerExits exits, int expectedSteps, string expectedHash)
+    {
+        Assert.Equal(WalkerStatus.WorkLimitReached, RectangularWalker.Generate(42, sector, width, length,
             start, target, expectedSteps - 1, exits, out VoxelIndex[] incomplete, out int steps));
         Assert.Equal(expectedSteps - 1, steps);
         Assert.Empty(incomplete);
 
-        Assert.Equal(WalkerStatus.Complete, RectangularWalker.Generate(42, sector, 32, 32,
+        Assert.Equal(WalkerStatus.Complete, RectangularWalker.Generate(42, sector, width, length,
             start, target, expectedSteps, exits, out VoxelIndex[] floor, out steps));
         Assert.Equal(expectedSteps, steps);
         Assert.Equal(target, floor.Length);
@@ -34,9 +69,10 @@ public class RectangularWalkerTests
         for (int i = 0; i < target; i++)
         {
             VoxelIndex cell = floor[i];
-            Assert.InRange(cell.x, 0, 31);
+            Assert.True(cell.IsAllocated);
+            Assert.InRange(cell.x, 0, width - 1);
             Assert.Equal(0, cell.y);
-            Assert.InRange(cell.z, 0, 31);
+            Assert.InRange(cell.z, 0, length - 1);
             if (i > 0)
                 Assert.True(floor[i - 1].CompareTo(cell) < 0);
             pairs[2 * i] = (byte)cell.x;

@@ -18,6 +18,8 @@ namespace GridForge.Generation;
 /// Z extent, Z alignment and the shared opening.</remarks>
 public static class RectangularWalker
 {
+    private const int MaxBitmapCells = 1024;
+
     /// <summary>The version of the stream keys, connector rules and movement order used by this recipe.</summary>
     /// <value>The recipe version supplied by the running library.</value>
     public static int AlgorithmVersion => 1;
@@ -58,19 +60,33 @@ public static class RectangularWalker
         if (lastRow - firstRow + 1 + (east.x - west.x) > targetCells)
             return WalkerStatus.ExitDoesNotFit;
 
-        SwiftHashSet<VoxelIndex> carved = new SwiftHashSet<VoxelIndex> { origin };
-        if (!CarveExit(carved, origin, west, maxSteps, ref steps) ||
-            !CarveExit(carved, origin, east, maxSteps, ref steps))
+        int area = width * length;
+        if (area <= MaxBitmapCells)
+        {
+            Span<ulong> words = stackalloc ulong[(area + 63) / 64];
+            words.Clear();
+            return GenerateFloor(new BitmapFloor(length), words, worldSeed, sectorX, width, length, origin,
+                west, east, targetCells, maxSteps, ref floor, ref steps);
+        }
+        return GenerateFloor(new SparseFloor(), Span<ulong>.Empty, worldSeed, sectorX, width, length, origin,
+            west, east, targetCells, maxSteps, ref floor, ref steps);
+    }
+
+    private static WalkerStatus GenerateFloor<TFloor>(TFloor carved, Span<ulong> words, ulong worldSeed,
+        long sectorX, int width, int length, VoxelIndex origin, VoxelIndex west, VoxelIndex east,
+        int targetCells, int maxSteps, ref VoxelIndex[] floor, ref int steps) where TFloor : struct, ICarvedFloor
+    {
+        carved.Add(origin, words);
+        if (!CarveExit(ref carved, words, origin, west, maxSteps, ref steps) ||
+            !CarveExit(ref carved, words, origin, east, maxSteps, ref steps))
             return WalkerStatus.WorkLimitReached;
 
         DeterministicRandom walker = DeterministicRandom.FromWorldFeature(worldSeed, 1, unchecked((ulong)sectorX));
-        Walk(carved, origin, width, length, targetCells, maxSteps, ref walker, ref steps);
+        Walk(ref carved, words, origin, width, length, targetCells, maxSteps, ref walker, ref steps);
         if (carved.Count < targetCells)
             return WalkerStatus.WorkLimitReached;
 
-        floor = new VoxelIndex[carved.Count];
-        carved.CopyTo(floor, 0);
-        Array.Sort(floor);
+        floor = carved.ToSortedArray(words);
         return WalkerStatus.Complete;
     }
 
@@ -86,8 +102,8 @@ public static class RectangularWalker
         && (sectorX != long.MinValue || (exits & WalkerExits.West) == 0)
         && (sectorX != long.MaxValue || (exits & WalkerExits.East) == 0);
 
-    private static void Walk(SwiftHashSet<VoxelIndex> carved, VoxelIndex position, int width, int length,
-        int targetCells, int maxSteps, ref DeterministicRandom walker, ref int steps)
+    private static void Walk<TFloor>(ref TFloor carved, Span<ulong> words, VoxelIndex position, int width, int length,
+        int targetCells, int maxSteps, ref DeterministicRandom walker, ref int steps) where TFloor : struct, ICarvedFloor
     {
         while (carved.Count < targetCells && steps < maxSteps)
         {
@@ -103,7 +119,7 @@ public static class RectangularWalker
             if ((uint)next.x < (uint)width && (uint)next.z < (uint)length)
             {
                 position = next;
-                carved.Add(position);
+                carved.Add(position, words);
             }
         }
     }
@@ -115,21 +131,89 @@ public static class RectangularWalker
         return (int)(edge.NextU64() % (uint)length);
     }
 
-    private static bool CarveExit(SwiftHashSet<VoxelIndex> carved, VoxelIndex position,
-        VoxelIndex exit, int maxSteps, ref int steps)
+    private static bool CarveExit<TFloor>(ref TFloor carved, Span<ulong> words, VoxelIndex position,
+        VoxelIndex exit, int maxSteps, ref int steps) where TFloor : struct, ICarvedFloor
     {
         while (position.z != exit.z && steps < maxSteps)
         {
             position.z += Math.Sign(exit.z - position.z);
-            carved.Add(position);
+            carved.Add(position, words);
             steps++;
         }
         while (position.x != exit.x && steps < maxSteps)
         {
             position.x += Math.Sign(exit.x - position.x);
-            carved.Add(position);
+            carved.Add(position, words);
             steps++;
         }
         return position == exit;
+    }
+
+    // The two value types specialize the visit operation once for the entire walk.
+    // Passing the stack span separately also supports the netstandard2.1 target.
+    private interface ICarvedFloor
+    {
+        int Count { get; }
+        void Add(VoxelIndex cell, Span<ulong> words);
+        VoxelIndex[] ToSortedArray(Span<ulong> words);
+    }
+
+    private readonly struct SparseFloor : ICarvedFloor
+    {
+        private readonly SwiftHashSet<VoxelIndex> _cells;
+
+        public SparseFloor() => _cells = new SwiftHashSet<VoxelIndex>();
+
+        public int Count => _cells.Count;
+        public void Add(VoxelIndex cell, Span<ulong> words) => _cells.Add(cell);
+
+        public VoxelIndex[] ToSortedArray(Span<ulong> words)
+        {
+            VoxelIndex[] floor = new VoxelIndex[Count];
+            _cells.CopyTo(floor, 0);
+            Array.Sort(floor);
+            return floor;
+        }
+    }
+
+    private struct BitmapFloor : ICarvedFloor
+    {
+        private readonly int _length;
+        public int Count { get; private set; }
+
+        public BitmapFloor(int length)
+        {
+            _length = length;
+            Count = 0;
+        }
+
+        public void Add(VoxelIndex cell, Span<ulong> words)
+        {
+            // All cells lie on layer zero. X-major addresses follow VoxelIndex.CompareTo.
+            int address = cell.x * _length + cell.z;
+            ref ulong word = ref words[address >> 6];
+            ulong mask = 1UL << (address & 63);
+            if ((word & mask) == 0)
+            {
+                word |= mask;
+                Count++;
+            }
+        }
+
+        public readonly VoxelIndex[] ToSortedArray(Span<ulong> words)
+        {
+            VoxelIndex[] floor = new VoxelIndex[Count];
+            int written = 0;
+            for (int i = 0; i < words.Length; i++)
+            {
+                ulong bits = words[i];
+                for (int address = i * 64; bits != 0; address++, bits >>= 1)
+                {
+                    if ((bits & 1UL) != 0)
+                        floor[written++] = new VoxelIndex(address / _length, 0, address % _length);
+                }
+            }
+            return floor;
+        }
     }
 }

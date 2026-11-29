@@ -2,11 +2,9 @@
 
 **Opened:** 2026-11-29
 
-**Status:** Planned on develop. Start with the rectangular walker's temporary
-storage. Preserve v1 replay while evaluating the failure and registration
-paths. Add a separately versioned planar hex recipe and prove that a generated
-passage fits a specified body from one interior to the other. Trailblazer owns
-the runnable volume navigation example.
+**Status:** Phase 1 verified on develop. Phase 2 starts with the work-count
+contract for predictable exhaustion. Sparse registration, the planar hex
+recipe, body clearance and the Trailblazer volume example remain open.
 
 The [original generation plan](done/deterministic-procedural-grid-generation-plan.md)
 records the accepted walker, the room comparison and the three-sector climb.
@@ -14,28 +12,75 @@ Its hashes, move counts and sparse-world route are the controls for this work.
 
 ## 1. Reduce scratch allocation for small rectangular regions
 
-The [scratch allocation signal](benchmark-signal-hardening-backlog.md#gf-benchmark-014--rectangular-walker-scratch-allocation)
-compares v1 with a candidate that uses one bit per local address and emits set
-bits in canonical X/Z order. On the seed-42 pair of 32×32 regions with 96
-floor cells per side, the candidate used at most 128 stack bytes per region.
+The [original allocation signal](benchmark-signal-hardening-backlog.md#gf-benchmark-014--rectangular-walker-scratch-allocation)
+identified the visited set and final sort as the main cost of generating a
+small floor. The prototype also raised the Lean lifecycle p95 from 211.5 to
+217.4 µs, so adoption requires checking the complete host workload.
 
-| Measured per pair | v1 | Bitmap candidate |
-| --- | ---: | ---: |
-| Generation allocation | 11,472 B | 3,120 B (the two output arrays) |
-| Generation p95, Release / ReleaseLean | 23.4 / 23.2 µs | 6.9 / 8.0 µs |
-| Full lifecycle p95, Release / ReleaseLean | 239.3 / 211.5 µs | 185.2 / 217.4 µs |
+**Replay controls.** The [maintained cutoff tests](../../tests/GridForge.Tests/Generation/RectangularWalkerTests.cs)
+start at the last address of 31×33, 32×32 and 25×41 regions, request both
+exits and fill all but one cell. The baseline completed in 20,709, 20,627
+and 16,900 moves respectively. Each test checks every cell against the saved
+ordered floor hash at the exact limit and requires an empty floor one move
+below it. The existing controls cover overlapping corridors, rejected moves,
+caller ownership and a two-cell fill in an `int.MaxValue`-wide strip.
+A warmed 32×32 east-exit walk stopped on move 82, one short of completion,
+allocated 4,176 B on the original DLL. A regression checks that this call
+now returns an empty floor with zero managed allocation.
 
-Keep a single implementation of the v1 stream, connector order, walk and
-budget rules. Select the visit storage from the validated area and retain
-sparse storage for large domains. Compare areas of 1,023, 1,024 and 1,025,
-a tiny fill in a huge strip, near-full fills, repeated corridor visits and
-exhaustion. Match statuses, steps, sorted caller-owned cells and saved hashes.
+**Implementation.** Select storage once, after domain, exit and corridor
+validation. Up to 1,024 addresses use a cleared stack bitmap (128 bytes
+maximum). Scanning set bits in `x * length + z` order emits the completed
+floor directly. Larger regions keep the original `SwiftHashSet<VoxelIndex>`
+and final sort. Both stores use the same connector and walk code. An earlier
+implementation selected storage on each visit. One refinement still cost
+1.7% at the median on a nearly full 1,025-cell Lean walk. Specializing the
+shared traversal for each store removed that per-visit decision.
 
-Repeat the matched pair runs through generation, registration, query and
-teardown. Compare allocations and warmed p50/p95 in both families, including
-the higher Lean lifecycle p95. Adopt the bitmap when the allocation and
-generation gains repeat and the containing workload meets its agreed budget.
-Record any repeatable tail tradeoff for a decision before adoption.
+**Measured on the shared-exit pair.** Each baseline and production row
+contains 388 individual pairs (four fresh processes, 96 warmups and 97
+measured pairs per process). Runs alternated build family and implementation
+order on Windows x64, i7-9700K, .NET 10.0.10 with tiering disabled. Each
+sample generated two 32×32 floors of 96 cells, registered both sparse grids,
+looked up all 192 cells, traced the seam, removed both grids and disposed
+the world. A second pass used prebuilt floors. Times are p50 / nearest-rank
+p95 in microseconds. Allocations are per pair.
+
+| Operation | Release baseline → adopted | ReleaseLean baseline → adopted | Managed bytes, both families |
+| --- | ---: | ---: | ---: |
+| Generate | 18.1 / 24.1 → 5.4 / 7.5 | 18.1 / 31.3 → 5.6 / 7.4 | 11,472 → 3,120 |
+| Full lifecycle | 162.5 / 318.6 → 146.6 / 318.6 | 162.7 / 365.5 → 149.2 / 341.9 | 112,008 → 103,656 |
+
+All measured generation allocation went into the two caller-owned arrays.
+The 1 ms generation and 5 ms lifecycle p95 budgets held in both families.
+Background CPU load varied during the runs. The highest individual process
+lifecycle p95 rose from 347.2 to 353.3 µs in Release and from 423.0 to
+510.3 µs in Lean. The pooled generation gain repeated in both families.
+The full-lifecycle results establish budget headroom on this host.
+
+**Sparse controls.** A two-cell fill in an `int.MaxValue`×1 strip used
+344 B with either implementation. On a 41×25 region, fixed-core runs
+alternated both DLL load order and call order. Eight processes per family
+each contributed 61 paired batches per target, with a same-binary control.
+For 1,024 visited cells, median thread cycles per generation fell 2.1% in
+Release and 1.9% in Lean. For 96 visited cells, cycles rose 0.8% and 1.6%
+while paired wall times fell. The per-launch ratios overlapped the
+same-binary control in both families, leaving a small cost at that fill
+unresolved. Sparse allocation matched the baseline at both fills.
+
+**Verification.** GridForge `5b260e94e8ad` plus this change used the local
+develop sources of FixedMathSharp `8fdf889322f1`, SwiftCollections
+`4d22e574c8de` and Chronicler `0281469ecc40`. The baseline GridForge DLL
+identified `cb3422bed117` and its PDB matched the unmodified walker source
+at `5b260e94e8ad`. Both families used identical sibling binaries on each
+side of their comparison. The .NET 10 host replayed all six saved layouts
+and matched the baseline for 5,120 inputs on each Release and ReleaseLean
+net10.0 and netstandard2.1 payload. SHA-256 over status, steps, length and
+ordered 32-bit XYZ coordinates was
+`F04301C73568AEFA7EDCD2A6863AE7A208E287F210CB59F04C6635C10B3A224B`.
+Both full net10.0 suites passed 1,422 tests and the strict GridForge coverage
+gate (9,681 lines, 4,505 branches and 1,196 executable methods each).
+DocFX built with warnings treated as errors.
 
 ## 2. Decide how to report predictable exhaustion
 

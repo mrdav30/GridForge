@@ -54,8 +54,8 @@ dotnet test GridForge.slnx --configuration ReleaseLean
 On 2026-11-29 the [version 1 walker](../../src/GridForge/Generation/RectangularWalker.cs)
 at `f9d380e` allocated 11,472 B to generate the two 96-cell floors in the
 [shared-exit fixture](done/deterministic-procedural-grid-generation-plan.md#cost-on-the-shared-exit-fixture).
-Only 3,120 B remained in the two caller-owned arrays. The production path grows
-a hash set, copies the unique cells and sorts the result.
+Only 3,120 B remained in the two caller-owned arrays. That implementation
+grew a hash set, copied the unique cells and sorted the result.
 
 The candidate used one stack bit per local address for domains up to 1,024
 cells (128 B maximum), then emitted set bits in X/Z order. Larger domains kept
@@ -85,13 +85,14 @@ after the existing corridor-fill check. The public `steps` result currently
 counts attempted moves. Settle its meaning for skipped work before adopting
 an early return.
 
-**Next comparison.** Keep one copy of the versioned move and connector rules.
-Test a bounded visit mask against production for low fills and exhausted
-budgets, including areas 1,023, 1,024 and 1,025, then repeat the full-lifecycle
-Lean tail measurement. Preserve byte-for-byte floors, exact status and steps,
-and allocation proportional to visited cells on large sparse domains. The
-[procedural generation hardening plan](procedural-grid-generation-hardening-plan.md)
-owns this comparison and the decision on predictable exhaustion.
+**Small-region result.** The production bitmap uses 3,120 B of managed
+allocation per shared-exit pair, all in the two output arrays. The
+[implementation measurements and replay controls](procedural-grid-generation-hardening-plan.md#1-reduce-scratch-allocation-for-small-rectangular-regions)
+cover both sides of the cutoff and the complete sparse-world lifecycle.
+
+**Remaining signal.** The large-strip failure above still allocates scratch
+as it attempts moves. [Phase 2](procedural-grid-generation-hardening-plan.md#2-decide-how-to-report-predictable-exhaustion)
+owns the work-count decision and exact-limit comparison for that case.
 
 ## Closed Signals
 
