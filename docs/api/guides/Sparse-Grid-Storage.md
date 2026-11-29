@@ -178,6 +178,48 @@ dimensions, start, flags, target and budget for replay. Persist runtime terrain
 edits separately. Frame placement and world/grid generation tokens have no part
 in the random stream.
 
+### Give a generated region physical height
+
+For a flying or swimming unit, register every Y layer its body can occupy.
+This example repeats a nine-cell generated footprint over three layers. The
+27 physical addresses leave room to ascend or descend within each column.
+
+```csharp
+using System;
+using FixedMathSharp;
+using GridForge.Configuration;
+using GridForge.Generation;
+using GridForge.Grids;
+using GridForge.Grids.Storage;
+using GridForge.Spatial;
+
+using GridWorld world = new GridWorld();
+var config = new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(4, 2, 4),
+    storageKind: GridStorageKind.Sparse);
+if (!config.TryNormalize(out var region))
+    throw new InvalidOperationException("Invalid volume bounds.");
+
+var status = RectangularWalker.Generate(42, 0, region.Width, region.Length,
+    new VoxelIndex(2, 0, 2), 9, 4096, WalkerExits.None, out var floor, out _);
+if (status != WalkerStatus.Complete)
+    throw new InvalidOperationException($"Generation ended with {status}.");
+
+var volume = new VoxelIndex[checked(floor.Length * region.Height)];
+int count = 0;
+foreach (var cell in floor)
+    for (int y = 0; y < region.Height; y++)
+        volume[count++] = new VoxelIndex(cell.x, y, cell.z);
+
+Array.Sort(volume);
+if (!world.TryAddGrid(config, volume, out _))
+    throw new InvalidOperationException("Volume registration failed.");
+```
+
+To shape a shaft or passage, emit its occupied cross-section at each elevation.
+Check a sweep of the actual body around bends and across sector faces. A
+navigation consumer can bind a spatial map to the same normalized configuration
+and assign air or water to the physical cells. [Navigation body coverage](Navigation-Body-Coverage.md)
+
 ## Lookup Semantics
 
 `TryGetGrid(...)` answers whether a world position falls inside a registered

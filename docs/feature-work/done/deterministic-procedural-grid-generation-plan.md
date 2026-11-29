@@ -4,12 +4,12 @@
 
 ## Purpose And Status
 
-**Status: phase 2 comparison complete on develop, 2026-11-29.**
-Version 1 remains the published recipe for a bounded rectangular walker with
-shared X exits. The measured 3×3 room recipe is a candidate for hosts that
-need wider local clearings.
-The next streaming case is a unit that can turn across either axis of an XZ
-sector surface.
+**Status: complete on develop, 2026-11-29.** GridForge supplies the bounded
+rectangular walker and shared X exits. A host combined that walker with
+body-sized passages across both XZ axes and a shaft through physical Y layers.
+The [volume handoff](#generated-volume-handoff) records the tests and links
+to Trailblazer's navigation-map plan. The 3×3 room experiment remains an
+option for hosts that need more space inside a region.
 
 Provide a reproducible way to create useful layout data and materialize it
 through existing GridForge ownership. The first recipe is a bounded rectangular
@@ -20,16 +20,16 @@ physics and navigation policy remain with their existing owners.
 
 | Owner                                                                                                                                                                           | Existing responsibility                                                      | Consequence for this feature                                                                                                |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| [GridConfiguration](../../src/GridForge/Configuration/GridConfiguration.cs) and [NormalizedGridConfiguration](../../src/GridForge/Configuration/NormalizedGridConfiguration.cs) | Offline normalization, local address validation and cell-prism queries       | Validate the generation domain before materializing a world.                                                                |
-| [GridWorld](../../src/GridForge/Grids/Managers/GridWorld.cs)                                                                                                                    | Registration, unique normalized configuration keys, identity and publication | Register complete local floor addresses through the existing sparse overload. |
-| [Sparse storage](../api/guides/Sparse-Grid-Storage.md)                                                                                                                          | Bounds as address space, explicitly configured physical cells                | Missing cells are absent, not implicit blocked walls or empty dense cells.                                                  |
+| [GridConfiguration](../../../src/GridForge/Configuration/GridConfiguration.cs) and [NormalizedGridConfiguration](../../../src/GridForge/Configuration/NormalizedGridConfiguration.cs) | Offline normalization, local address validation and cell-prism queries       | Validate the generation domain before materializing a world.                                                                |
+| [GridWorld](../../../src/GridForge/Grids/Managers/GridWorld.cs)                                                                                                                    | Registration, unique normalized configuration keys, identity and publication | Register complete local floor addresses through the existing sparse overload. |
+| [Sparse storage](../../api/guides/Sparse-Grid-Storage.md)                                                                                                                          | Bounds as address space, explicitly configured physical cells                | Missing cells are absent, not implicit blocked walls or empty dense cells.                                                  |
 | FixedMathSharp `Random/DeterministicRandom.cs`                                                                                                                                  | Explicitly seeded deterministic random streams                               | Reuse the existing PRNG; do not add a local random implementation.                                                          |
-| [Partition contract](../../src/GridForge/Spatial/IVoxelPartition.cs)                                                                                                            | Host-defined voxel-local data and lifecycle                                  | Generation tags may drive host partition creation, without imposing a universal floor/wall partition.                       |
+| [Partition contract](../../../src/GridForge/Spatial/IVoxelPartition.cs)                                                                                                            | Host-defined voxel-local data and lifecycle                                  | Generation tags may drive host partition creation, without imposing a universal floor/wall partition.                       |
 | GridForge-Unity, Gravitas and Trailblazer                                                                                                                                       | Presentation, collision and navigation policy                                | Keep prefab/Tilemap placement, collider construction and traversal authoring outside the core generator.                    |
 
-Use the existing [world/grid model](../api/guides/Core-Concepts.md) and
-[determinism rules](../api/guides/Determinism-Snapping-and-Pooling.md). The
-[coordinate-range plan](done/grid-coordinate-ranges-and-sectors-plan.md) owns broader
+Use the existing [world/grid model](../../api/guides/Core-Concepts.md) and
+[determinism rules](../../api/guides/Determinism-Snapping-and-Pooling.md). The
+[coordinate-range plan](grid-coordinate-ranges-and-sectors-plan.md) owns broader
 admission and sector design. This first recipe stays within an already
 representable bounded domain; it does not wait for a sector system.
 
@@ -48,7 +48,7 @@ representable bounded domain; it does not wait for a sector system.
   one open edge. The standalone walker remains a useful single-region fixture.
 - **Public contract:** `GridForge.Generation.RectangularWalker` lives in the
   existing GridForge package. Callers supply every setting and own the
-  completed, sorted array. [Sparse grid storage](../api/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits)
+  completed, sorted array. [Sparse grid storage](../../api/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits)
   shows the complete generation and registration calls.
 
 - **Deferred:** hex, stacked 3D rooms, noise/biomes, world-scale route planning,
@@ -96,7 +96,7 @@ Generate and validate the complete layout before tearing down an existing grid.
 The first consumer can register adjacent grids with distinct normalized bounds
 today. Replacing an existing grid with the same normalized key requires removal
 first. Failure to re-add leaves a gap and the old runtime handle stays stale.
-Adopt the [named-grid replacement rules](named-grids-and-priority-lookup-plan.md)
+Adopt the [named-grid replacement rules](../named-grids-and-priority-lookup-plan.md)
 when implemented. Name and Priority remain independent of generation inputs.
 Record failure behavior through registration and host callbacks before promising
 atomic replacement.
@@ -110,7 +110,7 @@ algorithm change. Teardown follows existing world/partition/pool lifetimes.
 
 ### Review probe on develop, 2026-11-28
 
-The [coordinate review](done/grid-coordinate-ranges-and-sectors-plan.md) records
+The [coordinate review](grid-coordinate-ranges-and-sectors-plan.md) records
 the local source graph and placement checks. For a reproducible one-axis probe,
 use `FromWorldFeature(42, 1, sectorX)` with sector X = 100,000,000 and
 100,000,001. Start at local `(0,0,0)` in a 32×1×32 rectangular region. Each
@@ -131,17 +131,17 @@ original probe and now serve as regression controls for version 1.
 
 ### Phases 0 and 1 — Bounded walker and shared exits
 
-[Generator regressions](../../tests/GridForge.Tests/Generation/RectangularWalkerTests.cs)
+[Generator regressions](../../../tests/GridForge.Tests/Generation/RectangularWalkerTests.cs)
 pin canonical standalone and streamed layouts and the exact move counts,
 including the last permitted move. Cases include signed sector endpoints,
 non-power-of-two lengths, overlapping connectors, rejected boundary moves,
 impossible targets and an Int32.MaxValue-wide strip with a tiny budget.
 
-[Materialization regressions](../../tests/GridForge.Tests/Generation/RectangularWalkerWorldTests.cs)
+[Materialization regressions](../../../tests/GridForge.Tests/Generation/RectangularWalkerWorldTests.cs)
 register adjacent sparse floors in both orders and two working frames. They
 follow cardinal neighbors from interior to interior, trace the seam, remove and
 regenerate a side and verify the route again. A failed generation leaves the
-existing registration intact. The earlier [live Gravitas fixture](done/grid-coordinate-ranges-and-sectors-plan.md#live-gravitas-handoff)
+existing registration intact. The earlier [live Gravitas fixture](grid-coordinate-ranges-and-sectors-plan.md#live-gravitas-handoff)
 covers actor movement on authored corridors. The maintained walker test
 exercises the GridForge consumer with generated floors.
 
@@ -214,7 +214,7 @@ The negative pair admitted 7, 22 and 49 respectively. All six wider-body seam
 sweeps returned `IncompletePhysicalCoverage`. These sweeps exercise physical
 coverage along the tested segments. A host still owns movement and media.
 
-![Seed 42 layouts with the same shared exit. The wider unit fits at 12 centers in version 1, 14 with a fork and 37 with rooms.](figures/walker-shared-exit-comparison.png)
+![Seed 42 layouts with the same shared exit. The wider unit fits at 12 centers in version 1, 14 with a fork and 37 with rooms.](../figures/walker-shared-exit-comparison.png)
 
 #### Cost on the shared-exit fixture
 
@@ -273,20 +273,10 @@ coverage. At a separate four-sector corner a diagonal sweep required a cell
 from each sector; unloading a side sector invalidated the crossing while both
 endpoints were still present.
 
-**Next streaming proof.** Use a separately versioned signed (X,Z) recipe with
-matching west/east and south/north masks, compatible cell geometry along each
-seam and a corridor width chosen for the body. Include a middle region with
-both axes open, reverse loading, reload, overlapping corridor costs and signed
-coordinate limits. Size residency from the possible next swept footprint and
-preparation time. The [two-sector window](done/grid-coordinate-ranges-and-sectors-plan.md#resident-window-and-handoff-policy)
-was measured for an actor with a known next leg.
-
-For a flying or swimming unit, add physical Y layers and up/down connections
-where the volume spans sectors vertically. Trailblazer also requires matching
-Gas/Liquid map publication, profile capabilities and clearance. A planar
-turn proves the horizontal portion only. The existing Trailblazer volume-edge,
-volume-ray and determinism-matrix controls passed 92/92 in each local build
-family. Those tests exercise separate navigation fixtures.
+This one-cell turn motivated the [multilayer fixture](#generated-volume-handoff).
+The [two-sector window](grid-coordinate-ranges-and-sectors-plan.md#resident-window-and-handoff-policy)
+was measured for an actor with a known next leg. Free movement requires
+residency for the possible next swept footprint and time to prepare it.
 
 ### Verification of the first slice
 
@@ -295,7 +285,7 @@ change, FixedMathSharp `8fdf889322f1`, SwiftCollections `4d22e574c8de` and
 Chronicler `0281469ecc40`. Restore, build and test selected
 `UseLocalLsfStack=true` and global `DisableTransitiveProjectReferences=true`,
 with serialized sibling builds. The user guide contains the runnable
-[registration example](../api/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits).
+[registration example](../../api/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits).
 
 Each of the four library builds (netstandard2.1 and net10.0, Release and
 ReleaseLean) reproduced all six replay fixtures on the .NET 10 runtime. The
@@ -338,3 +328,100 @@ The final process-wide delta was zero bytes in all six processes, within the
 64 KiB warmed allowance. The first 16-pair cycle left 146,360–155,376 bytes
 above its cold baseline. These results support keeping caller-owned arrays for
 this fixture.
+
+## Generated volume handoff
+
+Three 16×7×16 sparse regions gave a unit room to move east, climb four cell
+heights, turn north and descend. The recipe lives in the host. Its signed
+sector address, passage cross-section and elevations can vary independently
+of the public walker version. The [three-layer registration example](../../api/guides/Sparse-Grid-Storage.md#give-a-generated-region-physical-height)
+shows the smaller case using only public APIs.
+
+![Physical cells at Y=1 and Y=5, with the unit's elevation over the generated east-then-north route.](../figures/generated-volume-route.png)
+
+### Reproduce the physical fixture
+
+1. Use seed 42 and local center (8,1,8). For the host's volume recipe version
+   1, take one word from `FromWorldFeature(42, 5, unchecked((ulong)sectorZ))`.
+   Supply that word as the world seed to walker v1 with the signed sector X,
+   local start (8,0,8), a 24-cell target and no v1 exit flags. Repeat the
+   completed floor at local Y=0,1,2.
+2. Derive the openings with the lower-sector and axis rule in
+   [north/south and free movement](#northsouth-and-free-movement). X faces
+   meet at Y=1, Z faces at Y=5. Visit the requested faces in west, east,
+   south, north order. Start each leg at the local center, change elevation
+   first, then move to its tangent offset, then to the face. Around every
+   center on the leg, visit a 3×3×3 cube of addresses (Z, Y, X in ascending
+   order). Clip at region bounds.
+3. Charge the original walker moves and one work unit per visited address,
+   including duplicates and clipped cells. Count only the distinct in-bounds
+   addresses towards capacity. Return the sorted union only after successful
+   completion. The fixture allowed 16,384 work units and 1,792 output cells
+   per region. Forty valid coordinate/mask cases reproduced the exact union
+   and accepted their exact limits. One unit or one cell below yielded empty
+   output. All 24 outward masks at the tested signed limits failed before work.
+
+| Sector (X,Z) | Required faces | Physical cells | Work units | SHA-256 of sorted X,Y,Z byte triples |
+| --- | --- | ---: | ---: | --- |
+| (−1,−1) | East | 123 | 385 | `5d8b76e5ae81cb39939ccf48a387c5fedd44d30e75a668f33623b676ade1e5ea` |
+| (0,−1) | West, north | 303 | 884 | `b7e50334ef93762f8f82b3662558e4ffa39dac3cda5fb7ba6ab7c119fe3ca462` |
+| (0,0) | South | 231 | 604 | `f332f18beb54d9e8a9b3142afd46ea935497bebbb094cd4eef1c7581cea8233d` |
+
+### What crossed the seams
+
+A centered upright body of radius ¾ and height 1½ completed all 54 cardinal
+moves and the return trip. Starting instead at sector (99,999,999,−100,000,001)
+gave 56 moves each way. Both registration orders and a regenerated middle
+sector passed. Across those cases, each of the four local GridForge assemblies
+completed 880 swept steps, including 128 vertical steps, on the .NET 10 host.
+Restricting a six-neighbor search to Y≤2 disconnected the endpoints in both
+fixtures, even for a point-sized unit.
+
+Removing middle-sector local cell (9,3,8) broke the ascent while its two
+centerline endpoints remained present. A radius-1¾ body at the northern seam
+also reported `IncompletePhysicalCoverage`. A height-3½ body extended beyond
+the resident prisms. Together these cases make the approach width, turn and
+headroom part of the generation contract for a given unit. The earlier
+two-sector residency result applies to its guided horizontal route. These
+three regions demonstrate the turn and climb without selecting a general
+resident-window size or a six-face XYZ sector recipe.
+
+### Consumer ownership
+
+**Trailblazer.** Bind a spatial navigation map to the registered configuration.
+The host assigns compatible Gas/Fly or Liquid/Swim semantics, policy and body
+clearances. Trailblazer owns publication, guide acquisition, controller motion
+and invalidation on unload. Its [generated-grid navigation-map plan](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/generated-grid-navigation-map-plan.md)
+defines the runnable example, A*/Flow and streaming acceptance cases.
+
+In the smaller guide example, seed 42 yielded nine columns and 27 physical
+cells. A spatial map with a uniform Gas/Fly or Liquid/Swim default gave A* a
+valid ascent and descent for a radius-¼, height-½ body. Removing the middle
+layer left 18 physical cells and both algorithms reported `NoPath`. With the
+middle layer present, Flow reported `Stale` for that same connected map in
+both families. Trailblazer traced this to an absent sparse coverage address
+on a candidate edge. [TRB-Issue-162](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/issue-tracker.md#trb-issue-162---an-absent-sparse-coverage-cell-makes-volume-search-report-stale)
+tracks the defect at the navigation owner.
+
+**Gravitas.** The 3D partition provider indexed a dynamic radius-¾ sphere on
+the same 657 physical cells. Starting empty, partitions acquired collider
+membership as the body moved. In either load order, the sphere completed the
+outward and return route in 216 simulation ticks, including both horizontal
+seams and the vertical legs. Deactivation cleared the memberships. Grid unload
+detached the retained empty partitions. The host supplies collision geometry
+and movement forces when the scenario calls for them.
+
+The parallel-ray control exposed a separate query defect. A ray through the
+sphere center and parallel to the sector face can miss even while both adjacent
+partitions hold the collider. A perpendicular ray hits. One dense grid with
+the same cells also hits. The minimized two-grid case and acceptance controls
+are tracked by [Gravitas GRV-Issue-160](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/issue-tracker.md#grv-issue-160).
+
+The wrap-up ran on Windows with local develop sources for GridForge
+`537c66d3f3a3`, Trailblazer `85c123a32212`, Gravitas `b100bc9cd221`,
+FixedMathSharp `8fdf889322f1`, SwiftCollections `4d22e574c8de` and
+Chronicler `0281469ecc40`. Source builds used `UseLocalLsfStack=true`,
+global `DisableTransitiveProjectReferences=true` and serial sibling builds.
+GridForge passed 1,418 tests and strict line, branch and executable-method
+coverage in each Release family. The three-layer example ran against the
+Release assembly and DocFX built with warnings treated as errors.

@@ -33,12 +33,6 @@ plans instead of burying it in notes.
 The following plans are selected for design and bounded investigation.
 The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 
-- [Deterministic Procedural Grid Generation](deterministic-procedural-grid-generation-plan.md)
-  - The version 1 bounded rectangular walker generates connected sparse floors.
-    Adjacent X sectors independently agree on a shared exit and reproduce it
-    after reload. Phase 2 found that small rooms tripled the median number
-    of centers with 3×3 clearance. The recipe still guarantees only a one-cell exit.
-    The next streaming proof covers north/south exits and body-sized approaches.
 - [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
   - Support optional authored names with deterministic derivation and an
     auxiliary name-to-slot lookup; internal identities and spatial lookup stay
@@ -87,6 +81,13 @@ completed evaluations archived rather than treating unselected phases as pending
 implementation.
 
 ## Recently Completed
+
+- [Deterministic Procedural Grid Generation](done/deterministic-procedural-grid-generation-plan.md)
+  - The bounded walker produces replayable sparse floor and shared X exits.
+    A host used it to build a three-region volume with body-sized east/north
+    passages and a four-cell climb and descent. The
+    [Trailblazer navigation-map plan](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/generated-grid-navigation-map-plan.md)
+    takes the generated physical cells through Gas and Liquid map publication.
 
 - [Grid Coordinate Ranges And Sectors](done/grid-coordinate-ranges-and-sectors-plan.md)
   - Hardened finite-grid admission for rectangular grids and both hex
@@ -189,10 +190,9 @@ selected migrations or promises to add another backend.
    visibility/scope contract through world coverage, navigation, physics and
    tools. Preserve explicit grid access and resident state; do not declare
    completion from only a point-query priority sort.
-3. Use the bounded walker and sparse registration example for procedural floor.
-   For free movement on an XZ surface, prove shared exits on both axes and
-   validate the moving body's clearance through the turn. Use the phase 2
-   comparison when a consumer needs open local rooms.
+3. Use the bounded walker and sparse registration examples for procedural
+   floor and physical Y layers. The generated-volume navigation handoff belongs
+   to Trailblazer. Reopen GridForge generation for a new physical requirement.
 4. Use the bounded region as the streamed-world consumer. Prove durable
    addressing, seam queries and continuation when the active frame changes.
    Check affected physics, navigation and adapter owners before broadening.

@@ -97,7 +97,7 @@ For the streaming probe, two 32×1×32 unit grids had logical X sector addresses
 placed the origins at X = 0 and 32. Reconstructing in a new world anchored
 at the east sector placed them at −32 and 0. Each grid retained local
 `(0,0,0)`. Both load orders resolved every
-[generated floor cell](../deterministic-procedural-grid-generation-plan.md).
+[generated floor cell](deterministic-procedural-grid-generation-plan.md).
 Unloading and reloading the west grid reproduced its floor and rejected its
 previous voxel handle. In a separate authored fixture, west local `(31,0,16)`
 and east local `(0,0,16)` resolved as neighbors in both directions under
