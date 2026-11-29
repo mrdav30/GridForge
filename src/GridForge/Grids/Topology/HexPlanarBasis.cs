@@ -46,9 +46,18 @@ internal readonly struct HexPlanarBasis
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void GetFactors(VoxelIndex index, out Fixed64 column, out Fixed64 row)
     {
-        row = new Fixed64(IsFlat ? index.x : index.z);
-        column = new Fixed64(IsFlat ? index.z : index.x) + row * Fixed64.Half;
+        int rowIndex = IsFlat ? index.x : index.z;
+        row = new Fixed64(rowIndex);
+        column = GetColumnFactor(IsFlat ? index.z : index.x, rowIndex);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Fixed64 GetAlongRowOffset(int column, int row) => Width * GetColumnFactor(column, row);
+
+    // Each row staggers the column coordinate by exactly half a unit.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Fixed64 GetColumnFactor(int column, int row) =>
+        new Fixed64(column) + Fixed64.FromRaw((long)row << (FixedMath.SHIFT_AMOUNT_I - 1));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void GetAxial(Fixed64 x, Fixed64 z, out Fixed64 q, out Fixed64 r)

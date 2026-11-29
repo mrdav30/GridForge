@@ -19,6 +19,27 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    [Fact]
+    public void SparseClosestVoxel_ResolvesInteriorHolesBetweenConfiguredCorners()
+    {
+        GridConfiguration configuration = new GridConfiguration(Vector3d.Zero, new Vector3d(8, 8, 8),
+            storageKind: GridStorageKind.Sparse);
+        VoxelIndex[] corners = new VoxelIndex[8];
+        int count = 0;
+        for (int x = 0; x <= 8; x += 8)
+        for (int y = 0; y <= 8; y += 8)
+        for (int z = 0; z <= 8; z += 8)
+            corners[count++] = new VoxelIndex(x, y, z);
+        Assert.True(_world.TryAddGrid(configuration, corners, out ushort slot));
+        VoxelGrid grid = _world.ActiveGrids[slot];
+
+        foreach (VoxelIndex corner in corners)
+        {
+            Vector3d point = new Vector3d(corner.x == 0 ? 1 : 7, corner.y == 0 ? 1 : 7, corner.z == 0 ? 1 : 7);
+            AssertClosest(grid, point, corner, new Fixed64(3));
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

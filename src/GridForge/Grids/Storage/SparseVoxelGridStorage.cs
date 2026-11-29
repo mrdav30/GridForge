@@ -418,12 +418,32 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         SwiftBVHNode<Voxel, FixedBoundVolume>[] nodes = _closestVoxelTree!.NodePool;
         EnsureClosestQueryStackCapacity(nodes.Length);
         int[] stack = _closestQueryStack!;
-        int count = 0;
-        int next = _closestVoxelTree.RootNodeIndex;
+        int count = 1;
+        stack[0] = _closestVoxelTree.RootNodeIndex;
 
-        while (true)
+        while (count > 0)
         {
-            ref SwiftBVHNode<Voxel, FixedBoundVolume> node = ref nodes[next];
+            ref SwiftBVHNode<Voxel, FixedBoundVolume> node = ref nodes[stack[--count]];
+            while (!node.IsLeaf)
+            {
+                int near = node.LeftChildIndex;
+                int far = node.RightChildIndex;
+                Fixed64 nearDistance = GetBoundsDistanceSquared(position, nodes[near].Bounds);
+                Fixed64 farDistance = GetBoundsDistanceSquared(position, nodes[far].Bounds);
+                if (nearDistance > farDistance)
+                {
+                    (near, far) = (far, near);
+                    (nearDistance, farDistance) = (farDistance, nearDistance);
+                }
+                if (bestDistance.Excludes(nearDistance))
+                    break;
+
+                // Descend immediately. Only the pending farther subtree needs a stack slot.
+                if (!bestDistance.Excludes(farDistance))
+                    stack[count++] = far;
+                node = ref nodes[near];
+            }
+
             if (node.IsLeaf)
             {
                 Voxel candidate = node.Value;
@@ -435,31 +455,8 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
                     bestDistance = distance;
                 }
             }
-            else
-            {
-                int near = node.LeftChildIndex;
-                int far = node.RightChildIndex;
-                Fixed64 nearDistance = GetBoundsDistanceSquared(position, nodes[near].Bounds);
-                Fixed64 farDistance = GetBoundsDistanceSquared(position, nodes[far].Bounds);
-                if (nearDistance > farDistance)
-                {
-                    (near, far) = (far, near);
-                    (nearDistance, farDistance) = (farDistance, nearDistance);
-                }
-                // Descend immediately; only the pending farther subtree needs a stack slot.
-                if (!bestDistance.Excludes(nearDistance))
-                {
-                    if (!bestDistance.Excludes(farDistance))
-                        stack[count++] = far;
-                    next = near;
-                    continue;
-                }
-            }
-
-            if (count == 0)
-                return best;
-            next = stack[--count];
         }
+        return best;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

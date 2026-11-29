@@ -671,12 +671,9 @@ public static partial class GridCellGeometry
 
     private static void SiftDown(Voxel[] items, int root, int count)
     {
-        while (true)
+        while (root < count / 2)
         {
             int child = (root << 1) + 1;
-            if (child >= count)
-                return;
-
             int right = child + 1;
             if (right < count && items[child].Index.CompareTo(items[right].Index) < 0)
                 child = right;

@@ -110,31 +110,24 @@ public sealed partial class GridWorld
         addressProbesConsumed = 0;
         generationInputsConsumed = 0;
         outputCount = 0;
-        while (true)
+        EnterNavigationMaintenanceSnapshot();
+        try
         {
-            if (TryEnterNavigationMaintenanceSnapshot())
-            {
-                try
-                {
-                    return AdvanceCoveredAddressesCore(
-                        cursor,
-                        generationInputs,
-                        results,
-                        lookupProbeLimit,
-                        addressProbeLimit,
-                        outputLimit,
-                        out lookupProbesConsumed,
-                        out addressProbesConsumed,
-                        out generationInputsConsumed,
-                        out outputCount);
-                }
-                finally
-                {
-                    ExitNavigationMaintenanceSnapshot();
-                }
-            }
-
-            WaitForPublishedChangePrefix();
+            return AdvanceCoveredAddressesCore(
+                cursor,
+                generationInputs,
+                results,
+                lookupProbeLimit,
+                addressProbeLimit,
+                outputLimit,
+                out lookupProbesConsumed,
+                out addressProbesConsumed,
+                out generationInputsConsumed,
+                out outputCount);
+        }
+        finally
+        {
+            ExitNavigationMaintenanceSnapshot();
         }
     }
 
@@ -158,29 +151,22 @@ public sealed partial class GridWorld
             FixedMath.Max(boundsMin.Y, boundsMax.Y),
             FixedMath.Max(boundsMin.Z, boundsMax.Z));
 
-        while (true)
+        EnterNavigationMaintenanceSnapshot();
+        try
         {
-            if (TryEnterNavigationMaintenanceSnapshot())
-            {
-                try
-                {
-                    return cursor.Begin(
-                        SpawnToken,
-                        Version,
-                        _changeSequence,
-                        queryMinimum,
-                        queryMaximum,
-                        eligibleGenerationCount,
-                        hasConfigurationFilter,
-                        configurationFilter);
-                }
-                finally
-                {
-                    ExitNavigationMaintenanceSnapshot();
-                }
-            }
-
-            WaitForPublishedChangePrefix();
+            return cursor.Begin(
+                SpawnToken,
+                Version,
+                _changeSequence,
+                queryMinimum,
+                queryMaximum,
+                eligibleGenerationCount,
+                hasConfigurationFilter,
+                configurationFilter);
+        }
+        finally
+        {
+            ExitNavigationMaintenanceSnapshot();
         }
     }
 
@@ -234,10 +220,7 @@ public sealed partial class GridWorld
         if (cursor.BoundGenerationCount < cursor.ExpectedGenerationCount)
             return GridCoveredAddressCursorStatus.More;
 
-        if (cursor.CurrentStatus == GridCoveredAddressCursorStatus.Complete)
-            return cursor.CurrentStatus;
-
-        while (true)
+        while (cursor.HasPendingOutput || cursor.GenerationOrdinal < cursor.RangeGenerationCount)
         {
             if (cursor.HasPendingOutput)
             {
@@ -249,26 +232,14 @@ public sealed partial class GridWorld
                 cursor.HasPendingOutput = false;
                 if (cursor.OutputOrdinal != ulong.MaxValue)
                     cursor.OutputOrdinal++;
-                if (outputCount == outputLimit)
-                {
-                    if (cursor.GenerationOrdinal >= cursor.RangeGenerationCount)
-                    {
-                        cursor.CurrentStatus = GridCoveredAddressCursorStatus.Complete;
-                        return cursor.CurrentStatus;
-                    }
-
+                if (outputCount == outputLimit && cursor.GenerationOrdinal < cursor.RangeGenerationCount)
                     return GridCoveredAddressCursorStatus.More;
-                }
+
+                continue;
             }
 
             if (!cursor.HasCurrentAddress)
             {
-                if (cursor.GenerationOrdinal >= cursor.RangeGenerationCount)
-                {
-                    cursor.CurrentStatus = GridCoveredAddressCursorStatus.Complete;
-                    return cursor.CurrentStatus;
-                }
-
                 cursor.CurrentAddress = cursor.Generations[cursor.GenerationOrdinal].Minimum;
                 cursor.HasCurrentAddress = true;
             }
@@ -293,6 +264,8 @@ public sealed partial class GridWorld
                 cursor.HasPendingOutput = true;
             }
         }
+        cursor.CurrentStatus = GridCoveredAddressCursorStatus.Complete;
+        return cursor.CurrentStatus;
     }
 
     private bool TryBindCoveredAddressGeneration(

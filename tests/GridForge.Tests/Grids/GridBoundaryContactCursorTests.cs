@@ -66,6 +66,31 @@ public sealed class GridBoundaryContactCursorTests
     }
 
     [Fact]
+    public void Advance_ShouldSkipTargetProbesForAnOutwardSnappedSourceWithoutCandidates()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld(spatialGridCellSize: 16);
+        GridTopologyMetrics sourceMetrics = GridTopologyMetrics.Rectangular(new Fixed64(8), Fixed64.One, Fixed64.One);
+        Assert.True(world.TryAddGrid(new GridConfiguration(Vector3d.Zero, new Vector3d(8, 0, 0),
+            topologyMetrics: sourceMetrics), out ushort source));
+        Vector3d targetCenter = new Vector3d(1, 0, 0);
+        Assert.True(world.TryAddGrid(new GridConfiguration(targetCenter, targetCenter), out ushort target));
+
+        var cursor = new GridBoundaryContactCursor();
+        var output = new VoxelContactManifold[2];
+        world.BeginBoundaryContacts(cursor);
+        // Three pair-index probes, both source cells, and only one target probe.
+        GridBoundaryContactCursorStatus status = world.AdvanceBoundaryContacts(
+            cursor, output, candidateProbeLimit: 6, outputLimit: output.Length, out int probes, out int count);
+
+        Assert.Equal(GridBoundaryContactCursorStatus.Complete, status);
+        Assert.Equal(6, probes);
+        Assert.Equal(1, count);
+        Assert.Equal(source, output[0].Source.GridIndex);
+        Assert.Equal(default(VoxelIndex), output[0].Source.VoxelIndex);
+        Assert.Equal(target, output[0].Target.GridIndex);
+    }
+
+    [Fact]
     public void Advance_ShouldUseMaintainedSpatialPairsInsteadOfScanningGridSlots()
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld(spatialGridCellSize: 16);

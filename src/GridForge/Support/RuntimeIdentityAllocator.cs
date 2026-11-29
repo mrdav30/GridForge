@@ -14,15 +14,16 @@ internal static class RuntimeIdentityAllocator
 {
     internal static long Allocate(ref long counter)
     {
-        while (true)
+        long current;
+        long next;
+        do
         {
-            long current = Volatile.Read(ref counter);
+            current = Volatile.Read(ref counter);
             if (current < 0 || current == long.MaxValue)
                 throw new InvalidOperationException("Runtime identity allocator exhausted.");
 
-            long next = current + 1;
-            if (Interlocked.CompareExchange(ref counter, next, current) == current)
-                return next;
-        }
+            next = current + 1;
+        } while (Interlocked.CompareExchange(ref counter, next, current) != current);
+        return next;
     }
 }

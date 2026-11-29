@@ -250,8 +250,8 @@ seed (31079). Draw resident cells uniformly for centers and near-interior
 offsets. For exterior lookups alternate the two column edges and place the
 query 7–17 units outward along its row. Warm four batches and take the median
 of five with tiering disabled. The old exterior lookup returned incorrect
-winners in all four workloads. The exact edge search costs about 0.5 µs
-more per exterior query. Acceptance of that cost remains open.
+winners in all four workloads. The initial exact edge search cost about
+0.5 µs more per exterior query.
 
 Trailblazer passed 136 Release context, binding, hex and closest-query tests.
 Gravitas passed all 43 focused world-context, partition and extreme sparse-span
@@ -261,6 +261,47 @@ at the same setup assertions. Those fixtures request unit rectangular grids
 ending at `Fixed64.MaxValue`, whose outward-snapped positive endpoint cannot
 fit. Their collider assertions never run. Gravitas tracks the fixture migration
 as `GRV-Issue-159`.
+
+### Exterior closest-query optimization
+
+The follow-up used the same 4,096-query batches on both orientations and grid
+shapes. Two runs per version alternated the committed `d745587d1ddd` assembly
+and the candidate in an otherwise identical Release payload. The table gives
+the range of batch medians in nanoseconds per query. Every batch allocated
+zero managed bytes.
+
+| Radius | Lookup | Committed | Optimized |
+| --- | --- | ---: | ---: |
+| 2 | Exterior | 643–686 | 298–315 |
+| 2 | Center | 110–118 | 104–113 |
+| 2 | Near interior | 144–160 | 139–158 |
+| 2 plus three raw units | Exterior | 1,783–1,856 | 1,139–1,236 |
+| 2 plus three raw units | Center | 117–123 | 113–122 |
+| 2 plus three raw units | Near interior | 155–165 | 153–171 |
+
+An exterior point can skip the candidate rows when it lies beyond each of
+their endpoints on the same side. With even raw width the entire column edge
+is straight. The search estimates the nearest row and accepts it when its
+distance is strictly smaller than each existing neighbor's distance. Otherwise
+it projects onto the exact edge direction using FixedMathSharp. Odd raw widths
+use that projection for each of up to four straight sequences. Exact midpoint
+comparisons preserve the original winner on ties.
+
+An independent integer oracle verified the closest distance in 379,782 cases,
+including 131,530 queries outside the grid bounds and 16,896 on billion-scale
+grids. The selected cell indices also matched the committed build in every
+case, including 14,279 ties.
+
+The sparse nearest-voxel traversal now drains pending subtrees and descends
+the nearer child until it reaches a leaf or can prune both children. The
+large sparse closest-voxel BenchmarkDotNet ShortRun measured 6.54 µs per
+query, compared with 6.55–6.61 µs in the committed runs. All runs reported
+zero allocation.
+
+Release and ReleaseLean each passed 1,386 GridForge tests on local develop
+with full reported line, branch and executable-method coverage. The affected
+Trailblazer seam, baseline rebuild, endpoint resolution and maintenance suites
+passed all 217 Release tests.
 
 - [x] Define success and failure for normalization and registration, including
       output validity and whether a checked failure returns false or throws.

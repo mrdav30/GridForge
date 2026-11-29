@@ -5,15 +5,12 @@ function Get-SolutionDirectory {
 	)
 
     $currentPath = $StartPath
-    while ($true) {
-        if (Test-Path (Join-Path $currentPath $SolutionPath)) {
-            return $currentPath
-        }
+    while (-not (Test-Path (Join-Path $currentPath $SolutionPath))) {
         $parent = [System.IO.Directory]::GetParent($currentPath)
-        if ($parent -eq $null) { break }
+        if ($null -eq $parent) { throw "Solution directory not found." }
         $currentPath = $parent.FullName
     }
-    throw "Solution directory not found."
+    return $currentPath
 }
 
 function Ensure-GitVersion-Environment {

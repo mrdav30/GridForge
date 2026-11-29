@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-021`.
+- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-022`.
 - Assign an ID at intake and preserve it through closure; never delete or reuse
   IDs. Check Git history before advancing or repairing the counter. Unknown
   historical IDs stay reserved rather than acquiring an inferred cause.
@@ -41,7 +41,30 @@ resolutions or documented investigation closures.
 
 ## Active Issues
 
-None currently.
+### GF-Issue-021 — A retiring change publisher can erase its successor's thread identity
+
+**Opened 2026-11-28. Priority high.** Source review confirms a race in
+[`GridWorld.DrainCommittedChanges`](../../src/GridForge/Grids/Managers/GridWorld.cs)
+on develop at `d745587d1ddd`. The owner-thread guard dates to `1771745`.
+A controlled runtime reproduction is pending.
+
+1. Publisher A finds the queue empty under `ChangeSyncRoot`, clears
+   `_isPublishingCommittedChanges` and releases the monitor. Its `finally`
+   has yet to clear `_committedPublicationOwnerThreadId`.
+2. Publisher B enqueues a new change, starts draining, installs its thread ID
+   and enters the change callback.
+3. A's `finally` writes zero over B's ID. If B's callback now calls
+   `ExecuteNavigationMaintenanceSnapshot`, the reentrancy guard misses it.
+   B waits for publication of the stamp that only B can finish publishing.
+   Subsequent committed notifications and maintenance callers can stall.
+
+For the regression, pause A between monitor release and the owner clear,
+allow B to enter its callback, then let A finish before B requests the
+snapshot. Assert that the callback gets the documented
+`InvalidOperationException` and that B publishes its stamp. Use synchronized
+handoffs and a bounded wait. Release the owner ID and publication flag as one
+transition under `ChangeSyncRoot`, and verify reentrant enqueue and cleanup
+when publication exits exceptionally.
 
 ## Performance Investigation Queue
 

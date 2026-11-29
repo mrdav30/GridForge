@@ -562,22 +562,14 @@ public sealed partial class GridWorld : IDisposable
         ChronicleGuard.ThrowIfNull(maintenance, nameof(maintenance));
         ThrowIfNavigationMaintenanceUnavailable();
 
-        while (true)
+        EnterNavigationMaintenanceSnapshot();
+        try
         {
-            if (TryEnterNavigationMaintenanceSnapshot())
-            {
-                try
-                {
-                    maintenance();
-                    return;
-                }
-                finally
-                {
-                    ExitNavigationMaintenanceSnapshot();
-                }
-            }
-
-            WaitForPublishedChangePrefix();
+            maintenance();
+        }
+        finally
+        {
+            ExitNavigationMaintenanceSnapshot();
         }
     }
 
@@ -592,22 +584,14 @@ public sealed partial class GridWorld : IDisposable
         ChronicleGuard.ThrowIfNull(cursor, nameof(cursor));
         ThrowIfNavigationMaintenanceUnavailable();
 
-        while (true)
+        EnterNavigationMaintenanceSnapshot();
+        try
         {
-            if (TryEnterNavigationMaintenanceSnapshot())
-            {
-                try
-                {
-                    cursor.Begin(SpawnToken, Version, _changeSequence);
-                    return;
-                }
-                finally
-                {
-                    ExitNavigationMaintenanceSnapshot();
-                }
-            }
-
-            WaitForPublishedChangePrefix();
+            cursor.Begin(SpawnToken, Version, _changeSequence);
+        }
+        finally
+        {
+            ExitNavigationMaintenanceSnapshot();
         }
     }
 
@@ -626,35 +610,28 @@ public sealed partial class GridWorld : IDisposable
         ChronicleGuard.ThrowIfNull(cursor, nameof(cursor));
         ThrowIfNavigationMaintenanceUnavailable();
 
-        while (true)
+        EnterNavigationMaintenanceSnapshot();
+        try
         {
-            if (TryEnterNavigationMaintenanceSnapshot())
+            if (!BoundsTracker.TryGetValue(configurationKey, out ushort gridIndex))
             {
-                try
-                {
-                    if (!BoundsTracker.TryGetValue(configurationKey, out ushort gridIndex))
-                    {
-                        cursor.MarkStale();
-                        return false;
-                    }
-
-                    VoxelGrid grid = ActiveGrids[gridIndex];
-                    cursor.BeginFiltered(
-                        SpawnToken,
-                        Version,
-                        _changeSequence,
-                        gridIndex,
-                        grid.SpawnToken,
-                        grid.LastChangeSequence);
-                    return true;
-                }
-                finally
-                {
-                    ExitNavigationMaintenanceSnapshot();
-                }
+                cursor.MarkStale();
+                return false;
             }
 
-            WaitForPublishedChangePrefix();
+            VoxelGrid grid = ActiveGrids[gridIndex];
+            cursor.BeginFiltered(
+                SpawnToken,
+                Version,
+                _changeSequence,
+                gridIndex,
+                grid.SpawnToken,
+                grid.LastChangeSequence);
+            return true;
+        }
+        finally
+        {
+            ExitNavigationMaintenanceSnapshot();
         }
     }
 
@@ -756,29 +733,22 @@ public sealed partial class GridWorld : IDisposable
         ThrowIfNavigationMaintenanceUnavailable();
         candidateProbesConsumed = 0;
         outputCount = 0;
-        while (true)
+        EnterNavigationMaintenanceSnapshot();
+        try
         {
-            if (TryEnterNavigationMaintenanceSnapshot())
-            {
-                try
-                {
-                    return AdvanceBoundaryContactsCore(
-                        cursor,
-                        manifoldResults,
-                        boundResults,
-                        includeConfigurationKeys,
-                        candidateProbeLimit,
-                        outputLimit,
-                        out candidateProbesConsumed,
-                        out outputCount);
-                }
-                finally
-                {
-                    ExitNavigationMaintenanceSnapshot();
-                }
-            }
-
-            WaitForPublishedChangePrefix();
+            return AdvanceBoundaryContactsCore(
+                cursor,
+                manifoldResults,
+                boundResults,
+                includeConfigurationKeys,
+                candidateProbeLimit,
+                outputLimit,
+                out candidateProbesConsumed,
+                out outputCount);
+        }
+        finally
+        {
+            ExitNavigationMaintenanceSnapshot();
         }
     }
 
@@ -797,10 +767,7 @@ public sealed partial class GridWorld : IDisposable
         if (!IsBoundaryContactCursorCurrent(cursor))
             return cursor.MarkStale();
 
-        if (cursor.CurrentStatus == GridBoundaryContactCursorStatus.Complete)
-            return cursor.CurrentStatus;
-
-        while (true)
+        while (cursor.CurrentStatus == GridBoundaryContactCursorStatus.More)
         {
             if (cursor.HasPendingContact)
             {
@@ -876,7 +843,7 @@ public sealed partial class GridWorld : IDisposable
                                 >= _boundaryContactSourceSummaryLength)
                         {
                             cursor.CurrentStatus = GridBoundaryContactCursorStatus.Complete;
-                            return cursor.CurrentStatus;
+                            break;
                         }
 
                         if (candidateProbesConsumed == candidateProbeLimit)
@@ -925,8 +892,11 @@ public sealed partial class GridWorld : IDisposable
                         cursor.SourceMinimum,
                         cursor.SourceMaximum);
                     ConsumeBoundaryContactProbe(cursor, ref candidateProbesConsumed);
-                    if (!TryCreateTopologyPrism(sourceGrid, sourceIndex, out cursor.SourcePrism)
-                        || !TopologyVoxelRangeUtility.TryGetCandidateRange(
+                    // Pair registration verified both endpoint prisms. All intervening
+                    // centers lie between them and share the same prism extents.
+                    bool createdSourcePrism = TryCreateTopologyPrism(sourceGrid, sourceIndex, out cursor.SourcePrism);
+                    Debug.Assert(createdSourcePrism);
+                    if (!TopologyVoxelRangeUtility.TryGetCandidateRange(
                             targetGrid,
                             cursor.SourcePrism.GetAabb().Expand(targetGrid.Topology.MaxCellEdge),
                             out cursor.TargetMinimum,
@@ -947,6 +917,7 @@ public sealed partial class GridWorld : IDisposable
                     continue;
             }
         }
+        return cursor.CurrentStatus;
     }
 
     private bool IsBoundaryContactCursorCurrent(GridBoundaryContactCursor cursor)
@@ -1221,14 +1192,17 @@ public sealed partial class GridWorld : IDisposable
         _gridLock.ExitReadLock();
     }
 
-    private void WaitForPublishedChangePrefix()
+    private void EnterNavigationMaintenanceSnapshot()
     {
         // A committed handler may legally perform a reentrant structural mutation. Never
         // wait for that handler while holding the read lock it needs to promote past.
-        lock (ChangeSyncRoot)
+        while (!TryEnterNavigationMaintenanceSnapshot())
         {
-            while (_publishedChangeSequence != _changeSequence)
-                Monitor.Wait(ChangeSyncRoot);
+            lock (ChangeSyncRoot)
+            {
+                while (_publishedChangeSequence != _changeSequence)
+                    Monitor.Wait(ChangeSyncRoot);
+            }
         }
     }
 
@@ -2629,18 +2603,8 @@ public sealed partial class GridWorld : IDisposable
         Volatile.Write(ref _committedPublicationOwnerThreadId, Environment.CurrentManagedThreadId);
         try
         {
-            while (true)
+            while (TryDequeueCommittedChange(out GridCommittedChange change))
             {
-                GridCommittedChange change;
-                lock (ChangeSyncRoot)
-                {
-                    if (!_committedChanges.TryDequeue(out change))
-                    {
-                        _isPublishingCommittedChanges = false;
-                        return;
-                    }
-                }
-
                 GridObstacleManager.NotifyCommittedExact(this, change);
                 switch (change.GridEvent.ChangeKind)
                 {
@@ -2668,6 +2632,18 @@ public sealed partial class GridWorld : IDisposable
         finally
         {
             Volatile.Write(ref _committedPublicationOwnerThreadId, 0);
+        }
+    }
+
+    private bool TryDequeueCommittedChange(out GridCommittedChange change)
+    {
+        lock (ChangeSyncRoot)
+        {
+            if (_committedChanges.TryDequeue(out change))
+                return true;
+
+            _isPublishingCommittedChanges = false;
+            return false;
         }
     }
 
