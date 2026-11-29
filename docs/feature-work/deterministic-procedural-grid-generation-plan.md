@@ -26,7 +26,7 @@ physics and navigation policy remain with their existing owners.
 
 Use the existing [world/grid model](../api/guides/Core-Concepts.md) and
 [determinism rules](../api/guides/Determinism-Snapping-and-Pooling.md). The
-[coordinate-range plan](grid-coordinate-ranges-and-sectors-plan.md) owns broader
+[coordinate-range plan](done/grid-coordinate-ranges-and-sectors-plan.md) owns broader
 admission and sector design. This first recipe stays within an already
 representable bounded domain; it does not wait for a sector system.
 
@@ -93,7 +93,7 @@ must connect its interior floor to its own exit using cardinal steps. Count
 connecting cells and carving work against the same fill and work budgets.
 Only publish a complete layout when all required exits are reachable.
 
-The [live Gravitas fixture](grid-coordinate-ranges-and-sectors-plan.md#live-gravitas-handoff)
+The [live Gravitas fixture](done/grid-coordinate-ranges-and-sectors-plan.md#live-gravitas-handoff)
 exercised this edge key on positive and negative X seams. Each sector carved
 cardinal corridors from its own exit rows, and the actor crossed the resulting
 opening in both directions. Integrating those exits into the bounded walker
@@ -140,7 +140,7 @@ algorithm change. Teardown follows existing world/partition/pool lifetimes.
 
 ### Review probe on develop, 2026-11-28
 
-The [coordinate review](grid-coordinate-ranges-and-sectors-plan.md) records
+The [coordinate review](done/grid-coordinate-ranges-and-sectors-plan.md) records
 the local source graph and placement checks. For a reproducible one-axis probe,
 use `FromWorldFeature(42, 1, sectorX)` with sector X = 100,000,000 and
 100,000,001. Start at local `(0,0,0)` in a 32×1×32 rectangular region. Each

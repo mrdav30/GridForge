@@ -33,9 +33,6 @@ plans instead of burying it in notes.
 The following plans are selected for design and bounded investigation.
 The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 
-- [Grid Coordinate Ranges And Sectors](grid-coordinate-ranges-and-sectors-plan.md)
-  - Harden finite-grid arithmetic and prove streaming beyond absolute Fixed64
-    range with integer sector addresses and a bounded resident GridWorld.
 - [Deterministic Procedural Grid Generation](deterministic-procedural-grid-generation-plan.md)
   - Prove one seeded, work-bounded rectangular layout recipe and sparse-grid
     materialization path. Connect two independently generated interiors through
@@ -76,17 +73,6 @@ the existing GridForge and Gravitas APIs. Revisit the selection handoff when
 GridForge-Unity takes the DLLs from the next GridForge release. A future
 Gravitas-aware Unity host can add the collider counts to that selection.
 
-The
-[coordinate-range and sector plan](grid-coordinate-ranges-and-sectors-plan.md)
-now enforces finite-grid admission for rectangular grids and both hex
-orientations. A Gravitas circle now crosses a generated exit between distant
-rectangular sectors in both directions and continues after a host-owned world
-handoff. The host can use a sparse overlay to gate the crossing while physics
-retains all resident partition memberships. Top-down Trailblazer also rebuilds
-the route in the new frame. A planned waypoint handoff preserved every
-movement tick in the fixture. Reacquiring at the seam midpoint took four extra
-ticks under default guidance. Production streaming limits remain open.
-
 The [named-grid plan](named-grids-and-priority-lookup-plan.md) uses the
 three-grid, shared-cell example as its first proof. Exact partial-cell
 composition and the relationship between named navigation and physical query
@@ -100,6 +86,13 @@ completed evaluations archived rather than treating unselected phases as pending
 implementation.
 
 ## Recently Completed
+
+- [Grid Coordinate Ranges And Sectors](done/grid-coordinate-ranges-and-sectors-plan.md)
+  - Hardened finite-grid admission for rectangular grids and both hex
+    orientations. For one guided actor on a known route, two adjacent sparse
+    sectors per world were sufficient. Sliding that pair at a stationary
+    waypoint matched a three-sector reference on every movement tick. The
+    completion record includes publication, handoff and two-world memory costs.
 
 - [World Observation Lifetimes](done/world-observation-lifetimes-plan.md)
   - Moved exact diagnostic cell notifications onto the owning world and closed

@@ -8,7 +8,7 @@
 started.** Add named immutable grid configurations and deterministic overlap
 precedence. This includes a coherent effective world view for automatic queries;
 a point-only priority sort is an intermediate slice, not completion of the
-requested feature. The [live exit fixture](grid-coordinate-ranges-and-sectors-plan.md#overlap-at-the-live-exit)
+requested feature. The [live exit fixture](done/grid-coordinate-ranges-and-sectors-plan.md#overlap-at-the-live-exit)
 exercises the agreed priority rule for two aligned cells through host-selected
 layers. Core automatic queries still use their existing selection rules.
 
@@ -79,7 +79,7 @@ physics body as voxel geometry.
 
 ### Streamed seam acceptance case
 
-Use the [sector handoff fixture](grid-coordinate-ranges-and-sectors-plan.md#phase-2--prove-a-streamed-large-world)
+Use the [sector handoff fixture](done/grid-coordinate-ranges-and-sectors-plan.md#phase-2--prove-a-streamed-large-world)
 once aligned overlap works. The base regions meet at a shared exit. Add a named
 overlay with higher Priority covering the two facing exit cells. Sector address
 ownership identifies where to load content. Automatic queries in resident

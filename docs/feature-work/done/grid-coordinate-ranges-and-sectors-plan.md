@@ -4,12 +4,13 @@
 
 ## Purpose And Status
 
-**Status: finite-grid admission implemented for rectangular grids and both
-hex orientations. Host-owned handoffs have working Gravitas and top-down
-Trailblazer consumer proofs.** Both consumers cross distant unit rectangular
-sectors. A guided actor's tick-by-tick continuation depends on when the host
-reacquires its route. Public sector addressing and production streaming limits
-remain open.
+**Completed:** 2026-11-28. GridForge enforces finite-grid admission for
+rectangular grids and both hex orientations. The streamed-world consumer
+keeps two adjacent unit rectangular sectors active for one actor on a known
+route. Gravitas and top-down Trailblazer share the same bounded world.
+The host owns the durable coordinates, residency choice and waypoint handoff.
+Existing public APIs cover this workload. See the [resident-window decision](#resident-window-and-handoff-policy)
+and the [host guide](../../api/guides/Determinism-Snapping-and-Pooling.md#streaming-beyond-the-range-of-one-world).
 
 ## Existing Coordinate Contract
 
@@ -19,14 +20,14 @@ projection adds `BoundsMin` to the metric-scaled index, while hex projection
 adds the quantized axial offset. Hosts can author grids around a local origin
 and translate their configurations before registration while arithmetic fits.
 
-[RectangularPrismTopology](../../src/GridForge/Grids/Topology/RectangularPrismTopology.cs),
-[HexPrismTopology](../../src/GridForge/Grids/Topology/HexPrismTopology.cs) and
-[WorldVoxelIndex](../../src/GridForge/Spatial/WorldVoxelIndex.cs) are the
+[RectangularPrismTopology](../../../src/GridForge/Grids/Topology/RectangularPrismTopology.cs),
+[HexPrismTopology](../../../src/GridForge/Grids/Topology/HexPrismTopology.cs) and
+[WorldVoxelIndex](../../../src/GridForge/Spatial/WorldVoxelIndex.cs) are the
 current owners. Voxel identity includes world allocation, grid slot, grid
 generation and local index. Runtime tokens are not persistent sector or content
 identifiers.
 
-The [named-grid plan](named-grids-and-priority-lookup-plan.md) owns
+The [named-grid plan](../named-grids-and-priority-lookup-plan.md) owns
 Name/priority, registration identity and overlap precedence. Current runtime
 registration still rejects duplicate normalized geometry keys; the selected
 named configuration model will permit differently named grids with matching
@@ -34,16 +35,16 @@ geometry. Sector grouping must not independently bypass Name uniqueness or
 invent another position-selection policy. Reuse the accepted contract when it is
 implemented.
 
-[GridConfiguration.TryNormalize](../../src/GridForge/Configuration/GridConfiguration.cs)
+[GridConfiguration.TryNormalize](../../../src/GridForge/Configuration/GridConfiguration.cs)
 checks topology, metrics, dimensions and the `Int32.MaxValue` address-count
 ceiling. On uniform axes it also validates exact outward snapping and the full
 center-to-center span. The
-[determinism guide](../api/guides/Determinism-Snapping-and-Pooling.md) makes
+[determinism guide](../../api/guides/Determinism-Snapping-and-Pooling.md) makes
 unsaturated intermediates an explicit condition for hex projection. The
 rectangular path also uses finite intermediate spans. Accepted centers do not
 automatically prove that complete prisms, padded bounds, query offsets or
 distances fit.
-[GridCellGeometry](../../src/GridForge/Grids/Topology/GridCellGeometry.cs)
+[GridCellGeometry](../../../src/GridForge/Grids/Topology/GridCellGeometry.cs)
 already rejects unrepresentable exact geometry through checked construction.
 
 FixedMathSharp owns checked arithmetic. Reuse `Fixed64.TryAdd`, `TrySubtract`,
@@ -96,7 +97,7 @@ For the streaming probe, two 32×1×32 unit grids had logical X sector addresses
 placed the origins at X = 0 and 32. Reconstructing in a new world anchored
 at the east sector placed them at −32 and 0. Each grid retained local
 `(0,0,0)`. Both load orders resolved every
-[generated floor cell](deterministic-procedural-grid-generation-plan.md).
+[generated floor cell](../deterministic-procedural-grid-generation-plan.md).
 Unloading and reloading the west grid reproduced its floor and rejected its
 previous voxel handle. In a separate authored fixture, west local `(31,0,16)`
 and east local `(0,0,16)` resolved as neighbors in both directions under
@@ -122,7 +123,7 @@ moving actor through a generated opening and a change of frame.
       and compare the observed dimensions and endpoint with exact arithmetic.
 - [x] Select and exercise adjacent streamed regions beyond absolute Fixed64
       range, including repeated local origins, seam lookup and grid reload.
-- [ ] Set production limits for the resident window, largest query reach and
+- [x] Set limits for the selected host's resident window, largest query reach and
       simultaneous active regions. Specify the host state to persist at handoff.
 - [x] Select stronger finite-grid admission as the first production slice.
       Reuse checked lower-stack operations and record any specific missing
@@ -137,7 +138,7 @@ counts. Normalization orders restored corners before snapping. An out-of-range
 endpoint, positive span beyond Fixed64, or address count beyond Int32 fails
 before storage preparation, slot/generation allocation and change publication.
 An admitted grid uses the same descriptor for sparse input validation and live
-dimensions. The [range guide](../api/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges)
+dimensions. The [range guide](../../api/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges)
 describes the caller contract and migration.
 
 The original coarse-span regressions failed on all three rectangular axes and
@@ -151,7 +152,7 @@ The spatial index registers center bounds and adds a contact envelope when
 representable. Scan dimensions are bounded by the admitted address count.
 Padded trace bounds and distance comparisons have query-specific intermediates.
 The nearest-grid probe reproduced a separate squared-distance ordering failure,
-tracked as [GF-Issue-020](issue-tracker.md#gf-issue-020--closest-grid-can-select-the-farther-of-two-distant-grids).
+tracked as [GF-Issue-020](../issue-tracker.md#gf-issue-020--closest-grid-can-select-the-farther-of-two-distant-grids).
 
 ### Verification on local develop, 2026-11-28
 
@@ -449,7 +450,7 @@ facing partitions (two base, two overlay), then reached east base and east
 overlay at tick 8. For a refused command, the restored body held X = 31 with
 membership in west base and west overlay. These are host movement rules.
 Gravitas still exposes the physical collider memberships across resident grids.
-Automatic priority composition belongs to the [named-grid plan](named-grids-and-priority-lookup-plan.md#streamed-seam-acceptance-case).
+Automatic priority composition belongs to the [named-grid plan](../named-grids-and-priority-lookup-plan.md#streamed-seam-acceptance-case).
 
 **Verification on Windows develop.** GridForge `878be646abf5`, Gravitas
 `8f10ae90a2a1` with the reviewed GRV-159 fixture edits, FixedMathSharp
@@ -545,99 +546,229 @@ existing seam, publication, top-down and endpoint tests passed 388/388 in
 Release and 385/385 in Lean. The focused planar adapter tests passed 38/38
 and 33/33 respectively.
 
-### Remaining Phase 2 work
+### Resident window and handoff policy
 
-- [x] Specify sector address width/range, extent and axis meaning for the
-      [unit rectangular fixture](#rectangular-working-frame-contract) independently
-      of reusable grid slots and transient world tokens. Define a canonical
-      bounded local interval, negative-coordinate carry/borrow and
-      exact-boundary ownership. Equivalent positions must normalize to one
-      representation. With 32 rectangular cells per sector, global integer
-      cell X = −1 maps to (sector −1, local 31), −32 to (−1, 0) and −33 to
-      (−2, 31). Specify point ownership separately from closed cell contact
-      and trace coverage. Hex Q/R projection remains open.
-- [x] Define checked point conversion into the rectangular working frame and
-      separate admission for relative displacements and interactions.
-      See the boundary oracle above.
-- [ ] Set production bounds for queries in a chosen working frame, including finite
-      relative displacement and distance limits. Large absolute locations must
-      remain representable without first summing into global Fixed64. Reuse
-      upstream checked/wide operations; do not copy arithmetic or silently wrap
-      integer sector differences. Define explicit failure when a relative query
-      cannot fit its working chart.
-- [ ] Preserve lattice alignment on frame changes. Use whole-cell-aligned
-      translations for the first fixture. Before supporting mixed metrics,
-      prove preserved normalized dimensions, local addresses, projected
-      centers and seams under the proposed origin rule.
-- [x] Move a live actor through the generated shared exit on aligned unit
-      grids, first in the unobstructed case. Then place a named overlay across
-      the exit and apply the [named-grid overlap rules](named-grids-and-priority-lookup-plan.md#streamed-seam-acceptance-case).
-      Compare the selected logical grid and cell, the actor's accepted motion
-      and its resident binding before and after a frame handoff. Repeat with a
-      sparse hole in the overlay and after removing it. Keep the translation
-      aligned so a changed cell count cannot masquerade as a priority change.
-      The host-owned two-prism fixture above satisfies this proof.
-- [ ] Specify cross-sector query scope, seam ownership, deterministic ordering,
-      deduplication and hard candidate/output capacities. Account for every
-      traversed sector; reject or report incomplete work explicitly. A sector
-      directory is not proof of voxel presence, topology contact or clearance.
-      Distinguish an unloaded sector from a missing cell in a resident sparse
-      grid. Reserve chart headroom for the largest supported interaction.
-- [ ] Separate durable content/sector addresses from runtime registration
-      identity. Define unload/reload, reuse, reset and abandoned-future
-      behavior. A matching local index or persisted sector key must not validate
-      an old live handle.
-      Normalized configuration keys also include frame-relative bounds and can
-      change when the host reconstructs the same logical grid in another frame.
-- [x] Use a new world at a host-selected handoff for these two consumers.
-      Reopen live rebasing if a consumer requires an arbitrary cut that
-      preserves in-flight contact or guidance state exactly. A live rebase
-      would need to translate grid/voxel coordinates, indexes, blockers, host-owned
-      occupants, partitions, diagnostic snapshots, pending queries and borrowed
-      data. Define one publication/invalidation boundary and the effects of
-      failure; grouping must not secretly translate existing state.
-- [x] Review the top-down Gravitas and Trailblazer adapter at their shared
-      world boundary. The live fixtures cover accepted motion, occupancy,
-      map publication, guide reacquisition, prepared frames and the host body
-      transform. Both libraries see the same chart.
-- [ ] Verify host/render transforms in an engine adapter when it adopts this
-      handoff. Contact-bearing physics and other navigation modes require
-      separate continuation proofs.
-- [x] Prove one seam crossing and nearby query through a complete consumer
-      cycle, then unload/reload and save/populate/continue. Include negative
-      seams, distant rejection, different load orders and stale identities.
-      Preserve exact results/hashes, host phase order and ownership without
-      inventing a world snapshot format. The Gravitas fixture above covers this
-      cycle for one dynamic circle.
-- [ ] Measure setup, mutation, query and teardown time, allocation and
-      retained memory before expanding the resident window or actor workload.
+Keep **two adjacent 32×1×32 unit rectangular sectors per active world** for
+the measured host: one actor, a known next leg, and a stationary waypoint in
+the sector shared by the outgoing and incoming pairs. The choice accounts for
+live and dual-world memory and for the route when the pair actually slides.
+Preparing the replacement before retiring the predecessor
+temporarily holds two worlds, four grid registrations and three distinct
+logical sectors in a sliding handoff.
 
-## Verification And Closeout
+For the sliding control, register three consecutive sectors in an uninterrupted
+reference world. Run the live navigator with only the first pair resident.
+Start at local X = 30 eastbound or 1 westbound. Target the facing entrance of
+the middle sector, cancel guidance at arrival and commit a neutral tick.
+Rebuild with the middle and final sectors, anchor at the middle and reverse the
+registration order. Recover the logical waypoint and publish the next route.
+The final goal lies two cells in from the second seam (local X = 2 or 29).
+Both runs follow the generated corridor, including its turn at X = 16.
 
-Use existing focused fixtures before broader suites. Baseline/candidate inputs,
-source identities and host phase order must match. Compare bounded observable
-results and rejection state; passing round trips alone do not prove that a
-saturated coordinate map is invertible. Keep disposable probes outside the
-maintained suites and preserve portable recipes/results in this plan.
+The two exits were on rows 1 and 22 at the positive origin and 24 and 2 at
+the negative origin. The first leg took nine movement ticks. The second took
+221 or 225 respectively. A* and Flow matched the three-resident reference on
+every accepted position, velocity, map/local cell and arrival tick. The actual
+occupancy ticket and collider overlap query succeeded at each step. Both
+directions, both original load orders and both signs passed (16 runs per
+configuration). The outgoing pair could not admit the final goal; its map was
+outside that window. In four additional failure controls, removing the
+incoming seam cell yielded `NoPath`; the outgoing actor kept its accepted
+state and valid handle. A correctly populated replacement then admitted the
+next leg before the outgoing world was disposed.
 
-For implementation, validate `netstandard2.1` and `net10.0` in `Release` and
-`ReleaseLean`; run both full net10.0 suites and the strict 100% reported line,
-branch and executable-method coverage gate using fresh `coverlet.runsettings`
-reports and `.assets/scripts/assert-full-coverage.ps1`. Preserve existing CI
-policy. Check affected downstream consumer suites, replay/restore and relevant
-allocation/performance gates; report local results separately from unchecked
-Windows/Linux or released-package lanes.
+If the next direction changes, admit a new pair before authorizing a leg into
+the missing sector. Choose three centered sectors when immediate travel in
+either direction is a requirement. Measure again for more actors, different
+sector density, an XZ streaming surface, larger bodies or longer interactions.
+The host also needs time and memory for a replacement that can coexist with the
+active world. Production frame and heap budgets belong to the target host.
 
-Use `-p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -m:1`
-for coordinated source restore/build/test and serialize shared outputs. Record
-provider revisions and local patches. If a missing reusable operation is proven,
-implement/verify FixedMathSharp first, then GridForge and affected consumers.
-After upstream changes land, remind maintainers to align affected CI source
-pins; pin updates and package releases are not feature-completion gates unless
-separately scoped.
+### Query scope for the selected window
 
-Record accepted domains, explicit retain/defer decisions, reopening criteria,
-behavior/replay evidence and measured costs here. Update current guides/XML for
-adopted behavior and obtain independent final review. Archive the plan only when
-selected implementation and verification are complete; leave edits unstaged and
-uncommitted for review. No release or distribution work is presumed.
+For a radius-¼ circle moving between unit centers at layer zero, the resident
+X centers range from 0 to 63 with the west anchor, or −32 to 31 with the east
+anchor. Z ranges from 0 to 31. At an outermost center the body has ¼ unit of
+headroom inside the outer prism. An axial row preview can reach 63 units and
+produce 64 distinct centers. This is a bound on one straight preview. A routed
+trek may turn and run over multiple ticks.
+
+1. Check the complete touched interval against the resident directory before
+   tracing. A missing sector makes the preview unavailable. Reject excessive
+   reach or a directory/output budget shortfall before applying motion.
+2. At one mutation-free host boundary, trace each stationary or immediate
+   center-to-center leg with its exact selected generations in configuration
+   order. For the base strip, the tested per-leg ceilings are two grids, two
+   candidate addresses, two output cells and four combined work units. The
+   longest row uses at most two directory probes and 252 combined native work
+   units. Named overlays require their own layer selection and accounting.
+3. Retain intermediate results privately. Publish the union of logical
+   sector/local addresses in ascending order, once per address, after every
+   leg succeeds. A resident sparse hole returns incomplete physical coverage;
+   an exceeded native limit leaves the command unaccepted. This is a host
+   preview contract; each navigation/physics step still commits accepted motion.
+
+The oracle enumerated the full interval of integer centers independently of
+travel direction. At a stationary fractional seam point, strict interior
+prisms count; a merely tangent prism counts when pinned as an endpoint. For
+example, the far prism is tangent at 31.25 and 31.75, and both prisms have
+interior coverage at 31.5. A three-sector control asked for X = 31 through 64
+with both endpoints resident. An unloaded middle sector stopped the request
+before tracing. Removing just its X = 48 voxel instead failed after earlier
+legs had succeeded. Neither published a partial result. Per configuration,
+160 complete previews, 352 refusals, 96 fractional controls and 64 exact
+corner checks passed.
+
+### Lattice alignment, identity and presentation
+
+* Shift the unit strip by exactly 32 units. As a control, a width-two
+  singleton also retained its count under this shift. A width-three singleton
+  centered at 30 became two cells after translation by 32 in either direction.
+  Its original east face at 31.5 touched the unit cell centered at 32. After
+  shifting by −32, the local-zero face lay at −1.5 while the translated unit
+  cell began at −0.5. Mixed metrics require a common lattice and proof of
+  dimensions, centers and adjoining prisms before adoption.
+* Preserve logical sector, content and map/local addresses across lifetimes.
+  Reusing the slot, even for the original sector, produced a new grid
+  generation. Ordinary reset kept the world's token and retired its grid
+  registrations. Disposal invalidated the world token. Rebuilding an earlier
+  checkpoint dropped the abandoned sparse edit; replaying the same edit in a
+  fresh world produced a new handle. Within one *unchanged* grid generation,
+  removing and re-adding a sparse address made its previous address handle
+  valid again. A voxel address cannot distinguish those two materializations.
+* Apply the same frame translation to the actor, camera and authored scene
+  markers. In the host transform control, shifting by ±32 retained the exact
+  camera-relative marker offset (5.5, −1, −2). GridForge-Unity integration
+  remains deferred until its DLL update. Verify a rendered scene, transform-
+  based blockers and overlays there. Contact-bearing physics, other navigation
+  modes, hex sector coordinates and arbitrary in-flight rebasing each require
+  their own consumer proof.
+
+
+## Verification and closeout
+
+### Measuring the window
+
+The Windows host used an Intel Core i7-9700K, .NET 10.0.10, workstation GC
+and disabled tiered compilation. Run optimized net10.0 Release and ReleaseLean
+harnesses against their respective local assemblies, serially with no competing
+build or instrumentation. For each family and window size, run three fresh
+processes, warm five complete lifecycles, collect once, then time eleven more
+per process. The median and nearest-rank p95 summarize 33 samples. Measure
+elapsed time with `Stopwatch` and allocations with
+`GC.GetAllocatedBytesForCurrentThread` on the synchronous host thread.
+
+* Setup constructs the world and both contexts, generates the floor, registers
+  sparse grids and admits maps and policy. Publication advances the complete
+  host frame until the receipts are applied and every map is materialized.
+  Actor creation is timed separately. All tested windows published in one
+  frame at the fixture's maintenance settings.
+* Start a handoff at a committed stationary waypoint. Capture it, construct
+  and publish the replacement, initialize the actor, admit its A* command,
+  dispose the predecessor, and include the first new movement commit. Verify
+  the old handle fails and the same collider is queryable, then run through
+  arrival. The two-sector re-anchor retains the same logical pair; the three-
+  and five-sector centered windows roll by one. A separate two-sector **slide**
+  replaces the departing sector at east local zero and checks nine resumed
+  commits. The sliding-route comparison above also exercises both different
+  exits end to end.
+* Warm a collider overlap and time 256 further hit queries per sample. For
+  mutation, remove the east exit cell and commit a neutral frame, then add it
+  back and commit another. Verify the negative route and the recovered
+  six-center route outside those timings. With five sectors the ordinary grant
+  exhausted its search budget on the missing exit; an eightfold validator
+  grant established `NoPath`. A budget failure alone cannot prove absence of
+  a route.
+* In separate fresh processes, warm the two-sector lifecycle, force full
+  collections and measure the live managed-heap delta. Record the parked
+  actor and the coexisting worlds before retiring the predecessor. After
+  teardown, check both world weak references clear. This measures retained
+  managed objects at specified barriers; native allocations, process RSS and
+  instantaneous peaks during construction are outside the measurement.
+
+The dominant allocation preceded grid registration. Four empty-constructor
+samples per family attributed 9,240 bytes to GridForge, 310,120 bytes to
+Gravitas attachment and 81,019,896 bytes to Trailblazer attachment at its
+defaults. Trailblazer reserves A* and Flow workspaces up front. For this
+serial host, copy `TrailblazerWorldContextSettings.Default` and its
+`NavigationQueryLimits`, changing only `MaxConcurrentNavigationQueries` from
+8 to 1 when attaching the context. Empty navigation attachment then allocated
+26,643,840 bytes. This is a host setting. Recheck capacity before allowing
+overlapping searches, batching requests or enabling scheduled work.
+
+Times below are median / p95. The incoming and outgoing logical pairs match
+in the two-sector re-anchor. The separate slide table measures a change
+of membership. The source windows contained 99, 137 and 215 sparse cells at
+two, three and five sectors respectively.
+
+| Sectors | Concurrent queries | Build | Setup (ms) | Map publication (µs) | Complete handoff (ms) |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 2 | 1 | Release | 2.44 / 4.93 | 60 / 77 | 5.76 / 10.42 |
+| 2 | 1 | Lean | 2.79 / 4.13 | 61 / 111 | 6.06 / 13.91 |
+| 2 | 8 | Release | 4.62 / 18.92 | 60 / 487 | 10.82 / 25.67 |
+| 2 | 8 | Lean | 5.04 / 16.26 | 67 / 200 | 9.48 / 27.05 |
+| 3 | 8 | Release | 4.94 / 17.03 | 79 / 133 | 10.55 / 28.08 |
+| 3 | 8 | Lean | 4.92 / 19.46 | 77 / 172 | 9.96 / 30.95 |
+| 5 | 8 | Release | 5.00 / 16.93 | 102 / 490 | 10.95 / 28.74 |
+| 5 | 8 | Lean | 5.77 / 19.88 | 106 / 258 | 12.14 / 27.32 |
+
+| Concurrent queries, two-sector slide | Release (ms) | Lean (ms) | Allocated per slide |
+| --- | ---: | ---: | ---: |
+| 1 | 4.23 / 28.57 | 3.90 / 11.85 | 27,123,520 B |
+| 8 | 9.40 / 23.97 | 9.53 / 25.52 | 81,499,576 B |
+
+For the selected two-sector, one-query host, setup allocated 27,037,984 B,
+publication 37,200 B and body/controller creation 10,056 B. The remove/add
+pair including its two publication ticks took 96 / 348 µs (Release) or
+92 / 230 µs (Lean) and allocated 11,120 B. A warmed collider query took
+1.70 / 4.06 µs or 1.61 / 2.59 µs per call across the batches, with zero
+thread allocation. Teardown took 60 / 86 µs or 61 / 245 µs and allocated
+1,544 B. With default concurrency, initial publication allocated 37,200,
+48,480 and 69,656 B as residency grew. Wider windows bought more resident
+terrain and raised publication work; the context allocations dominated memory.
+
+| Resident sectors | 1 query, active / both worlds (MiB) | 8 queries, active / both worlds (MiB) |
+| ---: | ---: | ---: |
+| 2 | 25.78 / 51.58 | 77.63 / 155.29 |
+| 3 | 25.80 / 51.62 | 77.66 / 155.34 |
+| 5 | 25.85 / 51.72 | 77.70 / 155.43 |
+
+These are medians of the second lifecycle in three memory processes per
+family, relative to the warmed baseline (1 MiB = 1,048,576 B). Both families
+agreed at the precision shown. The chosen pair held 27,029,688 B at the
+waypoint and 54,082,632 B with the replacement ready. After disposal the
+median delta was zero for two sectors and 64 B for three and five sectors.
+Neither world remained rooted in any sample.
+
+The measured serial host therefore uses two sectors and one query slot. The
+Release p95 for an actual slide was 28.57 ms even with that smaller setting.
+A host with a 16.7 ms frame budget must schedule or prepare the work away from
+the critical tick and measure the resulting frame on its target hardware.
+
+### Source and validation
+
+The final Windows develop graph used GridForge `26dfa29bc72c`, Trailblazer
+`ac2564bc9b2c`, Gravitas `5e1fcc5cfa99`, FixedMathSharp `8fdf889322f1`,
+SwiftCollections `4d22e574c8de` and Chronicler `0281469ecc40`. Source
+builds used `-p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true
+-p:BuildInParallel=false -m:1`. The measurement host loaded each family's
+net10.0 assemblies from the Trailblazer.Gravitas.Tests build. The functional
+and cost fixtures were disposable. The inputs, phase order, outcomes and
+sampling procedure above are the durable reproduction record.
+
+GridForge built for netstandard2.1 and net10.0 in Release and ReleaseLean.
+Each fresh full test run passed 1,386/1,386 and the coverage gate reported
+9,591/9,591 lines, 4,435/4,435 branch outcomes and 1,181/1,181 executable
+methods. Both package families also passed the sliding comparison with default
+and single-query settings, including refusal before retiring the old world.
+DocFX built the published guide with zero warnings. An independent review
+recomputed the cost tables from the samples and checked the live controls.
+
+The existing GridForge registrations, finite chart geometry and consumer
+lifetimes were sufficient for this host. Phase 2 added no runtime types,
+world-wide sector directory or serializer contract. Host direction
+prediction, persistent content and frame scheduling remain application
+decisions. Reopen the window decision when the host needs a third sector
+simultaneously or its measured handoff exceeds its time or memory budget.
+Reopen provider design when multiple consumers need the same missing
+operation. Engine adoption remains a follow-up for the adapter release.

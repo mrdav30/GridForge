@@ -82,7 +82,9 @@ if (world.TryGetGridAndVoxel(
 
 That same `GridWorld` can own multiple conjoined grids, mix rectangular and hex
 topologies, and combine dense and sparse storage. Higher-level regions, sectors,
-or streaming policy remain yours to shape above the voxel layer.
+or streaming policy remain yours to shape above the voxel layer. For an actor
+traveling beyond a single fixed-point chart, see
+[streaming beyond the range of one world](https://mrdav30.github.io/GridForge/guides/Determinism-Snapping-and-Pooling.html#streaming-beyond-the-range-of-one-world).
 
 Shared logging and exception guards come from the independent
 `Chronicler.Diagnostics` package. See the

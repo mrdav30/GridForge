@@ -72,6 +72,42 @@ Successful admission covers the center lattice. A unit cell centered at
 `false` because the outer face lies beyond the numeric limit. Query padding
 and geometry operations also have their own arithmetic limits.
 
+### Streaming beyond the range of one world
+
+A host can keep a large logical position as a signed sector key and a local
+coordinate, while GridForge, physics and navigation operate on the same small
+`GridWorld`. For example, a strip of 32-cell unit rectangular sectors uses
+local X in [0, 32). Choose a resident sector as the anchor. Subtract the
+anchor key before multiplying by the sector width:
+
+```csharp
+// localX is already canonical. A failed conversion leaves this sector outside the chart.
+int originX = checked((int)((sectorX - anchorX) * 32L));
+if (!Fixed64.TryAdd((Fixed64)originX, localX, out Fixed64 chartX))
+    throw new OverflowException();
+```
+
+At sector 100,000,000, local X = 31.75 is just 31.75 in its own chart. It is
+−0.25 in the next sector's chart. Use floor division when converting back so
+this negative coordinate recovers the original sector. Check the complete
+cell prism or query footprint at chart boundaries. Mixed cell metrics also
+need a translation that preserves every participating lattice.
+
+For a single actor following a known route, the current sector and the next
+one can share an active world. At an arrived waypoint in the shared sector,
+commit a stationary tick, prepare the next pair and its navigation maps, then
+bind the actor at the saved logical position. Admit the next route before
+retiring the outgoing world. Treat the new controller's initial occupancy
+notification as a binding event when processing gameplay triggers. Update the
+camera and presentation objects to the same anchor. Save sector keys and
+local indices, and reacquire voxel handles, partitions and guides in the new
+world.
+
+Logical sector ownership alone does not establish walkability. Between two
+facing rectangular voxel centers, point lookup can miss while a collider
+occupies both prisms. Check residency, physical cells and the swept body along
+the intended path before accepting movement.
+
 ### Hex Projection And Rounding
 
 Hex centers use a quantized fixed-point basis: the full width is
