@@ -36,7 +36,9 @@ The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 - [Deterministic Procedural Grid Generation](deterministic-procedural-grid-generation-plan.md)
   - The version 1 bounded rectangular walker generates connected sparse floors.
     Adjacent X sectors independently agree on a shared exit and reproduce it
-    after reload. Branching and room chunks await a concrete consumer.
+    after reload. Phase 2 found that small rooms tripled the median number
+    of centers with 3×3 clearance. The recipe still guarantees only a one-cell exit.
+    The next streaming proof covers north/south exits and body-sized approaches.
 - [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
   - Support optional authored names with deterministic derivation and an
     auxiliary name-to-slot lookup; internal identities and spatial lookup stay
@@ -188,8 +190,9 @@ selected migrations or promises to add another backend.
    tools. Preserve explicit grid access and resident state; do not declare
    completion from only a point-query priority sort.
 3. Use the bounded walker and sparse registration example for procedural floor.
-   Reopen generation for a consumer that needs richer layouts or additional
-   seam directions. Compare its complete cost against the version 1 fixture.
+   For free movement on an XZ surface, prove shared exits on both axes and
+   validate the moving body's clearance through the turn. Use the phase 2
+   comparison when a consumer needs open local rooms.
 4. Use the bounded region as the streamed-world consumer. Prove durable
    addressing, seam queries and continuation when the active frame changes.
    Check affected physics, navigation and adapter owners before broadening.

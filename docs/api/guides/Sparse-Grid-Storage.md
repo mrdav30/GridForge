@@ -153,6 +153,11 @@ connect through west local `(31,0,1)` and east local `(0,0,1)`.
 An exit flag guarantees a connection. The random walk may also reach other
 boundary cells. Hosts that require sealed borders must account for those cells.
 
+The walker can move north and south inside a region. Version 1 derives shared
+exits only for west/east neighbors. The guaranteed corridor can be just one
+cell wide. Check the unit's swept footprint along its approach and through
+the opening when it needs more space. See [navigation body coverage](Navigation-Body-Coverage.md).
+
 The start is free and counts toward the fill. Required corridors are carved
 west first, then east, each from the start along Z and then X. The random
 walk resumes at the start. Every attempted move consumes one step, including

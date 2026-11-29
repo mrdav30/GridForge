@@ -4,10 +4,12 @@
 
 ## Purpose And Status
 
-**Status: bounded walker and shared X exits implemented on develop, 2026-11-29.**
-The first consumer registers two independently generated regions as sparse floor.
-Branching, room chunks and additional seam directions are deferred until a
-consumer needs them.
+**Status: phase 2 comparison complete on develop, 2026-11-29.**
+Version 1 remains the published recipe for a bounded rectangular walker with
+shared X exits. The measured 3×3 room recipe is a candidate for hosts that
+need wider local clearings.
+The next streaming case is a unit that can turn across either axis of an XZ
+sector surface.
 
 Provide a reproducible way to create useful layout data and materialize it
 through existing GridForge ownership. The first recipe is a bounded rectangular
@@ -39,8 +41,8 @@ representable bounded domain; it does not wait for a sector system.
 - **Selected:** explicit seed, algorithm/version identity and validated
   settings. A seed is not a complete persistence format for edited terrain or
   future algorithm versions.
-- **Selected:** one seeded walker first. Branching walkers and small room chunks
-  are conditional extensions after that complete slice is measured.
+- **Evaluated:** a second walker tip and small room chunks. Phase 2 below
+  records the layout differences, costs and criteria for adopting either.
 - **Selected for streamed regions:** generate a traversable connection across
   each edge designated open by the recipe. Start with two adjacent regions and
   one open edge. The standalone walker remains a useful single-region fixture.
@@ -51,7 +53,7 @@ representable bounded domain; it does not wait for a sector system.
 
 - **Deferred:** hex, stacked 3D rooms, noise/biomes, world-scale route planning,
   progressive regeneration and runtime scheduling. Reopen each for a concrete
-  consumer after the first recipe passes behavior and complete-cost gates.
+  consumer with a representative workload.
 - **Excluded:** Unity engine APIs, rendering, arbitrary host callbacks while
   generating, simulation clocks, alternate occupancy indexes and duplicate
   active grid Names.
@@ -148,13 +150,143 @@ The measured fixture uses seed 42, width and length 32, start (16,0,16),
 and its eastern neighbor choose row 1 and take 171 and 196 moves respectively.
 At west sector X=−100,000,001 the seam row is 24 and the counts are 164 and 189.
 
-### Phase 2 — Expand Only From Measured Need
+### Phase 2 — Compare bounded branching and room chunks
 
-- Evaluate bounded branching or room chunks using the same consumer. Preserve
-  connectivity, deterministic ordering and hard work limits with all rejection
-  work counted. Include their full generation and materialization costs.
-- Record retain/defer decisions for other algorithms and representations. Remove
-  superseded paths; do not keep comparison backends as permanent APIs.
+The production control and both experimental recipes use the two 32×1×32
+regions above, 96 cells per side, the same exit rule and the same 4,096-unit
+budget per side. Only interior carving changed.
+
+- **Branch.** After eight ordinary proposals, fork at the current tip. Give
+  the second tip its own `FromWorldFeature(seed, 3, sectorX)` stream, using
+  the same signed-key encoding as v1. Alternate one proposal per tip,
+  starting with the second. Both tips carve the same floor.
+- **Room.** At the start and after every eight ordinary proposals, inspect a
+  centered 3×3 footprint in increasing Z, then X. Charge one unit per cell
+  inspected, including revisits and the first rejection. Buffer the missing
+  cells and insert them together only when all nine fit the bounds, remaining
+  fill and budget. After a rejection the walker can use any remaining budget. The unit
+  count describes recipe work. Elapsed time includes the successful insertions.
+
+The seed sweep used seeds 0 through 31 and both sides of the positive shared
+edge. Each of the resulting 64 regions reached exactly 96 unique connected
+cells in canonical order for all three recipes. Regenerating at the exact work
+count reproduced the layout. One unit below returned an empty floor. Every
+materialized seed-42 variant passed the original cell lookup and seam checks.
+For replay, hash each region's ordered X,Z byte pairs as in the original
+probe, concatenate the 64 binary digests in seed order (west first), then take
+SHA-256.
+
+| Recipe | Corpus SHA-256 |
+| --- | --- |
+| Version 1 | `c2aaa2ef02863663b381938d4b3f9816a610a47cc7802854f08502ae4a27c713` |
+| Branch | `dc2caa6e87bdc4cfadb636928f5b439f4ba52a31c8065a378e90638dfce52b5b` |
+| Room | `5ed00bd77e7712744aa38a31cd51397ac434597d8d631983a3d2118dccffeb88` |
+
+| Median per 96-cell region | Version 1 | Branch | Room |
+| --- | ---: | ---: | ---: |
+| Charged work units | 181.5 | 183 | 235.5 |
+| Centers with a complete 3×3 floor | 8 | 11.5 | 24 |
+| Cells with just one cardinal neighbor | 5 | 5 | 2 |
+| Farthest cell from the required corridor (Manhattan distance) | 14 | 13 | 12 |
+
+Branching extended the farthest reach in 20 of 64 regions and reduced it in
+32. Rooms increased the count of 3×3 centers in 62 of 64 regions and reduced
+dead ends in 58. They consumed more work in 61. Required corridors count
+towards the same fill, so wider interiors spend cells that could otherwise
+extend the layout.
+
+**Decision.** Keep version 1 as the production walker. This fork schedule gave
+no consistent gain in reach. Retain the 3×3 room recipe as the first candidate
+for a host that needs local turning or encounter space. A host that needs to
+move a wider unit between regions also needs an explicit corridor and opening
+width. None of the 32 seed pairs offered a cardinal center-to-center route
+between starts for a 3×3 footprint, across any of the three recipes.
+
+#### Body clearance on the generated floors
+
+On the positive and negative seed-42 pairs, register both regions and run
+`GridTracer.TraceNavigationBodyInto` for stationary placements and for
+cardinal moves from the west start. Use unit cell spacing and a vertically
+centered cylinder of height ½. At radius ¼ the unit could reach all 192 cell
+centers and cross the seam in every case. At radius ¾ the positive pair
+admitted 12 stationary centers for v1, 14 for the branch and 37 for rooms.
+The negative pair admitted 7, 22 and 49 respectively. All six wider-body seam
+sweeps returned `IncompletePhysicalCoverage`. These sweeps exercise physical
+coverage along the tested segments. A host still owns movement and media.
+
+![Seed 42 layouts with the same shared exit. The wider unit fits at 12 centers in version 1, 14 with a fork and 37 with rooms.](figures/walker-shared-exit-comparison.png)
+
+#### Cost on the shared-exit fixture
+
+GridForge `f9d380ef1791`, FixedMathSharp `8fdf889322f1`, SwiftCollections
+`4d22e574c8de`, Chronicler `0281469ecc40` and Trailblazer `85c123a32212`
+were on develop. Builds used `UseLocalLsfStack=true`, global
+`DisableTransitiveProjectReferences=true` and serial sibling builds. The
+.NET 10 comparison host reproduced the same addresses and work counts with
+each of the four library payloads (Release/Lean × net10.0/netstandard2.1).
+The additional 816-case check covered strips, small domains, every X exit mask,
+zero seed, exact budgets and connected, complete floor or empty failure.
+Both local variants passed all 1,418 GridForge tests and the strict line,
+branch and executable-method coverage gate (1,188 methods). The sparse-grid
+guide built with DocFX warnings treated as errors.
+
+Timing used the same host, inputs and lifecycle as the first slice below.
+Each recipe and family ran in three fresh processes with five warmups and
+eleven measured pairs per process. Recipe order rotated. All 198 samples
+completed. Values are nearest-rank p95 in µs, using the net10.0 payloads.
+
+| Phase per pair | Version 1 | Branch | Room |
+| --- | ---: | ---: | ---: |
+| Release generation | 23.0 | 23.2 | 28.9 |
+| Release full lifecycle | 199.3 | 232.6 | 212.5 |
+| ReleaseLean generation | 23.6 | 25.3 | 45.7 |
+| ReleaseLean full lifecycle | 205.7 | 220.1 | 249.1 |
+
+All met the existing 1 ms generation and 5 ms lifecycle p95 gates. The
+slowest full sample was 268.5 µs (Lean branch). Generation allocated 11,472 B
+per pair for every recipe. The full lifecycle allocated 112,008 B for v1 and
+branch, and 112,072 B for rooms. The respective prebuilt controls allocated
+100,536 B, 100,536 B and 100,600 B. All layouts retained 3,120 B per pair.
+With both sparse grids resident the corresponding world and layouts retained
+111,162 B, 111,162 B and 111,258 B. All 18 retention runs returned to their
+warmed baseline after disposal and release of the layout arrays.
+
+#### North/south and free movement
+
+The v1 walk already takes ±Z steps inside a region. Its sector address and
+guaranteed exits cover only X. For north/south streaming, the adjoining
+sectors need to agree on a **column** at the Z seam, just as west/east sectors
+agree on a row. Rotating a one-axis strip alone cannot generate the middle
+region of an east-then-north route.
+
+A host probe placed three 16×1×16 sparse regions at signed sector addresses
+(−1,−1), (0,−1), (0,0). With seed 42, both sides of each edge independently
+selected X-seam row 10 and Z-seam column 13. To reproduce the private probe
+key, draw one word from `FromWorldFeature(42, axis, lowerX)` (axis 3 for X,
+4 for Z), then one from `FromWorldFeature(word, 0, lowerZ)`. Reinterpret
+signed coordinates as UInt64. The offset is one plus the second word modulo
+14, keeping the exit clear of corners. The probe joined each opening to
+its local center with a one-cell corridor. All 92 forward and return sweeps of
+a radius-¼, height-1 body succeeded in each registration order in both build
+families. A radius-¾ sweep at the Z seam reported incomplete physical
+coverage. At a separate four-sector corner a diagonal sweep required a cell
+from each sector; unloading a side sector invalidated the crossing while both
+endpoints were still present.
+
+**Next streaming proof.** Use a separately versioned signed (X,Z) recipe with
+matching west/east and south/north masks, compatible cell geometry along each
+seam and a corridor width chosen for the body. Include a middle region with
+both axes open, reverse loading, reload, overlapping corridor costs and signed
+coordinate limits. Size residency from the possible next swept footprint and
+preparation time. The [two-sector window](done/grid-coordinate-ranges-and-sectors-plan.md#resident-window-and-handoff-policy)
+was measured for an actor with a known next leg.
+
+For a flying or swimming unit, add physical Y layers and up/down connections
+where the volume spans sectors vertically. Trailblazer also requires matching
+Gas/Liquid map publication, profile capabilities and clearance. A planar
+turn proves the horizontal portion only. The existing Trailblazer volume-edge,
+volume-ray and determinism-matrix controls passed 92/92 in each local build
+family. Those tests exercise separate navigation fixtures.
 
 ### Verification of the first slice
 
