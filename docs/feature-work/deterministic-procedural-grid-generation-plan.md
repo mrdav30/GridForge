@@ -4,9 +4,10 @@
 
 ## Purpose And Status
 
-**Status: planned, with a bounded two-region materialization probe completed
-on 2026-11-28.** The production generator, public contract and cost measurements
-remain open.
+**Status: bounded walker and shared X exits implemented on develop, 2026-11-29.**
+The first consumer registers two independently generated regions as sparse floor.
+Branching, room chunks and additional seam directions are deferred until a
+consumer needs them.
 
 Provide a reproducible way to create useful layout data and materialize it
 through existing GridForge ownership. The first recipe is a bounded rectangular
@@ -43,10 +44,11 @@ representable bounded domain; it does not wait for a sector system.
 - **Selected for streamed regions:** generate a traversable connection across
   each edge designated open by the recipe. Start with two adjacent regions and
   one open edge. The standalone walker remains a useful single-region fixture.
-- **Open before API implementation:** namespace/project/package placement,
-  settings defaults, output ownership and exact result/status names. Use one
-  production path; do not create a general plug-in generation framework or
-  separate package solely for this experiment.
+- **Public contract:** `GridForge.Generation.RectangularWalker` lives in the
+  existing GridForge package. Callers supply every setting and own the
+  completed, sorted array. [Sparse grid storage](../api/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits)
+  shows the complete generation and registration calls.
+
 - **Deferred:** hex, stacked 3D rooms, noise/biomes, world-scale route planning,
   progressive regeneration and runtime scheduling. Reopen each for a concrete
   consumer after the first recipe passes behavior and complete-cost gates.
@@ -54,71 +56,37 @@ representable bounded domain; it does not wait for a sector system.
   generating, simulation clocks, alternate occupancy indexes and duplicate
   active grid Names.
 
-## Caller Contract To Establish
+## Version 1 Caller Contract
 
-### Settings, random state and coordinates
+`RectangularWalker.Generate` accepts a world seed, signed X sector, positive
+width and length, layer-zero start, integer unique-cell target, move limit and
+required west/east exits. The rectangular area must fit an Int32. A target of
+one includes the start and can complete with zero moves. Generation uses local
+indices. The caller normalizes its sparse grid configuration to validate geometry
+at the chosen frame origin before publication.
 
-Define the local rectangular domain, cell metrics, starting
-cell, target fill, boundary policy, maximum live walkers if enabled and hard
-work/output budgets. Define whether target fill counts unique carved cells and
-how it rounds to an integer target. Validate checked address-count arithmetic,
-representable geometry, impossible targets and capacities before random draws or
-world mutation. Specify zero-sized, zero-fill and one-cell behavior.
-Supply frame-relative placement at materialization so moving the working
-origin preserves the generated local addresses.
+Version 1 uses FixedMathSharp's `DeterministicRandom.FromWorldFeature`. Interior
+feature key 1 takes the signed sector X reinterpreted as an unsigned 64-bit
+index. Feature key 2 takes the lower signed sector of the shared X edge in the
+same encoding. One unsigned 64-bit edge draw modulo the shared Z length selects
+the exit row. Opening west at Int64.MinValue or east at Int64.MaxValue is
+invalid. Matching seed, version, row length and aligned geometry let neighbors
+agree independently of load order. Requested exits guarantee connectivity.
+The walk can also reach other boundary cells.
 
-Construct `DeterministicRandom` explicitly from the supplied seed; a zero seed
-through its constructor is valid, while a default all-zero PRNG struct is not a
-seeded stream. Copying the struct copies stream state. Keep one clear owner and
-pass by reference where draws must advance that owner.
+The walker preflights the number of unique cells in the required corridors.
+Each required corridor starts at the authored start and travels along Z then X,
+west before east. The random walk starts again at the authored start, making
+one cardinal proposal per draw in the order −X, +X, −Z, +Z. Rejected proposals
+stay in place. Every attempted move costs one step, including connector revisits.
+The successful result is copied and sorted by `VoxelIndex.CompareTo`.
 
-Use stable authored keys for feature streams if the recipe grows. Do not seed
-from process-unique world/grid/occupant tokens, wall time, string hash codes,
-thread scheduling or iteration order from an unordered collection. The same
-algorithm version, settings, seed and ordered inputs must reproduce the same
-layout on both supported target frameworks and package variants.
-
-For streamed generation, use FixedMathSharp's existing
-`DeterministicRandom.FromWorldFeature(worldSeed, featureKey, index)`. Specify
-a versioned encoding of the signed sector axes, feature and recipe identity
-before saving generated worlds. Persist the complete content address separately
-from the derived seed.
-
-For the first shared exit, key the edge by its axis and the signed coordinates
-of the sector on its lower-coordinate side. Both neighbors use that key with
-the same world seed and recipe version to derive the same offset along the
-edge, even when the other sector is unloaded. On a 32-cell X seam, offset
-`z` selects west local `(31,0,z)` and east local `(0,0,z)`. Each region
-must connect its interior floor to its own exit using cardinal steps. Count
-connecting cells and carving work against the same fill and work budgets.
-Only publish a complete layout when all required exits are reachable.
-
-The [live Gravitas fixture](done/grid-coordinate-ranges-and-sectors-plan.md#live-gravitas-handoff)
-exercised this edge key on positive and negative X seams. Each sector carved
-cardinal corridors from its own exit rows, and the actor crossed the resulting
-opening in both directions. Integrating those exits into the bounded walker
-and charging their carving work remains part of the production recipe.
-
-### Work, results and storage
-
-Count explicit deterministic work units, including revisits, rejected boundary
-steps and failed room placements. Target fill never grants permission for an
-unbounded retry loop. Initial fixture budgets, such as at most 1,024 output
-cells and 4,096 walker steps, are provisional and must be recorded before
-candidate tuning; they do not establish latency limits.
-
-Define distinct complete, invalid-settings and work-limit outcomes. Only a
-complete accepted layout may be published by the first materialization path. If
-partial data is exposed for preview, mark it explicitly and specify its validity
-and ownership; never silently treat a budget-limited prefix as a complete
-dungeon. Invalid input must not alter an existing world.
-
-Specify whether each output call clears or appends, who owns backing storage,
-and what invalidates any borrowed span. Prefer canonical local-index order and
-explicit cell facts over live Voxel references. Preserve the distinction between
-walkable cells, walls, decoration and absence. The host chooses whether a layout
-becomes sparse floor cells, dense cells with blockers, or another supported
-materialization; implement only the first selected policy initially.
+Invalid settings and corridors exceeding the fill target return an empty array
+and zero steps. Work exhaustion returns an empty array and the exact move limit.
+Only `Complete` provides publishable floor, since an empty array itself is legal
+sparse registration input. Save the full recipe version and settings with any
+edits. If a future recipe changes the mapping, replay needs the matching
+implementation or the saved floor.
 
 ### Publication, lifecycle and continuation
 
@@ -157,45 +125,28 @@ of unsigned one-byte X, Z pairs with SHA-256.
 Release and ReleaseLean on net10.0 agreed. Sparse registration resolved all
 floor addresses under either load order and both frame origins. Regenerating
 the west region after unload reproduced the layout. These hashes describe the
-probe. A production recipe still needs a versioned settings contract, fixed
-expected outputs in tests, failure cases and complete-cost measurements.
+original probe and now serve as regression controls for version 1.
 
-### Phase 0 — Prove The Recipe And Materialization Policy
+### Phases 0 and 1 — Bounded walker and shared exits
 
-- Refresh the source graph and lower-stack PRNG signatures. Choose output
-  ownership, concrete status semantics and the sparse-floor materialization
-  policy before publishing an API.
-- Define the 32x1x32 fixture, fixed seeds, work budgets, target-fill meaning and
-  exact boundary/connectivity rules. Include 1x1, narrow strips, no progress,
-  impossible target and exhausted-capacity controls.
-- Produce data and materialize one accepted layout through normal GridWorld
-  registration. Resolve cells, trace/scan it and remove/recreate it; use one
-  coherent caller rather than an isolated random-walk kernel.
-- Record output hashes/addresses, allocation, retained storage and full
-  generation/registration/teardown cost. Set acceptance thresholds before
-  tuning. Stop or simplify if the first useful case needs disproportionate
-  machinery.
+[Generator regressions](../../tests/GridForge.Tests/Generation/RectangularWalkerTests.cs)
+pin canonical standalone and streamed layouts and the exact move counts,
+including the last permitted move. Cases include signed sector endpoints,
+non-power-of-two lengths, overlapping connectors, rejected boundary moves,
+impossible targets and an Int32.MaxValue-wide strip with a tiny budget.
 
-### Phase 1 — Implement One Deterministic Production Path
+[Materialization regressions](../../tests/GridForge.Tests/Generation/RectangularWalkerWorldTests.cs)
+register adjacent sparse floors in both orders and two working frames. They
+follow cardinal neighbors from interior to interior, trace the seam, remove and
+regenerate a side and verify the route again. A failed generation leaves the
+existing registration intact. The earlier [live Gravitas fixture](done/grid-coordinate-ranges-and-sectors-plan.md#live-gravitas-handoff)
+covers actor movement on authored corridors. The maintained walker test
+exercises the GridForge consumer with generated floors.
 
-- Implement the smallest selected recipe and its public contracts. Add focused
-  tests around actual runtime output, not tests of a benchmark or duplicated
-  generator implementation.
-- Check unique addresses, in-bounds output, connected floor cells under the
-  selected adjacency, canonical ordering, exact statuses and unchanged world
-  state on invalid or incomplete generation. Prove fixed-seed results across
-  repeated executions and supported targets.
-- For the streamed pair, generate each side independently in both load orders.
-  Compare canonical local layouts and opposing exit cells, register both, and
-  walk the materialized cardinal neighbor graph from one interior to the other.
-  Repeat after unloading and regenerating one side and across a negative sector
-  boundary. Include a budget too small to connect the exit and verify that
-  no incomplete layout is published. The recorded single-region hashes and
-  the authored seam probe are controls for this test.
-- Obtain independent review before expansion. Audit PRNG ownership, copy
-  semantics, budget accounting, integer limits, pool cleanup and publication.
-- Add one engine-neutral example; adapter preview is conditional on a real
-  consumer and requires its own disposal/refresh verification.
+The measured fixture uses seed 42, width and length 32, start (16,0,16),
+96 floor cells per region and 4,096 moves per region. West sector X=100,000,000
+and its eastern neighbor choose row 1 and take 171 and 196 moves respectively.
+At west sector X=−100,000,001 the seam row is 24 and the counts are 164 and 189.
 
 ### Phase 2 — Expand Only From Measured Need
 
@@ -205,30 +156,53 @@ expected outputs in tests, failure cases and complete-cost measurements.
 - Record retain/defer decisions for other algorithms and representations. Remove
   superseded paths; do not keep comparison backends as permanent APIs.
 
-### Phase 3 — Verify And Close
+### Verification of the first slice
 
-- Build GridForge for netstandard2.1/net10.0 in Release and ReleaseLean. Run the
-  focused and complete net10.0 suites, then fresh strict line/branch/executable-
-  method coverage using the existing runsettings and coverage assertion script.
-  Require 100% reported coverage without exclusions or rounded-percentage
-  waivers.
-- Validate any accepted provider/adapter change in dependency order. Source-mode
-  commands carry `UseLocalLsfStack=true`, global
-  `DisableTransitiveProjectReferences=true` and serial shared-output builds;
-  record exact revisions and actual benchmark payloads.
-- Reuse existing benchmark machinery where possible. Freeze comparable hosts,
-  inspect complete case/child results, preserve adverse samples, and use bounded
-  runs without competing builds or profilers. Measure complete generation,
-  registration, use and teardown, not only PRNG/iteration throughput.
-- Update applicable guides/XML, examples and this plan. Record exact results,
-  limits and deferred decisions here; leave changes unstaged/uncommitted. After
-  accepted upstream work lands, coordinate CI dependency pins. Release readiness
-  is separate unless explicitly requested.
+Source-mode validation on develop used GridForge `7f929b7ec0ec` plus this
+change, FixedMathSharp `8fdf889322f1`, SwiftCollections `4d22e574c8de` and
+Chronicler `0281469ecc40`. Restore, build and test selected
+`UseLocalLsfStack=true` and global `DisableTransitiveProjectReferences=true`,
+with serialized sibling builds. The user guide contains the runnable
+[registration example](../api/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits).
 
-## Completion Evidence
+Each of the four library builds (netstandard2.1 and net10.0, Release and
+ReleaseLean) reproduced all six replay fixtures on the .NET 10 runtime. The
+net10.0 suites each passed 1,418 tests with 100% reported line, branch and
+executable-method coverage (1,188 methods). DocFX built with warnings treated
+as errors, and the guide example ran against the Release assembly. Independent
+review checked the corridor count, PRNG state ownership, integer limits,
+output lifetime and runtime version identity.
 
-Completion requires the selected recipe, a materialized route between the two
-streamed interiors through their independently generated shared exit,
-explicit contracts, bounded failure behavior, exact deterministic output,
-reviewed first slice, applicable build/test/coverage results and measured
-complete costs. Keep this record planned until those results exist.
+### Complete cost for two resident regions
+
+On an i7-9700K running Windows x64 and .NET 10.0.10, three fresh processes
+per variant ran five warmups and eleven measured pairs each. Timing used the
+net10.0 DLLs with tiered compilation disabled and blocking workstation GC.
+The fixtures used the positive sector pair above. Each sample generated both
+layouts, created a world, registered both sparse grids, looked up all 192 cell
+centers, traced the shared edge, verified its neighbor, removed both grids and
+disposed the world. The control performed the same lifecycle with prebuilt
+floor arrays. Each p95 is nearest-rank over 33 samples.
+
+| Operation per pair | Release p50 / p95 (µs) | ReleaseLean p50 / p95 (µs) | Allocated bytes |
+| --- | ---: | ---: | ---: |
+| Generate layouts | 20.7 / 27.9 | 20.9 / 44.8 | 11,472 |
+| Create world and register | 111.6 / 219.2 | 114.7 / 318.7 | 95,632 |
+| Look up cells and check seam | 30.1 / 34.2 | 30.3 / 48.2 | 192 |
+| Remove and dispose | 27.6 / 31.3 | 27.8 / 62.9 | 4,712 |
+| Full lifecycle | 198.5 / 307.6 | 196.3 / 418.9 | 112,008 |
+| Prebuilt control | 155.9 / 236.3 | 152.4 / 239.3 | 100,536 |
+
+Both variants met the predeclared generation gates (1 ms p95, 128 KiB
+allocated) and full-lifecycle gates (5 ms p95, 1 MiB allocated). The slowest
+Lean sample took 3.50 ms end to end, including 2.91 ms in generation. Sparse
+registration accounted for most of the median time and allocations.
+
+Retention used 16 simultaneous pairs per process with two warm cycles and full
+GC at each checkpoint. Median incremental retained memory was 3,120 bytes per
+pair of floor arrays and 111,162 bytes per world with its arrays and grids.
+All 16 worlds and 32 arrays became collectible after each disposal cycle.
+The final process-wide delta was zero bytes in all six processes, within the
+64 KiB warmed allowance. The first 16-pair cycle left 146,360–155,376 bytes
+above its cold baseline. These results support keeping caller-owned arrays for
+this fixture.

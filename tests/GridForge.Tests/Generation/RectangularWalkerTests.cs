@@ -1,0 +1,147 @@
+using System;
+using System.Linq;
+using System.Security.Cryptography;
+using GridForge.Spatial;
+using Xunit;
+
+namespace GridForge.Generation.Tests;
+
+public class RectangularWalkerTests
+{
+    [Theory]
+    [InlineData(100000000L, 0, 0, 24, WalkerExits.None, 149, "9EC830BF369A53C48504F15F01FBEDDFD1469F25B64B3087D5BD5ADCD73CA9AF")]
+    [InlineData(100000001L, 0, 0, 24, WalkerExits.None, 59, "2A72AC7CB05F6C95F572263D7E70EA9E7BE38B093B7C2C538B05CE50C23338A5")]
+    [InlineData(100000000L, 16, 16, 64, WalkerExits.East, 83, "FE18738F07F0D4E35855F31223D413931E57AF84BBAA7B5DAE6E21229C047AEA")]
+    [InlineData(100000001L, 16, 16, 64, WalkerExits.West, 150, "8CCC31CC43C64B4FD551788F2A63983CBBF57780001AB46DC3830B02C17D9138")]
+    [InlineData(-100000001L, 16, 16, 64, WalkerExits.East, 97, "6068D90C9E01F2F3967F711586EC2D934E6BD79529D985C8D334365DC2F73EC4")]
+    [InlineData(-100000000L, 16, 16, 64, WalkerExits.West, 95, "506AEA1199C91A782883223FE29A83D6B535875A9AA4CD9B583F059EC012B087")]
+    public void VersionOne_ReplaysCanonicalFloorAtExactWorkLimit(long sector, int x, int z,
+        int target, WalkerExits exits, int expectedSteps, string expectedHash)
+    {
+        Assert.Equal(1, RectangularWalker.AlgorithmVersion);
+        VoxelIndex start = new VoxelIndex(x, 0, z);
+        Assert.Equal(WalkerStatus.WorkLimitReached, RectangularWalker.Generate(42, sector, 32, 32,
+            start, target, expectedSteps - 1, exits, out VoxelIndex[] incomplete, out int steps));
+        Assert.Equal(expectedSteps - 1, steps);
+        Assert.Empty(incomplete);
+
+        Assert.Equal(WalkerStatus.Complete, RectangularWalker.Generate(42, sector, 32, 32,
+            start, target, expectedSteps, exits, out VoxelIndex[] floor, out steps));
+        Assert.Equal(expectedSteps, steps);
+        Assert.Equal(target, floor.Length);
+        Assert.Contains(start, floor);
+        byte[] pairs = new byte[2 * target];
+        for (int i = 0; i < target; i++)
+        {
+            VoxelIndex cell = floor[i];
+            Assert.InRange(cell.x, 0, 31);
+            Assert.Equal(0, cell.y);
+            Assert.InRange(cell.z, 0, 31);
+            if (i > 0)
+                Assert.True(floor[i - 1].CompareTo(cell) < 0);
+            pairs[2 * i] = (byte)cell.x;
+            pairs[2 * i + 1] = (byte)cell.z;
+        }
+        Assert.Equal(expectedHash, Convert.ToHexString(SHA256.HashData(pairs)));
+    }
+
+    [Theory]
+    [InlineData(0, 1, 0, 0, 0, 1, 0)]
+    [InlineData(1, 0, 0, 0, 0, 1, 0)]
+    [InlineData(46341, 46341, 0, 0, 0, 1, 0)]
+    [InlineData(1, 1, -1, 0, 0, 1, 0)]
+    [InlineData(1, 1, 1, 0, 0, 1, 0)]
+    [InlineData(1, 1, 0, 1, 0, 1, 0)]
+    [InlineData(1, 1, 0, 0, -1, 1, 0)]
+    [InlineData(1, 1, 0, 0, 1, 1, 0)]
+    [InlineData(1, 1, 0, 0, 0, 0, 0)]
+    [InlineData(1, 1, 0, 0, 0, 2, 0)]
+    [InlineData(1, 1, 0, 0, 0, 1, -1)]
+    public void InvalidDomain_ReturnsNoWorkOrFloor(int width, int length, int x, int y, int z,
+        int target, int limit)
+    {
+        Assert.Equal(WalkerStatus.InvalidSettings, RectangularWalker.Generate(0, 0, width, length,
+            new VoxelIndex(x, y, z), target, limit, WalkerExits.None, out VoxelIndex[] floor, out int steps));
+        Assert.Equal(0, steps);
+        Assert.Empty(floor);
+    }
+
+    [Theory]
+    [InlineData(long.MinValue, WalkerExits.West, WalkerStatus.InvalidSettings)]
+    [InlineData(long.MaxValue, WalkerExits.East, WalkerStatus.InvalidSettings)]
+    [InlineData(0L, (WalkerExits)4, WalkerStatus.InvalidSettings)]
+    [InlineData(long.MinValue, WalkerExits.East, WalkerStatus.Complete)]
+    [InlineData(long.MaxValue, WalkerExits.West, WalkerStatus.Complete)]
+    [InlineData(0L, WalkerExits.West | WalkerExits.East, WalkerStatus.Complete)]
+    public void SingleCell_RequiresNoMovesButValidatesOpenNeighbor(long sector, WalkerExits exits, WalkerStatus expected)
+    {
+        Assert.Equal(expected, RectangularWalker.Generate(0, sector, 1, 1, default, 1, 0, exits,
+            out VoxelIndex[] floor, out int steps));
+        Assert.Equal(0, steps);
+        Assert.Equal(expected == WalkerStatus.Complete ? new[] { new VoxelIndex(0, 0, 0) } : Array.Empty<VoxelIndex>(), floor);
+    }
+
+    [Theory]
+    [InlineData(22, 35, WalkerStatus.ExitDoesNotFit, 0)]
+    [InlineData(23, 34, WalkerStatus.WorkLimitReached, 34)]
+    [InlineData(23, 35, WalkerStatus.Complete, 35)]
+    public void CoincidentConnectorPaths_ChargeRepeatedMovesAndCountUniqueFloor(
+        int target, int limit, WalkerStatus expected, int expectedSteps)
+    {
+        // Feature 2 selects rows 9 and 18. Both routes start at 31 in this one-column grid.
+        Assert.Equal(expected, RectangularWalker.Generate(42, 0, 1, 32, new VoxelIndex(0, 0, 31),
+            target, limit, WalkerExits.West | WalkerExits.East, out VoxelIndex[] floor, out int steps));
+        Assert.Equal(expectedSteps, steps);
+        if (expected == WalkerStatus.Complete)
+            Assert.Equal(Enumerable.Range(9, 23).Select(z => new VoxelIndex(0, 0, z)), floor);
+        else
+            Assert.Empty(floor);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(16)]
+    public void WestExit_RequiresBothLegsBeforePublishing(int limit)
+    {
+        // Start at (16,16), go south 15 cells to row 1 and west 16 cells to the edge.
+        Assert.Equal(WalkerStatus.WorkLimitReached, RectangularWalker.Generate(42, 100000001L, 32, 32,
+            new VoxelIndex(16, 0, 16), 32, limit, WalkerExits.West, out VoxelIndex[] floor, out int steps));
+        Assert.Equal(limit, steps);
+        Assert.Empty(floor);
+    }
+
+    [Fact]
+    public void ZeroSeed_NonPowerOfTwoExitRowsProduceCallerOwnedResults()
+    {
+        VoxelIndex start = new VoxelIndex(2, 0, 3);
+        VoxelIndex[] expected =
+        {
+            new VoxelIndex(0, 0, 3), new VoxelIndex(1, 0, 3), new VoxelIndex(2, 0, 2),
+            new VoxelIndex(2, 0, 3), new VoxelIndex(3, 0, 2), new VoxelIndex(4, 0, 2)
+        };
+        const WalkerExits both = WalkerExits.West | WalkerExits.East;
+        Assert.Equal(WalkerStatus.Complete, RectangularWalker.Generate(0, -1, 5, 7, start,
+            6, 5, both, out VoxelIndex[] first, out int steps));
+        Assert.Equal(5, steps);
+        Assert.Equal(expected, first);
+        Assert.Equal(WalkerStatus.Complete, RectangularWalker.Generate(0, -1, 5, 7, start,
+            6, 5, both, out VoxelIndex[] second, out _));
+        first[0] = default;
+        Assert.Equal(expected, second);
+    }
+
+    [Fact]
+    public void LongThinRegion_ChargesRejectedDirections()
+    {
+        // For this stream the first proposals are -Z, -Z, -X, +X from the origin.
+        Assert.Equal(WalkerStatus.WorkLimitReached, RectangularWalker.Generate(0, -1, int.MaxValue, 1,
+            default, 2, 3, WalkerExits.None, out VoxelIndex[] incomplete, out int steps));
+        Assert.Equal(3, steps);
+        Assert.Empty(incomplete);
+        Assert.Equal(WalkerStatus.Complete, RectangularWalker.Generate(0, -1, int.MaxValue, 1,
+            default, 2, 4, WalkerExits.None, out VoxelIndex[] complete, out steps));
+        Assert.Equal(4, steps);
+        Assert.Equal(new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(1, 0, 0) }, complete);
+        Assert.True(complete[0].IsAllocated);
+    }
+}

@@ -34,10 +34,9 @@ The following plans are selected for design and bounded investigation.
 The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 
 - [Deterministic Procedural Grid Generation](deterministic-procedural-grid-generation-plan.md)
-  - Prove one seeded, work-bounded rectangular layout recipe and sparse-grid
-    materialization path. Connect two independently generated interiors through
-    a shared exit. Engine placement and physics/navigation policy stay with
-    their existing owners.
+  - The version 1 bounded rectangular walker generates connected sparse floors.
+    Adjacent X sectors independently agree on a shared exit and reproduce it
+    after reload. Branching and room chunks await a concrete consumer.
 - [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
   - Support optional authored names with deterministic derivation and an
     auxiliary name-to-slot lookup; internal identities and spatial lookup stay
@@ -188,10 +187,9 @@ selected migrations or promises to add another backend.
    visibility/scope contract through world coverage, navigation, physics and
    tools. Preserve explicit grid access and resident state; do not declare
    completion from only a point-query priority sort.
-3. Prove the bounded procedural recipe and existing sparse registration path.
-   Follow the accepted named-configuration contract when it lands. Compare exact
-   layouts, generation/materialization costs and retained storage before adding
-   branching, room chunks or adapter preview.
+3. Use the bounded walker and sparse registration example for procedural floor.
+   Reopen generation for a consumer that needs richer layouts or additional
+   seam directions. Compare its complete cost against the version 1 fixture.
 4. Use the bounded region as the streamed-world consumer. Prove durable
    addressing, seam queries and continuation when the active frame changes.
    Check affected physics, navigation and adapter owners before broadening.

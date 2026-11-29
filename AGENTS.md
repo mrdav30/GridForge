@@ -90,6 +90,7 @@ synchronization workflow; keep Markdown links relative and include `.md`.
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | [`src/GridForge`](src/GridForge)                               | Main library project                                                              | Multi-targets `netstandard2.1` and `net10.0`.           |
 | [`src/GridForge/Configuration`](src/GridForge/Configuration)   | Grid creation input and bounds identity                                           | `GridConfiguration` is normalized by the owning world.  |
+| [`src/GridForge/Generation`](src/GridForge/Generation)         | Versioned, bounded rectangular walker and shared X exits                         | Generates local floor indices for explicit publication. |
 | [`src/GridForge/Grids`](src/GridForge/Grids)                   | Core world, grid, voxel, scan-cell, manager, storage, topology, and pool logic    | Highest-risk runtime area.                              |
 | [`src/GridForge/Grids/Storage`](src/GridForge/Grids/Storage)   | Dense and sparse physical voxel storage                                           | Keep storage-specific layout behind `VoxelGrid`.        |
 | [`src/GridForge/Grids/Topology`](src/GridForge/Grids/Topology) | Topology metrics, snapping, dimensions, and world/index projection                | Keep coordinate math deterministic and storage-neutral. |

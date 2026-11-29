@@ -106,6 +106,73 @@ if (!sparseHexWorld.TryAddGrid(sparseHexConfig, configuredHexes, out ushort spar
     throw new InvalidOperationException("Could not add the sparse hex grid.");
 ```
 
+## Generate connected floor with shared exits
+
+`GridForge.Generation.RectangularWalker` generates a single-layer rectangular
+floor in local XZ coordinates. Use `WalkerExits.None` for a standalone region.
+For adjacent regions along X, request `East` on the west side and `West` on the
+east side. Both regions need the same world seed, Z length and aligned row
+geometry. Each can be generated and loaded while its neighbor is absent.
+
+```csharp
+using System;
+using FixedMathSharp;
+using GridForge.Configuration;
+using GridForge.Generation;
+using GridForge.Grids;
+using GridForge.Grids.Storage;
+using GridForge.Spatial;
+
+using GridWorld world = new GridWorld();
+const long anchor = 100_000_000;
+AddRegion(world, anchor, anchor, WalkerExits.East);
+AddRegion(world, anchor + 1, anchor, WalkerExits.West);
+
+static void AddRegion(GridWorld world, long sectorX, long anchorX, WalkerExits exits)
+{
+    int x = checked((int)((sectorX - anchorX) * 32L));
+    GridConfiguration config = new GridConfiguration(
+        new Vector3d(x, 0, 0), new Vector3d(checked(x + 31), 0, 31),
+        storageKind: GridStorageKind.Sparse);
+    if (!config.TryNormalize(out var region))
+        throw new InvalidOperationException("Sector placement is outside the grid's range.");
+
+    WalkerStatus status = RectangularWalker.Generate(
+        worldSeed: 42, sectorX: sectorX, width: region.Width, length: region.Length,
+        start: new VoxelIndex(16, 0, 16), targetCells: 96, maxSteps: 4096,
+        exits: exits, out VoxelIndex[] floor, out int steps);
+    if (status != WalkerStatus.Complete)
+        throw new InvalidOperationException($"Sector {sectorX}: {status} after {steps} moves.");
+    if (!world.TryAddGrid(config, floor, out _))
+        throw new InvalidOperationException("Sparse registration failed.");
+}
+```
+
+Each example grid contains exactly 96 physical cells. The two interiors
+connect through west local `(31,0,1)` and east local `(0,0,1)`.
+An exit flag guarantees a connection. The random walk may also reach other
+boundary cells. Hosts that require sealed borders must account for those cells.
+
+The start is free and counts toward the fill. Required corridors are carved
+west first, then east, each from the start along Z and then X. The random
+walk resumes at the start. Every attempted move consumes one step, including
+revisits and attempts to leave the grid. A zero budget can therefore complete
+a one-cell floor at the start. Work limits govern moves. After carving, the
+generator copies and sorts the N unique cells in O(N log N) time.
+
+| Status | Output |
+| --- | --- |
+| `Complete` | Caller-owned array of distinct cells sorted by `VoxelIndex.CompareTo`. |
+| `InvalidSettings` | Empty floor, zero steps. Check dimensions, layer-zero start, fill, budget, flags and neighbor key range. |
+| `ExitDoesNotFit` | Empty floor, zero steps. The required corridors alone exceed the unique-cell target. |
+| `WorkLimitReached` | Empty floor after exactly `maxSteps` attempts. Increase the budget or reduce the requested work. |
+
+Check the status before registration because an empty cell array is valid
+sparse input. Save the seed, signed sector key, `RectangularWalker.AlgorithmVersion`,
+dimensions, start, flags, target and budget for replay. Persist runtime terrain
+edits separately. Frame placement and world/grid generation tokens have no part
+in the random stream.
+
 ## Lookup Semantics
 
 `TryGetGrid(...)` answers whether a world position falls inside a registered

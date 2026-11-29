@@ -24,7 +24,8 @@ diagnostic geometry—without tying the core runtime to a game engine.
   [FixedMathSharp](https://github.com/mrdav30/FixedMathSharp) throughout the
   runtime.
 - **Dense or sparse storage.** Model solid voxel volumes or large address spaces
-  where only selected cells exist.
+  where only selected cells exist. A [seeded rectangular walker](https://mrdav30.github.io/GridForge/guides/Sparse-Grid-Storage.html#generate-connected-floor-with-shared-exits)
+  can generate connected floor with matching exits between streamed regions.
 - **Queries and state built in.** Trace lines and bounds, scan nearby occupants,
   observe bounded exact segment intervals, completed rectangular slabs, and
   native planar circle/capsule coverage on explicitly selected layers, stack
