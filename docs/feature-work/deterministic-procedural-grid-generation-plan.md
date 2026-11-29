@@ -93,6 +93,12 @@ must connect its interior floor to its own exit using cardinal steps. Count
 connecting cells and carving work against the same fill and work budgets.
 Only publish a complete layout when all required exits are reachable.
 
+The [live Gravitas fixture](grid-coordinate-ranges-and-sectors-plan.md#live-gravitas-handoff)
+exercised this edge key on positive and negative X seams. Each sector carved
+cardinal corridors from its own exit rows, and the actor crossed the resulting
+opening in both directions. Integrating those exits into the bounded walker
+and charging their carving work remains part of the production recipe.
+
 ### Work, results and storage
 
 Count explicit deterministic work units, including revisits, rejected boundary

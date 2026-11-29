@@ -5,10 +5,10 @@
 ## Purpose And Status
 
 **Status: finite-grid admission implemented for rectangular grids and both
-hex orientations.** Support a logical world whose populated regions can lie beyond
-the range of a single Fixed64 coordinate. Nearby resident grids must still
-support ordinary point and neighbor queries, including across a sector seam.
-Sector addressing, streaming policy and live simulation handoff remain open.
+hex orientations. A host-owned world handoff now has a working Gravitas
+consumer proof.** A moving circle crossed two distant rectangular sectors
+and continued in a reconstructed frame. Public sector addressing, navigation
+continuation and production streaming limits remain open.
 
 ## Existing Coordinate Contract
 
@@ -99,8 +99,8 @@ at the east sector placed them at −32 and 0. Each grid retained local
 Unloading and reloading the west grid reproduced its floor and rejected its
 previous voxel handle. In a separate authored fixture, west local `(31,0,16)`
 and east local `(0,0,16)` resolved as neighbors in both directions under
-both anchors and load orders. Live actors, swept queries and save/continue
-across a frame change still need a consumer proof.
+both anchors and load orders. [Phase 2](#live-gravitas-handoff) follows a
+moving actor through a generated opening and a change of frame.
 
 ## Phase 0 — Numeric Admission And Scenario Selection
 
@@ -333,6 +333,108 @@ routing that consumers need to share. Keep residency, content generation and
 persistence policy with the host. Changing the active frame during a running
 simulation requires an explicit handoff or a coordinated rebase.
 
+### Live Gravitas handoff
+
+The first consumer can use a **new world at a completed physics tick**. Keep
+an application tick, logical sector and local actor state. Rebuild the resident
+terrain, initialize the body in the new frame and reacquire partition and
+query identities there. The new Gravitas context starts at frame zero. A
+consumer that schedules work by physics frame needs an explicit epoch mapping.
+
+**Portable fixture.** Use 32×1×32 sparse rectangular sectors with unit cells.
+Choose west sector X = 100,000,000 or −100,000,001 and its eastern neighbor.
+In either sector `k`, derive the west and east exit rows with
+`DeterministicRandom.FromWorldFeature(42, 2, unchecked((ulong)lowerX)).Next(32)`,
+using `lowerX = k - 1` and `k` respectively. Carve X = 0..16 on the west row,
+X = 16..31 on the east row, and connect the rows at X = 16. Register the
+unique local indices in sorted order. The two sides independently selected
+Z = 1 for the positive seam and Z = 24 for the negative seam.
+
+1. Place each grid using checked integer `(sectorX - anchorX) * 32` within
+   the working chart. With the west anchor the two grid origins are 0 and 32.
+   With the east anchor they are −32 and 0. For a bounded actor coordinate
+   `x`, use floor division by 32 to carry into the signed sector address and
+   retain local X in [0, 32). The point at west-frame X = 31.5 still belongs
+   to the west logical sector. X = 32 belongs to the east.
+2. Start a radius-¼, unit-mass `SolidBody2D` at west local (30, exit row),
+   moving +X at one unit per second. Set 4 Hz, manual grounding, zero gravity
+   and air density, and disable sleep. Each host tick calls `Simulate()` then
+   `LateSimulate()`. Compare an uninterrupted run with an independently
+   advanced original. Cut after tick 4, 6 or 8 (X = 31, 31.5 or 32).
+3. Write six little-endian signed 64-bit values in order: sector X, local X
+   raw, Z raw, X and Z velocity raw, host tick. Dispose the original context.
+   Recreate both sectors in reverse registration order in an east-anchored
+   world, recreate the circle and apply its velocity before continuing. Check
+   both old voxel handles are rejected and the new exit voxels are neighbors
+   in both directions.
+4. Compare the restored state and uninterrupted state to the exact trajectory
+   X = 30 + tick/4 through tick 14. Check the point result, exact collider
+   membership by logical cell, and an `OverlapCircle` hit on the actual body.
+   At tick 14 unload and regenerate the west sector while the actor is east.
+   Its previous handle stays invalid. Continue to tick 15 (east local X =
+   1.75). A request to convert sector `long.MaxValue` failed checked frame
+   conversion before changing the actor.
+
+For the reverse control, start at east local X = 1 with X velocity −1.
+Tick 4 reaches east local zero. Tick 6 belongs to west local 31.5 under
+floor division. Restore there in the west frame and continue to west local
+29.5 with matching membership and collider queries.
+
+| West-frame actor X | GridForge point lookup | Gravitas partitions containing the circle | Nearby collider query |
+| --- | --- | --- | --- |
+| 31 | West local 31 | West 31 | Hit |
+| 31.25, 31.5, 31.75 | No voxel | West 31 and east 0 | Hit, including immediately after restore at 31.5 |
+| 32 | East local 0 | East 0 | Hit |
+
+Rectangular point lookup uses inclusive first and last **centers**. The
+facing cell prisms meet at X = 31.5. Physics registers the collider over its
+bounds. Using a point lookup to decide whether the actor can continue would
+incorrectly deny motion in this opening.
+
+### Overlap at the live exit
+
+For a controlled crossing from center 31 to 32, register a two-cell sparse
+overlay on the exit row. Give it a host name and priority above the base
+terrain. At each of the two touched cell centers select the highest priority
+covering grid, breaking ties by lowest live slot **before** testing presence.
+Capture the selected generations using `TryCaptureNavigationBaseline`, sort
+by configuration key and pass their layers to `TracePlanarNavigationBodyInto`
+with axis length zero and radius ¼. The axial sweep touches exactly these
+two prisms. A host needs a winner on every touched cell for longer or wider
+motion.
+
+| Fixture | Host admission and observed physics |
+| --- | --- |
+| Overlay contains both cells | Both required cells belong to the overlay. The host admits the move. At the far center both the overlay and east base partition contain the collider. |
+| Overlay omits its east cell | The trace returns `IncompletePhysicalCoverage` with the missing overlay address. The host cancels the unit-mass body's velocity. Four physics ticks leave it at the west center and its collider remains queryable. |
+| Overlay removed after refusal | The base pair supplies both cells. Reissuing the impulse reaches the east center in four ticks and binds the collider to the east partition. |
+| Equal priorities | The lowest live slot wins each overlapping point. Registering the overlay first or last changes the selected cells. Native point lookup also follows slot order, including a miss when its first grid has a sparse hole. |
+| East sector unloaded, or grid budget zero | With only the west base resident the host cannot select an eastern address. With both addresses resident a zero grid budget returns `GridCandidateLimitExceeded` and no trace cells. Both outcomes are distinct from a resident sparse hole. |
+
+With the overlay present before body creation, reconstruct at tick 6 and
+revalidate the crossing against the freshly registered generations. For an
+accepted command, the circle at X = 31.5 immediately appeared in all four
+facing partitions (two base, two overlay), then reached east base and east
+overlay at tick 8. For a refused command, the restored body held X = 31 with
+membership in west base and west overlay. These are host movement rules.
+Gravitas still exposes the physical collider memberships across resident grids.
+Automatic priority composition belongs to the [named-grid plan](named-grids-and-priority-lookup-plan.md#streamed-seam-acceptance-case).
+
+**Verification on Windows develop.** GridForge `878be646abf5`, Gravitas
+`8f10ae90a2a1` with the reviewed GRV-159 fixture edits, FixedMathSharp
+`8fdf889322f1`, SwiftCollections `4d22e574c8de` and Chronicler
+`0281469ecc40`. Build the Gravitas test project serially with
+`UseLocalLsfStack=true` and `DisableTransitiveProjectReferences=true`, then
+run a net10.0 console fixture against that configuration's assemblies. Release
+and ReleaseLean each passed 16 unobstructed reconstructions (12 eastward
+across two seams, two original load orders and three cuts, plus four westward
+midpoint cuts), 32 grid overlap controls (two anchors,
+two base orders, overlay first/last, distinct/equal priorities, intact/hole),
+eight paired live admission/removal cases and eight paired in-flight/refused
+replays. These runs cover one force-free, contact-free dynamic circle.
+Trailblazer map publication, pending physics contacts and events, multi-body
+continuation, and setup/retained-memory costs still need consumer evidence.
+
 - [ ] Specify sector address width/range, extent and axis meaning independently
       of reusable grid slots and transient world tokens. Define a canonical
       bounded local interval, negative-coordinate carry/borrow and
@@ -351,13 +453,14 @@ simulation requires an explicit handoff or a coordinated rebase.
       translations for the first fixture. Before supporting mixed metrics,
       prove preserved normalized dimensions, local addresses, projected
       centers and seams under the proposed origin rule.
-- [ ] Move a live actor through the generated shared exit on aligned unit
+- [x] Move a live actor through the generated shared exit on aligned unit
       grids, first in the unobstructed case. Then place a named overlay across
       the exit and apply the [named-grid overlap rules](named-grids-and-priority-lookup-plan.md#streamed-seam-acceptance-case).
       Compare the selected logical grid and cell, the actor's accepted motion
       and its resident binding before and after a frame handoff. Repeat with a
       sparse hole in the overlay and after removing it. Keep the translation
       aligned so a changed cell count cannot masquerade as a priority change.
+      The host-owned two-prism fixture above satisfies this proof.
 - [ ] Specify cross-sector query scope, seam ownership, deterministic ordering,
       deduplication and hard candidate/output capacities. Account for every
       traversed sector; reject or report incomplete work explicitly. A sector
@@ -381,13 +484,14 @@ simulation requires an explicit handoff or a coordinated rebase.
       publication, guide proofs, prepared frames and host/render transforms. Do
       not hide an offset inside GridForge while consumers interpret another
       frame.
-- [ ] Prove one seam crossing and nearby query through a complete consumer
+- [x] Prove one seam crossing and nearby query through a complete consumer
       cycle, then unload/reload and save/populate/continue. Include negative
       seams, distant rejection, different load orders and stale identities.
       Preserve exact results/hashes, host phase order and ownership without
-      inventing a world snapshot format. Expand only after independent review
-      and measured setup/mutation/query/teardown time, allocation and
-      retained-memory gates.
+      inventing a world snapshot format. The Gravitas fixture above covers this
+      cycle for one dynamic circle.
+- [ ] Measure setup, mutation, query and teardown time, allocation and
+      retained memory before expanding the resident window or actor workload.
 
 ## Verification And Closeout
 

@@ -8,7 +8,9 @@
 started.** Add named immutable grid configurations and deterministic overlap
 precedence. This includes a coherent effective world view for automatic queries;
 a point-only priority sort is an intermediate slice, not completion of the
-requested feature. No runtime change, probe, test or measurement is claimed.
+requested feature. The [live exit fixture](grid-coordinate-ranges-and-sectors-plan.md#overlap-at-the-live-exit)
+exercises the agreed priority rule for two aligned cells through host-selected
+layers. Core automatic queries still use their existing selection rules.
 
 The source audit used GridForge `ea52599521f3b86a80d6c3c5d1f2dacb36fc6c82`.
 Refresh affected providers and consumers before implementation. Keep design
