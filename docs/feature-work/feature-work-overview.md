@@ -33,6 +33,10 @@ plans instead of burying it in notes.
 The following plans are selected for design and bounded investigation.
 The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 
+- [Procedural Grid Generation Hardening](procedural-grid-generation-hardening-plan.md)
+  - Measure walker scratch and sparse registration, settle predictable
+    exhaustion, and prove an axial HexWalker and body-sized passages.
+    Trailblazer owns the maintained three-sector navigation example.
 - [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
   - Support optional authored names with deterministic derivation and an
     auxiliary name-to-slot lookup; internal identities and spatial lookup stay
@@ -190,9 +194,9 @@ selected migrations or promises to add another backend.
    visibility/scope contract through world coverage, navigation, physics and
    tools. Preserve explicit grid access and resident state; do not declare
    completion from only a point-query priority sort.
-3. Use the bounded walker and sparse registration examples for procedural
-   floor and physical Y layers. The generated-volume navigation handoff belongs
-   to Trailblazer. Reopen GridForge generation for a new physical requirement.
+3. Start procedural generation hardening with the bounded bitmap on the
+   shared-exit fixture. Use the v1 replay controls when measuring registration
+   and the physical climb when proving passages for a specified body.
 4. Use the bounded region as the streamed-world consumer. Prove durable
    addressing, seam queries and continuation when the active frame changes.
    Check affected physics, navigation and adapter owners before broadening.

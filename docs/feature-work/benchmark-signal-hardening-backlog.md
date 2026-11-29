@@ -16,7 +16,7 @@ from this backlog.
 ## Intake Rules
 
 - Signal IDs use `GF-Benchmark-NNN`. The next available ID is
-  `GF-Benchmark-014`.
+  `GF-Benchmark-015`.
 - Assign an ID at intake and never reuse it, including after a signal closes or
   moves into a feature plan. Check this file's Git history before advancing or
   repairing the counter.
@@ -49,7 +49,49 @@ dotnet test GridForge.slnx --configuration ReleaseLean
 
 ## Active Signals
 
-- None currently.
+### GF-Benchmark-014 — Rectangular walker scratch allocation
+
+On 2026-11-29 the [version 1 walker](../../src/GridForge/Generation/RectangularWalker.cs)
+at `f9d380e` allocated 11,472 B to generate the two 96-cell floors in the
+[shared-exit fixture](done/deterministic-procedural-grid-generation-plan.md#cost-on-the-shared-exit-fixture).
+Only 3,120 B remained in the two caller-owned arrays. The production path grows
+a hash set, copies the unique cells and sorts the result.
+
+The candidate used one stack bit per local address for domains up to 1,024
+cells (128 B maximum), then emitted set bits in X/Z order. Larger domains kept
+the sparse hash path. Windows local LSF net10.0 runs used seed 42, adjacent
+sectors 100,000,000 and 100,000,001, 32×32 domains, start (16,0,16), and
+4,096 moves per side. The disposable runner used `Bench.dll time Baseline`
+and `Bench.dll time Bitmap` in each family, three processes per row, five
+warmups and eleven measured pairs per process. The lifecycle included sparse
+registration, lookup of all 192 cells, seam verification, removal and disposal.
+
+| Per pair | Release baseline → bitmap | ReleaseLean baseline → bitmap |
+| --- | ---: | ---: |
+| Generation p95 (µs) | 23.4 → 6.9 | 23.2 → 8.0 |
+| Full lifecycle p50 (µs) | 165.0 → 145.9 | 164.2 → 152.8 |
+| Full lifecycle p95 (µs) | 239.3 → 185.2 | 211.5 → 217.4 |
+| Full lifecycle allocated (B) | 112,008 → 103,656 | 112,008 → 103,656 |
+
+Generation allocated only the 3,120 B output in both bitmap runs. Each family
+also compared the bitmap with v1 on 4,096 inputs covering budgets, exit flags,
+fill targets, strips, and both sides of the size cutoff.
+
+One large-domain failure exposes a different source of scratch growth.
+`Generate(42, 0, 65536, 1, new VoxelIndex(0,0,0), 65536, 65534, WalkerExits.East, ...)`
+allocated 4,194,504 B before returning an empty floor. The mandatory corridor
+alone requires 65,535 moves. A preflight could detect guaranteed exhaustion
+after the existing corridor-fill check. The public `steps` result currently
+counts attempted moves. Settle its meaning for skipped work before adopting
+an early return.
+
+**Next comparison.** Keep one copy of the versioned move and connector rules.
+Test a bounded visit mask against production for low fills and exhausted
+budgets, including areas 1,023, 1,024 and 1,025, then repeat the full-lifecycle
+Lean tail measurement. Preserve byte-for-byte floors, exact status and steps,
+and allocation proportional to visited cells on large sparse domains. The
+[procedural generation hardening plan](procedural-grid-generation-hardening-plan.md)
+owns this comparison and the decision on predictable exhaustion.
 
 ## Closed Signals
 
