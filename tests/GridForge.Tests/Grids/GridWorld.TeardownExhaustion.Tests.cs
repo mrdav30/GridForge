@@ -323,6 +323,66 @@ public sealed class GridWorldTeardownExhaustionTests
         Assert.Throws<ObjectDisposedException>(world.EnterReadLock);
     }
 
+    [Fact]
+    public void PublicationHandoff_ShouldRejectSnapshotInPartitionCleanupBeforeDrainingRemoval()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        VoxelGrid grid = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, Vector3d.Zero);
+        Assert.True(grid.TryGetVoxel(Vector3d.Zero, out Voxel voxel));
+        Exception callbackFailure = null;
+        Assert.True(voxel.TryAddPartition(new OnRemovePartition(_ =>
+            callbackFailure = Record.Exception(() => world.ExecuteNavigationMaintenanceSnapshot(() => { })))));
+
+        ulong published = 0;
+        world.OnChangeCommitted += info => published = info.ChangeSequence;
+        ulong afterRemoval = world.ChangeSequence + 1;
+        Exception removalFailure = null;
+        Thread publisher = new Thread(() =>
+        {
+            removalFailure = Record.Exception(() =>
+            {
+                Assert.True(world.TryRemoveGrid(grid.GridIndex));
+                world.ExecuteNavigationMaintenanceSnapshot(() => Assert.Equal(afterRemoval, world.ChangeSequence));
+            });
+        }) { IsBackground = true };
+
+        publisher.Start();
+        if (!publisher.Join(TimeSpan.FromSeconds(5)))
+        {
+            publisher.Interrupt();
+            Assert.True(publisher.Join(TimeSpan.FromSeconds(5)), "Publisher did not exit its interrupted wait.");
+        }
+
+        Assert.Null(removalFailure);
+        Assert.IsType<InvalidOperationException>(callbackFailure);
+        Assert.Equal(afterRemoval, published);
+    }
+
+    [Fact]
+    public void PublicationHandoff_ShouldPublishRemovalWhenPartitionCleanupDiagnosticsThrow()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        using DiagnosticCaptureScope diagnostics = new DiagnosticCaptureScope();
+        VoxelGrid grid = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, Vector3d.Zero);
+        Assert.True(grid.TryGetVoxel(Vector3d.Zero, out Voxel voxel));
+        Assert.True(voxel.TryAddPartition(new OnRemovePartition(_ =>
+            throw new InvalidOperationException("partition cleanup failed"))));
+        InvalidOperationException sinkFailure = new InvalidOperationException("partition diagnostic failed");
+        GridForgeLogger.LogHandler = (_, _, _) => throw sinkFailure;
+        List<GridEventInfo> committed = new List<GridEventInfo>();
+        world.OnChangeCommitted += committed.Add;
+        ulong removalSequence = world.ChangeSequence + 1;
+
+        Assert.Same(sinkFailure, Record.Exception(() => world.TryRemoveGrid(grid.GridIndex)));
+        GridEventInfo removal = Assert.Single(committed);
+        Assert.Equal(GridEventKind.GridRemoved, removal.ChangeKind);
+        Assert.Equal(removalSequence, removal.ChangeSequence);
+        Assert.True(world.TryAddGrid(new GridConfiguration(Vector3d.One, Vector3d.One), out _));
+        Assert.Equal(2, committed.Count);
+        Assert.Equal(GridEventKind.GridAdded, committed[1].ChangeKind);
+        Assert.Equal(removalSequence + 1, committed[1].ChangeSequence);
+    }
+
     private sealed class OnRemovePartition(Action<Voxel> removed) : IVoxelPartition
     {
         public WorldVoxelIndex WorldIndex { get; private set; }

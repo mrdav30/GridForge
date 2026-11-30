@@ -158,3 +158,46 @@ zero warnings. The repository's warm occupant-wave and dense rectangular
 diagnostic-query benchmarks each returned three measured samples. Both
 ShortRuns reported short iteration times. The paired probes above supply the
 before/after comparison.
+
+## GF-Issue-021
+
+This follow-up concerns the ordered change feed. On develop at `adaf515`,
+the empty-queue check released the publishing flag under the queue lock.
+The retiring thread cleared the owner thread ID after releasing the lock.
+
+To reproduce the normal handoff, use two threads adding distinct one-cell
+grids to the same world. In a copy of the library, gate thread A on the
+false return from `TryDequeueCommittedChange`, after the monitor is released.
+Let B enter its stamp-2 committed callback, let A finish its add, then have
+B call `ExecuteNavigationMaintenanceSnapshot` inside that callback. On the
+baseline, B's owner ID changed to zero, and B entered `Monitor.Wait` with
+sequence 1 published and 2 committed. An observer acquired the released
+monitor before interrupting B to end the replay. The baseline binaries were
+built at `8a5a1fb`, with identical GridForge runtime source at `adaf515`.
+Both the baseline and the fix were exercised with the Release and ReleaseLean
+assemblies for `net10.0` and `netstandard2.1` in isolated .NET 10 hosts.
+The local-stack release suites each passed 1,486 tests and the strict line,
+branch and executable-method coverage gate (1,220 methods).
+
+The first enqueue now claims ownership under the same lock that releases it
+when the queue is empty. Across all four assemblies B retained its identity,
+maintenance threw immediately, and B published stamp 2. The maintained
+handoff regression uses a catch filter to hold A at its caller while B starts.
+It checks ordered delivery of reentrant changes, preservation of the first
+diagnostic failure, and successful maintenance after B finishes. Removal
+tests cover the interval between enqueue and drain, when partition cleanup
+can call host code. The deactivation test checks that a reporting failure
+during the final marker still releases the token and subscriptions.
+[Publisher handoff](../../../tests/GridForge.Tests/Grids/GridNavigationBaselineTests.cs),
+[partition cleanup](../../../tests/GridForge.Tests/Grids/GridWorld.TeardownExhaustion.Tests.cs),
+and [deactivation](../../../tests/GridForge.Tests/Grids/GridWorld.Tests.cs).
+
+The paired cost check used a single voxel and one reused obstacle token on
+.NET 10. With a global obstacle listener, a voxel-local listener, an active
+grid change listener and a committed listener, each add/remove pair delivered
+eight callbacks. Allocation fell from 288 to 32 bytes per pair in both release
+variants. Without listeners it stayed at 32 bytes. Median times per pair
+were 694 to 703 ns in Release and 685 to 696 ns in Lean without listeners,
+and 901 to 870 ns and 919 to 862 ns respectively with listeners. Each
+comparison used four processes with reversed baseline/candidate order,
+20 warmup batches and 61 measured batches of 512 pairs per process.

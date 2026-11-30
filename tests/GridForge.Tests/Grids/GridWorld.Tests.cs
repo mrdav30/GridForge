@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using Chronicler.Diagnostics;
 using FixedMathSharp;
@@ -751,6 +752,31 @@ public class GridWorldTests
             world.OnChangeCommitted -= throwingHandler;
             world.OnChangeCommitted -= RecordingHandler;
         }
+    }
+
+    [Fact]
+    public void Deactivation_ShouldReleaseTokenAndSubscribersWhenResetPublicationReportsASinkFailure()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        using DiagnosticCaptureScope diagnostics = new DiagnosticCaptureScope(DiagnosticLevel.Error);
+        long token = world.SpawnToken;
+        InvalidOperationException sinkFailure = new InvalidOperationException("diagnostic sink failed");
+        GridForgeLogger.LogHandler = (_, _, _) => throw sinkFailure;
+        GridEventInfo reset = default;
+        world.OnChangeCommitted += _ => throw new InvalidOperationException("reset observer failed");
+        world.OnChangeCommitted += info => reset = info;
+
+        Assert.Same(sinkFailure, Record.Exception(() => world.Reset(deactivate: true)));
+
+        Assert.False(world.IsActive);
+        Assert.Equal(0L, world.SpawnToken);
+        Assert.Equal(GridEventKind.WorldReset, reset.ChangeKind);
+        Assert.Equal(token, reset.WorldSpawnToken);
+        Assert.Equal(1UL, reset.ChangeSequence);
+        // The inactive world no longer admits snapshots or emits observer callbacks.
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        Assert.Equal(reset.ChangeSequence, (ulong)typeof(GridWorld).GetField("_publishedChangeSequence", fields).GetValue(world));
+        Assert.Null(typeof(GridWorld).GetField("_onChangeCommitted", fields).GetValue(world));
     }
 
     [Fact]

@@ -41,30 +41,7 @@ resolutions or documented investigation closures.
 
 ## Active Issues
 
-### GF-Issue-021 — A retiring change publisher can erase its successor's thread identity
-
-**Opened 2026-11-28. Priority high.** Source review confirms a race in
-[`GridWorld.DrainCommittedChanges`](../../src/GridForge/Grids/Managers/GridWorld.cs)
-on develop at `d745587d1ddd`. The owner-thread guard dates to `1771745`.
-A controlled runtime reproduction is pending.
-
-1. Publisher A finds the queue empty under `ChangeSyncRoot`, clears
-   `_isPublishingCommittedChanges` and releases the monitor. Its `finally`
-   has yet to clear `_committedPublicationOwnerThreadId`.
-2. Publisher B enqueues a new change, starts draining, installs its thread ID
-   and enters the change callback.
-3. A's `finally` writes zero over B's ID. If B's callback now calls
-   `ExecuteNavigationMaintenanceSnapshot`, the reentrancy guard misses it.
-   B waits for publication of the stamp that only B can finish publishing.
-   Subsequent committed notifications and maintenance callers can stall.
-
-For the regression, pause A between monitor release and the owner clear,
-allow B to enter its callback, then let A finish before B requests the
-snapshot. Assert that the callback gets the documented
-`InvalidOperationException` and that B publishes its stamp. Use synchronized
-handoffs and a bounded wait. Release the owner ID and publication flag as one
-transition under `ChangeSyncRoot`, and verify reentrant enqueue and cleanup
-when publication exits exceptionally.
+- None currently.
 
 ## Performance Investigation Queue
 
@@ -82,6 +59,7 @@ identified explicitly below.
 
 | Issue                                                                                                                                                                                                                                                | Resolved/closed | Outcome                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                    |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="gf-issue-021"></a><a id="gf-issue-021--a-retiring-change-publisher-can-erase-its-successors-thread-identity"></a>GF-Issue-021 | 2026-11-29 | A publisher retires under the queue lock. Its successor rejects reentrant maintenance, and queued stamps finish delivery even if a diagnostic sink throws. | [Controlled handoff and regressions](done/world-observation-lifetimes-plan.md#gf-issue-021) |
 | <a id="gf-issue-020--closest-grid-can-select-the-farther-of-two-distant-grids"></a>GF-Issue-020 | 2026-11-28 | Closest queries order bounds and physical centers across the full coordinate range. Sparse traversal retains genuine ties. | [Reproducer and verification](done/grid-coordinate-ranges-and-sectors-plan.md#horizontal-hex-projection-and-gf-issue-020) |
 | <a id="gf-issue-019"></a>GF-Issue-019 | 2026-11-28 | Reentrant replacement of a grid or sparse voxel no longer delivers its predecessor's occupant or obstacle event to a new local subscriber. | [Reproduction and lifetime checks](done/world-observation-lifetimes-plan.md#gf-issue-019) |
 | <a id="gf-issue-018"></a>GF-Issue-018 | 2026-11-28 | Occupant mutations verify the receiver, registered grid and physical voxel before changing counts or tickets. Reentrant bulk removal checks the captured ticket. | [Reproduction and ownership checks](done/world-observation-lifetimes-plan.md#gf-issue-018) |

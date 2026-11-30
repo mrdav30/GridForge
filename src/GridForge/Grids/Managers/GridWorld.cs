@@ -141,9 +141,9 @@ public sealed partial class GridWorld : IDisposable
     private bool _deactivationInProgress;
     private bool _disposeRequested;
 
-    private bool _isPublishingCommittedChanges;
     private volatile bool _isDisposed;
-    private int _committedPublicationOwnerThreadId;
+    // Zero when idle. The first enqueue claims the drain under ChangeSyncRoot.
+    private volatile int _committedPublicationOwnerThreadId;
     private int _navigationMaintenanceOwnerThreadId;
 
     #endregion
@@ -293,7 +293,7 @@ public sealed partial class GridWorld : IDisposable
                 ReleaseResetMarker(reservedMarker);
             return;
         }
-        bool drainCommittedChanges;
+        bool publicationWasIdle = false;
         _gridLock.EnterWriteLock();
         try
         {
@@ -304,7 +304,7 @@ public sealed partial class GridWorld : IDisposable
                 if (!publishClears && !deactivate && !reservedMarker)
                     throw ChangeSequenceExhausted();
 
-                bool wasPublishingCommittedChanges = _isPublishingCommittedChanges;
+                publicationWasIdle = _committedPublicationOwnerThreadId == 0;
                 ReleaseActiveGrids(publishClears);
                 GridOccupantManager.ClearTrackedOccupancies(this);
                 Version++;
@@ -321,7 +321,6 @@ public sealed partial class GridWorld : IDisposable
                         changeStamp: AllocateChangeStamp());
                     EnqueueCommittedChange(new GridCommittedChange(resetEvent));
                 }
-                drainCommittedChanges = !wasPublishingCommittedChanges && _isPublishingCommittedChanges;
 
                 if (deactivate)
                 {
@@ -333,23 +332,8 @@ public sealed partial class GridWorld : IDisposable
         finally
         {
             _gridLock.ExitWriteLock();
-        }
-
-        if (drainCommittedChanges)
-            DrainCommittedChanges();
-
-        if (!deactivate)
-            return;
-
-        lock (ChangeSyncRoot)
-        {
-            SpawnToken = 0;
-            _onActiveGridAdded = null;
-            _onActiveGridRemoved = null;
-            _onActiveGridChange = null;
-            _onChangeCommitted = null;
-            _onReset = null;
-            DiagnosticCellChanged = null;
+            if (publicationWasIdle && _committedPublicationOwnerThreadId == Environment.CurrentManagedThreadId)
+                DrainCommittedChanges();
         }
     }
 
@@ -479,11 +463,21 @@ public sealed partial class GridWorld : IDisposable
             lock (ChangeSyncRoot)
             {
                 _deactivationInProgress = false;
-                if (!IsActive && _disposeRequested && !_isDisposed)
+                if (!IsActive)
                 {
-                    _gridLock.Dispose();
-                    _isDisposed = true;
-                    GC.SuppressFinalize(this);
+                    SpawnToken = 0;
+                    _onActiveGridAdded = null;
+                    _onActiveGridRemoved = null;
+                    _onActiveGridChange = null;
+                    _onChangeCommitted = null;
+                    _onReset = null;
+                    DiagnosticCellChanged = null;
+                    if (_disposeRequested && !_isDisposed)
+                    {
+                        _gridLock.Dispose();
+                        _isDisposed = true;
+                        GC.SuppressFinalize(this);
+                    }
                 }
                 _disposeRequested = false;
             }
@@ -551,12 +545,11 @@ public sealed partial class GridWorld : IDisposable
     /// <remarks>
     /// The callback may call <see cref="TryCaptureNavigationBaseline"/> without lock recursion.
     /// It must not mutate this world, wait for code that may mutate this world, or retain live
-    /// grid/voxel references beyond the callback. This method must not be called from a committed-
-    /// change notification handler. Those handlers remain outside the mutation lock and may enqueue
-    /// represented events after this snapshot completes.
+    /// grid/voxel references beyond the callback. A thread publishing this world's committed changes
+    /// cannot enter maintenance, including from a partition cleanup callback before delivery begins.
     /// </remarks>
     /// <exception cref="System.ArgumentNullException"><paramref name="maintenance"/> is null.</exception>
-    /// <exception cref="System.InvalidOperationException">The world is inactive or the call is made from a committed-change notification.</exception>
+    /// <exception cref="System.InvalidOperationException">The world is inactive or the calling thread owns committed-change publication for this world.</exception>
     public void ExecuteNavigationMaintenanceSnapshot(Action maintenance)
     {
         ChronicleGuard.ThrowIfNull(maintenance, nameof(maintenance));
@@ -578,7 +571,7 @@ public sealed partial class GridWorld : IDisposable
     /// </summary>
     /// <param name="cursor">The caller-owned cursor to reset and bind.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="cursor"/> is null.</exception>
-    /// <exception cref="System.InvalidOperationException">The world is inactive or the call is made from a committed-change notification.</exception>
+    /// <exception cref="System.InvalidOperationException">The world is inactive or the calling thread owns committed-change publication for this world.</exception>
     public void BeginBoundaryContacts(GridBoundaryContactCursor cursor)
     {
         ChronicleGuard.ThrowIfNull(cursor, nameof(cursor));
@@ -602,7 +595,7 @@ public sealed partial class GridWorld : IDisposable
     /// <param name="cursor">The caller-owned cursor to reset and bind.</param>
     /// <returns>True when the requested active grid was bound; otherwise false.</returns>
     /// <exception cref="System.ArgumentNullException">cursor is null.</exception>
-    /// <exception cref="System.InvalidOperationException">The world is inactive or the operation is called from a committed-change notification.</exception>
+    /// <exception cref="System.InvalidOperationException">The world is inactive or the calling thread owns committed-change publication for this world.</exception>
     public bool TryBeginBoundaryContacts(
         GridConfigurationKey configurationKey,
         GridBoundaryContactCursor cursor)
@@ -652,7 +645,7 @@ public sealed partial class GridWorld : IDisposable
     /// </remarks>
     /// <exception cref="System.ArgumentNullException"><paramref name="cursor"/> is null.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">A work/output limit is negative or outputLimit exceeds the destination span length.</exception>
-    /// <exception cref="System.InvalidOperationException">The world is inactive or the operation is called from a committed-change notification.</exception>
+    /// <exception cref="System.InvalidOperationException">The world is inactive or the calling thread owns committed-change publication for this world.</exception>
     public GridBoundaryContactCursorStatus AdvanceBoundaryContacts(
         GridBoundaryContactCursor cursor,
         Span<VoxelContactManifold> results,
@@ -694,7 +687,7 @@ public sealed partial class GridWorld : IDisposable
     /// </remarks>
     /// <exception cref="System.ArgumentNullException"><paramref name="cursor"/> is null.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">A work/output limit is negative or outputLimit exceeds the destination span length.</exception>
-    /// <exception cref="System.InvalidOperationException">The world is inactive or the operation is called from a committed-change notification.</exception>
+    /// <exception cref="System.InvalidOperationException">The world is inactive or the calling thread owns committed-change publication for this world.</exception>
     public GridBoundaryContactCursorStatus AdvanceBoundaryContacts(
         GridBoundaryContactCursor cursor,
         Span<GridBoundaryContact> results,
@@ -1165,9 +1158,8 @@ public sealed partial class GridWorld : IDisposable
             !IsActive,
             message: "Cannot capture navigation maintenance state from an inactive world.");
         ChronicleGuard.ThrowIfTrue(
-            Volatile.Read(ref _committedPublicationOwnerThreadId)
-                == Environment.CurrentManagedThreadId,
-            message: "Cannot enter navigation maintenance from a committed-change notification handler.");
+            _committedPublicationOwnerThreadId == Environment.CurrentManagedThreadId,
+            message: "Cannot enter navigation maintenance on the thread publishing this world's committed changes.");
     }
 
     private bool TryEnterNavigationMaintenanceSnapshot()
@@ -1426,9 +1418,15 @@ public sealed partial class GridWorld : IDisposable
             _gridLock.ExitWriteLock();
         }
 
-        Pools.GridPool.Release(gridToRemove!);
-        if (drainCommittedChanges)
-            DrainCommittedChanges();
+        try
+        {
+            Pools.GridPool.Release(gridToRemove!);
+        }
+        finally
+        {
+            if (drainCommittedChanges)
+                DrainCommittedChanges();
+        }
 
         if (ActiveGrids.Count == 0)
             ActiveGrids.TrimExcessCapacity();
@@ -2625,48 +2623,42 @@ public sealed partial class GridWorld : IDisposable
     {
         Debug.Assert(Monitor.IsEntered(ChangeSyncRoot));
         _committedChanges.Enqueue(change);
-        if (_isPublishingCommittedChanges)
+        if (_committedPublicationOwnerThreadId != 0)
             return false;
 
-        _isPublishingCommittedChanges = true;
+        _committedPublicationOwnerThreadId = Environment.CurrentManagedThreadId;
         return true;
     }
 
     internal void DrainCommittedChanges()
     {
-        Volatile.Write(ref _committedPublicationOwnerThreadId, Environment.CurrentManagedThreadId);
-        try
+        GridChangePublication publication = default;
+        while (TryDequeueCommittedChange(out GridCommittedChange change))
         {
-            while (TryDequeueCommittedChange(out GridCommittedChange change))
+            GridObstacleManager.NotifyCommittedExact(this, change, ref publication);
+            switch (change.GridEvent.ChangeKind)
             {
-                GridObstacleManager.NotifyCommittedExact(this, change);
-                switch (change.GridEvent.ChangeKind)
-                {
-                    case GridEventKind.GridAdded:
-                        NotifyActiveGridAdded(change.GridEvent);
-                        break;
-                    case GridEventKind.GridRemoved:
-                        NotifyActiveGridRemoved(change.GridEvent);
-                        break;
-                    case GridEventKind.WorldReset:
-                        break;
-                    default:
-                        NotifyActiveGridChange(change.GridEvent);
-                        break;
-                }
+                case GridEventKind.GridAdded:
+                    NotifyActiveGridAdded(change.GridEvent, ref publication);
+                    break;
+                case GridEventKind.GridRemoved:
+                    NotifyActiveGridRemoved(change.GridEvent, ref publication);
+                    break;
+                case GridEventKind.WorldReset:
+                    break;
+                default:
+                    NotifyActiveGridChange(change.GridEvent, ref publication);
+                    break;
+            }
 
-                NotifyChangeCommitted(change.GridEvent);
-                lock (ChangeSyncRoot)
-                {
-                    _publishedChangeSequence = change.GridEvent.ChangeSequence;
-                    Monitor.PulseAll(ChangeSyncRoot);
-                }
+            NotifyChangeCommitted(change.GridEvent, ref publication);
+            lock (ChangeSyncRoot)
+            {
+                _publishedChangeSequence = change.GridEvent.ChangeSequence;
+                Monitor.PulseAll(ChangeSyncRoot);
             }
         }
-        finally
-        {
-            Volatile.Write(ref _committedPublicationOwnerThreadId, 0);
-        }
+        publication.ThrowIfFailed();
     }
 
     private bool TryDequeueCommittedChange(out GridCommittedChange change)
@@ -2676,12 +2668,21 @@ public sealed partial class GridWorld : IDisposable
             if (_committedChanges.TryDequeue(out change))
                 return true;
 
-            _isPublishingCommittedChanges = false;
+            // Retire under the same lock as the next claim. A successor may start as soon as we exit.
+            _committedPublicationOwnerThreadId = 0;
             return false;
         }
     }
 
     internal void NotifyDiagnosticCellChanged(WorldVoxelIndex index, GridDiagnosticChangeKind kind)
+    {
+        GridChangePublication publication = default;
+        NotifyDiagnosticCellChanged(index, kind, ref publication);
+        publication.ThrowIfFailed();
+    }
+
+    internal void NotifyDiagnosticCellChanged(WorldVoxelIndex index, GridDiagnosticChangeKind kind,
+        ref GridChangePublication publication)
     {
         Action<WorldVoxelIndex, GridDiagnosticChangeKind>? handlers = DiagnosticCellChanged;
         if (handlers == null)
@@ -2699,90 +2700,22 @@ public sealed partial class GridWorld : IDisposable
             }
             catch (Exception ex)
             {
-                GridForgeLogger.Channel.Error($"[Voxel {index}] diagnostic notification error: {ex.Message}");
+                publication.Report("Voxel", index, "diagnostic notification error", ex);
             }
         }
     }
 
-    private void NotifyActiveGridAdded(GridEventInfo eventInfo)
-    {
-        Action<GridEventInfo>? handlers = _onActiveGridAdded;
-        if (handlers == null)
-            return;
+    private void NotifyActiveGridAdded(GridEventInfo eventInfo, ref GridChangePublication publication) =>
+        publication.Notify(_onActiveGridAdded, eventInfo, "Grid", eventInfo.GridIndex, "added notification error");
 
-        var handlerDelegates = handlers.GetInvocationList();
-        for (int i = 0; i < handlerDelegates.Length; i++)
-        {
-            try
-            {
-                ((Action<GridEventInfo>)handlerDelegates[i])(eventInfo);
-            }
-            catch (Exception ex)
-            {
-                GridForgeLogger.Channel.Error($"[Grid {eventInfo.GridIndex}] added notification error: {ex.Message}");
-            }
-        }
-    }
+    private void NotifyActiveGridRemoved(GridEventInfo eventInfo, ref GridChangePublication publication) =>
+        publication.Notify(_onActiveGridRemoved, eventInfo, "Grid", eventInfo.GridIndex, "removed notification error");
 
-    private void NotifyActiveGridRemoved(GridEventInfo eventInfo)
-    {
-        Action<GridEventInfo>? handlers = _onActiveGridRemoved;
-        if (handlers == null)
-            return;
+    private void NotifyActiveGridChange(GridEventInfo eventInfo, ref GridChangePublication publication) =>
+        publication.Notify(_onActiveGridChange, eventInfo, "Grid", eventInfo.GridIndex, "change notification error");
 
-        var handlerDelegates = handlers.GetInvocationList();
-        for (int i = 0; i < handlerDelegates.Length; i++)
-        {
-            try
-            {
-                ((Action<GridEventInfo>)handlerDelegates[i])(eventInfo);
-            }
-            catch (Exception ex)
-            {
-                GridForgeLogger.Channel.Error($"[Grid {eventInfo.GridIndex}] removed notification error: {ex.Message}");
-            }
-        }
-    }
-
-    internal void NotifyActiveGridChange(GridEventInfo eventInfo)
-    {
-        Action<GridEventInfo>? handlers = _onActiveGridChange;
-        if (handlers == null)
-            return;
-
-        var handlerDelegates = handlers.GetInvocationList();
-        for (int i = 0; i < handlerDelegates.Length; i++)
-        {
-            try
-            {
-                ((Action<GridEventInfo>)handlerDelegates[i])(eventInfo);
-            }
-            catch (Exception ex)
-            {
-                GridForgeLogger.Channel.Error($"[Grid {eventInfo.GridIndex}] change notification error: {ex.Message}");
-            }
-        }
-    }
-
-    private void NotifyChangeCommitted(GridEventInfo eventInfo)
-    {
-        Action<GridEventInfo>? handlers = _onChangeCommitted;
-        if (handlers == null)
-            return;
-
-        var handlerDelegates = handlers.GetInvocationList();
-        for (int i = 0; i < handlerDelegates.Length; i++)
-        {
-            try
-            {
-                ((Action<GridEventInfo>)handlerDelegates[i])(eventInfo);
-            }
-            catch (Exception ex)
-            {
-                GridForgeLogger.Channel.Error($"[Change {eventInfo.ChangeSequence}] committed notification error: {ex.Message}");
-            }
-        }
-    }
+    private void NotifyChangeCommitted(GridEventInfo eventInfo, ref GridChangePublication publication) =>
+        publication.Notify(_onChangeCommitted, eventInfo, "Change", eventInfo.ChangeSequence, "committed notification error");
 
     #endregion
 }

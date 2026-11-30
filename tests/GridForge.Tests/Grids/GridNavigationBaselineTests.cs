@@ -292,6 +292,108 @@ public sealed class GridNavigationBaselineTests
     }
 
     [Fact]
+    public void PublicationHandoff_ShouldPreserveSuccessorGuardWhenAFailedPublisherUnwinds()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        using DiagnosticCaptureScope diagnostics = new DiagnosticCaptureScope();
+        using ManualResetEventSlim startSuccessor = new ManualResetEventSlim();
+        using ManualResetEventSlim enteredOrReturned = new ManualResetEventSlim();
+        using ManualResetEventSlim predecessorReturned = new ManualResetEventSlim();
+        TimeSpan timeout = TimeSpan.FromSeconds(5);
+        CancellationToken cancellation = TestContext.Current.CancellationToken;
+        InvalidOperationException sinkFailure = new InvalidOperationException("first diagnostic failed");
+        InvalidOperationException laterSinkFailure = new InvalidOperationException("second diagnostic failed");
+        int diagnosticCalls = 0;
+        GridForgeLogger.LogHandler = (_, _, _) => throw (++diagnosticCalls == 1 ? sinkFailure : laterSinkFailure);
+        List<ulong> added = new List<ulong>();
+        List<ulong> committed = new List<ulong>();
+        bool nestedAdd = false;
+        bool successorEntered = false;
+        bool handoffObserved = false;
+        Exception callbackFailure = null;
+        Exception successorFailure = null;
+        ulong snapshotSequence = 0;
+
+        world.OnActiveGridAdded += info =>
+        {
+            if (info.ChangeSequence == 1)
+            {
+                nestedAdd = world.TryAddGrid(new GridConfiguration(Vector3d.One, Vector3d.One), out _);
+                throw new InvalidOperationException("subscriber failed after enqueuing another grid");
+            }
+            if (info.ChangeSequence == 2)
+                throw new InvalidOperationException("subscriber failed on the queued grid");
+        };
+        world.OnActiveGridAdded += info => added.Add(info.ChangeSequence);
+        world.OnChangeCommitted += info =>
+        {
+            committed.Add(info.ChangeSequence);
+            if (info.ChangeSequence == 3)
+            {
+                successorEntered = true;
+                enteredOrReturned.Set();
+                if (predecessorReturned.Wait(timeout, cancellation))
+                    callbackFailure = Record.Exception(() => world.ExecuteNavigationMaintenanceSnapshot(() => { }));
+            }
+        };
+
+        Thread successor = new Thread(() =>
+        {
+            successorFailure = Record.Exception(() =>
+            {
+                if (!startSuccessor.Wait(timeout, cancellation))
+                    throw new TimeoutException("Failed publisher did not reach its caller.");
+                Vector3d position = new Vector3d(2, 0, 0);
+                Assert.True(world.TryAddGrid(new GridConfiguration(position, position), out _));
+                if (successorEntered)
+                    world.ExecuteNavigationMaintenanceSnapshot(() => snapshotSequence = world.ChangeSequence);
+            });
+            enteredOrReturned.Set();
+        }) { IsBackground = true };
+        successor.Start();
+
+        // A catch filter runs before the publisher's stack unwinds. Keep it there
+        // until the successor is inside the callback (or its mutation has returned).
+        bool HandOff()
+        {
+            startSuccessor.Set();
+            handoffObserved = enteredOrReturned.Wait(timeout, cancellation);
+            return true;
+        }
+
+        Exception firstFailure = null;
+        try
+        {
+            world.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _);
+        }
+        catch (Exception failure) when (ReferenceEquals(failure, sinkFailure) && HandOff())
+        {
+            firstFailure = failure;
+        }
+        finally
+        {
+            startSuccessor.Set();
+            predecessorReturned.Set();
+            if (!successor.Join(timeout))
+            {
+                successor.Interrupt();
+                Assert.True(successor.Join(timeout), "Successor did not exit its interrupted wait.");
+            }
+        }
+
+        Assert.Same(sinkFailure, firstFailure);
+        Assert.Equal(2, diagnosticCalls);
+        Assert.True(nestedAdd);
+        Assert.True(handoffObserved);
+        Assert.True(successorEntered);
+        Assert.Null(successorFailure);
+        Assert.IsType<InvalidOperationException>(callbackFailure);
+        Assert.Equal(new ulong[] { 1, 2, 3 }, added);
+        Assert.Equal(added, committed);
+        Assert.Equal(3UL, snapshotSequence);
+    }
+
+    [Fact]
     public void ObstacleMutation_ShouldPairExactAndCommittedEventsWithOneCause()
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();

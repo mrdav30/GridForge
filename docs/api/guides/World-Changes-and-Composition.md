@@ -13,7 +13,11 @@ reconcile grid state without rereading mutable live objects. The world assigns a
 change. The matching exact obstacle event and
 generic committed event carry the same cause ID and immutable post-mutation
 counts. Handlers run after the mutation locks are released, and reentrant
-mutations are queued and delivered in ascending sequence order.
+mutations are queued and delivered in ascending sequence order. If a subscriber
+throws, the publisher reports the exception and continues with the remaining
+subscribers and queued changes. If reporting itself throws, the publisher
+finishes delivery, releases ownership, then rethrows the first reporting error.
+The mutation has already committed.
 
 Consumers that install addressed metadata subscribe once to
 `GridWorld.OnChangeCommitted`, then capture requested addresses with
@@ -38,7 +42,11 @@ deterministic maintenance boundary can use
 and capture all required address baselines against one frozen world state. Keep
 the callback short and non-mutating; it runs while GridForge excludes grid and
 voxel mutations. `TryCaptureNavigationBaseline(...)` is safe inside that
-callback and does not recurse through the world locks.
+callback and does not recurse through the world locks. A maintenance request
+waits until the committed changes it needs have been delivered. Calling it
+from the thread that owns publication for this world throws
+`InvalidOperationException` immediately. This includes committed-change
+handlers and partition cleanup callbacks reached after a removal is queued.
 
 ### When the change sequence is exhausted
 

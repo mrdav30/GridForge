@@ -308,64 +308,25 @@ public class Voxel : IEquatable<Voxel>
     private bool CanNotifyLocal([NotNullWhen(true)] Delegate? handlers, WorldVoxelIndex index, ulong observedSequence) =>
         IsAllocated && handlers != null && WorldIndex == index && MaterializationSequence <= observedSequence;
 
-    internal void NotifyObstacleAdded(ObstacleEventInfo eventInfo)
+    internal void NotifyObstacleAdded(ObstacleEventInfo eventInfo, ref GridChangePublication publication)
     {
         Action<ObstacleEventInfo>? handlers = _onObstacleAdded;
-        if (!CanNotifyLocal(handlers, eventInfo.VoxelIndex, eventInfo.ChangeSequence))
-            return;
-
-        var handlerDelegates = handlers.GetInvocationList();
-        for (int i = 0; i < handlerDelegates.Length; i++)
-        {
-            try
-            {
-                ((Action<ObstacleEventInfo>)handlerDelegates[i])(eventInfo);
-            }
-            catch (Exception ex)
-            {
-                GridForgeLogger.Channel.Error($"[Voxel {eventInfo.VoxelIndex}] Obstacle add error: {ex.Message}");
-            }
-        }
+        if (CanNotifyLocal(handlers, eventInfo.VoxelIndex, eventInfo.ChangeSequence))
+            publication.Notify(handlers, eventInfo, "Voxel", eventInfo.VoxelIndex, "Obstacle add error");
     }
 
-    internal void NotifyObstacleRemoved(ObstacleEventInfo eventInfo)
+    internal void NotifyObstacleRemoved(ObstacleEventInfo eventInfo, ref GridChangePublication publication)
     {
         Action<ObstacleEventInfo>? handlers = _onObstacleRemoved;
-        if (!CanNotifyLocal(handlers, eventInfo.VoxelIndex, eventInfo.ChangeSequence))
-            return;
-
-        var handlerDelegates = handlers.GetInvocationList();
-        for (int i = 0; i < handlerDelegates.Length; i++)
-        {
-            try
-            {
-                ((Action<ObstacleEventInfo>)handlerDelegates[i])(eventInfo);
-            }
-            catch (Exception ex)
-            {
-                GridForgeLogger.Channel.Error($"[Voxel {eventInfo.VoxelIndex}] Obstacle remove error: {ex.Message}");
-            }
-        }
+        if (CanNotifyLocal(handlers, eventInfo.VoxelIndex, eventInfo.ChangeSequence))
+            publication.Notify(handlers, eventInfo, "Voxel", eventInfo.VoxelIndex, "Obstacle remove error");
     }
 
-    internal void NotifyObstaclesCleared(ObstacleClearEventInfo eventInfo)
+    internal void NotifyObstaclesCleared(ObstacleClearEventInfo eventInfo, ref GridChangePublication publication)
     {
         Action<ObstacleClearEventInfo>? handlers = _onObstaclesCleared;
-        if (!CanNotifyLocal(handlers, eventInfo.VoxelIndex, eventInfo.ChangeSequence))
-            return;
-
-        var handlerDelegates = handlers.GetInvocationList();
-        for (int i = 0; i < handlerDelegates.Length; i++)
-        {
-            try
-            {
-                ((Action<ObstacleClearEventInfo>)handlerDelegates[i])(eventInfo);
-            }
-            catch (Exception ex)
-            {
-                GridForgeLogger.Channel.Error($"[Voxel {eventInfo.VoxelIndex}] Obstacle clear error: {ex.Message}");
-            }
-        }
+        if (CanNotifyLocal(handlers, eventInfo.VoxelIndex, eventInfo.ChangeSequence))
+            publication.Notify(handlers, eventInfo, "Voxel", eventInfo.VoxelIndex, "Obstacle clear error");
     }
 
     internal void NotifyOccupantAdded(OccupantEventInfo eventInfo, ulong materializationSequence)

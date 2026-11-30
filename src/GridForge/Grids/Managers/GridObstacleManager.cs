@@ -467,90 +467,39 @@ public static class GridObstacleManager
     /// <summary>
     /// Notifies listeners that an obstacle was added.
     /// </summary>
-    private static void NotifyObstacleAdded(ObstacleEventInfo eventInfo)
-    {
-        Action<ObstacleEventInfo>? handlers = _onObstacleAdded;
-        if (handlers != null)
-        {
-            var handlerDelegates = handlers.GetInvocationList();
-            for (int i = 0; i < handlerDelegates.Length; i++)
-            {
-                try
-                {
-                    ((Action<ObstacleEventInfo>)handlerDelegates[i])(eventInfo);
-                }
-                catch (Exception ex)
-                {
-                    GridForgeLogger.Channel.Error($"[Voxel {eventInfo.VoxelIndex}] Obstacle add error: {ex.Message}");
-                }
-            }
-        }
-    }
+    private static void NotifyObstacleAdded(ObstacleEventInfo eventInfo, ref GridChangePublication publication)
+        => publication.Notify(_onObstacleAdded, eventInfo, "Voxel", eventInfo.VoxelIndex, "Obstacle add error");
 
     /// <summary>
     /// Notifies listeners that an obstacle was removed.
     /// </summary>
-    private static void NotifyObstacleRemoved(ObstacleEventInfo eventInfo)
-    {
-        Action<ObstacleEventInfo>? handlers = _onObstacleRemoved;
-        if (handlers != null)
-        {
-            var handlerDelegates = handlers.GetInvocationList();
-            for (int i = 0; i < handlerDelegates.Length; i++)
-            {
-                try
-                {
-                    ((Action<ObstacleEventInfo>)handlerDelegates[i])(eventInfo);
-                }
-                catch (Exception ex)
-                {
-                    GridForgeLogger.Channel.Error($"[Voxel {eventInfo.VoxelIndex}] Obstacle remove error: {ex.Message}");
-                }
-            }
-        }
-    }
+    private static void NotifyObstacleRemoved(ObstacleEventInfo eventInfo, ref GridChangePublication publication)
+        => publication.Notify(_onObstacleRemoved, eventInfo, "Voxel", eventInfo.VoxelIndex, "Obstacle remove error");
 
     /// <summary>
     /// Notifies listeners that all obstacles on a voxel were cleared.
     /// </summary>
-    private static void NotifyObstaclesCleared(ObstacleClearEventInfo eventInfo)
-    {
-        Action<ObstacleClearEventInfo>? handlers = _onObstaclesCleared;
-        if (handlers != null)
-        {
-            var handlerDelegates = handlers.GetInvocationList();
-            for (int i = 0; i < handlerDelegates.Length; i++)
-            {
-                try
-                {
-                    ((Action<ObstacleClearEventInfo>)handlerDelegates[i])(eventInfo);
-                }
-                catch (Exception ex)
-                {
-                    GridForgeLogger.Channel.Error($"[Voxel {eventInfo.VoxelIndex}] Obstacle clear error: {ex.Message}");
-                }
-            }
-        }
-    }
+    private static void NotifyObstaclesCleared(ObstacleClearEventInfo eventInfo, ref GridChangePublication publication)
+        => publication.Notify(_onObstaclesCleared, eventInfo, "Voxel", eventInfo.VoxelIndex, "Obstacle clear error");
 
-    internal static void NotifyCommittedExact(GridWorld world, GridCommittedChange change)
+    internal static void NotifyCommittedExact(GridWorld world, GridCommittedChange change, ref GridChangePublication publication)
     {
         switch (change.ExactKind)
         {
             case GridExactChangeKind.ObstacleAdded:
-                NotifyObstacleAdded(change.ObstacleEvent);
-                world.NotifyDiagnosticCellChanged(change.ObstacleEvent.VoxelIndex, GridDiagnosticChangeKind.ObstacleChanged);
-                change.TargetVoxel!.NotifyObstacleAdded(change.ObstacleEvent);
+                NotifyObstacleAdded(change.ObstacleEvent, ref publication);
+                world.NotifyDiagnosticCellChanged(change.ObstacleEvent.VoxelIndex, GridDiagnosticChangeKind.ObstacleChanged, ref publication);
+                change.TargetVoxel!.NotifyObstacleAdded(change.ObstacleEvent, ref publication);
                 break;
             case GridExactChangeKind.ObstacleRemoved:
-                NotifyObstacleRemoved(change.ObstacleEvent);
-                world.NotifyDiagnosticCellChanged(change.ObstacleEvent.VoxelIndex, GridDiagnosticChangeKind.ObstacleChanged);
-                change.TargetVoxel!.NotifyObstacleRemoved(change.ObstacleEvent);
+                NotifyObstacleRemoved(change.ObstacleEvent, ref publication);
+                world.NotifyDiagnosticCellChanged(change.ObstacleEvent.VoxelIndex, GridDiagnosticChangeKind.ObstacleChanged, ref publication);
+                change.TargetVoxel!.NotifyObstacleRemoved(change.ObstacleEvent, ref publication);
                 break;
             case GridExactChangeKind.ObstaclesCleared:
-                NotifyObstaclesCleared(change.ObstacleClearEvent);
-                world.NotifyDiagnosticCellChanged(change.ObstacleClearEvent.VoxelIndex, GridDiagnosticChangeKind.ObstacleChanged);
-                change.TargetVoxel!.NotifyObstaclesCleared(change.ObstacleClearEvent);
+                NotifyObstaclesCleared(change.ObstacleClearEvent, ref publication);
+                world.NotifyDiagnosticCellChanged(change.ObstacleClearEvent.VoxelIndex, GridDiagnosticChangeKind.ObstacleChanged, ref publication);
+                change.TargetVoxel!.NotifyObstaclesCleared(change.ObstacleClearEvent, ref publication);
                 break;
         }
     }

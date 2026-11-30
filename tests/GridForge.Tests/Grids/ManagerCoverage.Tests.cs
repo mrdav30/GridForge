@@ -613,16 +613,19 @@ public class ManagerCoverageTests : IDisposable
         target.OnObstacleRemoved += HandleTargetRemoved;
         try
         {
+            GridChangePublication publication = default;
             GridObstacleManager.NotifyCommittedExact(_world, new GridCommittedChange(
                 default,
                 GridExactChangeKind.ObstacleAdded,
                 eventInfo,
-                target));
+                target), ref publication);
+            publication.ThrowIfFailed();
             GridObstacleManager.NotifyCommittedExact(_world, new GridCommittedChange(
                 default,
                 GridExactChangeKind.ObstacleRemoved,
                 eventInfo,
-                target));
+                target), ref publication);
+            publication.ThrowIfFailed();
         }
         finally
         {
