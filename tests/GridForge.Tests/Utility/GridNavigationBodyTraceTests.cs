@@ -22,6 +22,113 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EffectiveSweepRequiresTheWinningBridgeGeneration(bool overlayFirst)
+    {
+        GridConfiguration lower = new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 0),
+            storageKind: GridStorageKind.Sparse);
+        GridConfiguration upper = new GridConfiguration(Vector3d.Right, Vector3d.Right,
+            storageKind: GridStorageKind.Sparse);
+        VoxelIndex[] banks = { new VoxelIndex(0, 0, 0), new VoxelIndex(2, 0, 0) };
+        GridRegistrationDefinition bridge = new GridRegistrationDefinition(upper, "bridge", 5);
+        if (overlayFirst)
+            Assert.True(_world.TryRegisterGrid(bridge, out _));
+        Assert.True(_world.TryAddGrid(lower, banks, out ushort slot));
+        if (!overlayFirst)
+            Assert.True(_world.TryRegisterGrid(bridge, out _));
+        Assert.True(_world.TryGetNamedGrid("bridge", out VoxelGrid span));
+        VoxelGrid floor = _world.ActiveGrids[slot];
+        WorldVoxelIndex left = Address(floor, banks[0]);
+        WorldVoxelIndex right = Address(floor, banks[1]);
+        WorldVoxelIndex middle = Address(span, default);
+        WorldVoxelIndex hidden = Address(floor, new VoxelIndex(1, 0, 0));
+        var cells = new SwiftList<GridNavigationBodyTraceCell>(8);
+        var scratch = new GridNavigationBodyTraceScratch(2, 8);
+
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, Sweep(left, middle, 0, 1));
+        Assert.True(span.TryAddVoxel(default(VoxelIndex), out _));
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, Sweep(left, middle, 0, 1));
+        Assert.Contains(cells, c => c.Cell == middle && c.IsPhysicallyPresent);
+        Assert.DoesNotContain(cells, c => c.Cell == hidden);
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, Sweep(middle, right, 1, 2));
+        Assert.True(floor.TryAddVoxel(hidden.VoxelIndex, out _));
+        Assert.Equal(GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry, Sweep(left, hidden, 0, 1));
+        Assert.Empty(cells);
+        Assert.Equal(GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry, Sweep(hidden, right, 1, 2));
+        Assert.True(floor.TryRemoveVoxel(hidden.VoxelIndex));
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, Sweep(left, middle, 0, 1));
+        ulong bridgeSequence = _world.ChangeSequence;
+        ulong bankSequence = floor.LastChangeSequence;
+        Assert.True(_world.TryRemoveGrid(span.GridIndex));
+        Assert.True(_world.ChangeSequence > bridgeSequence);
+        Assert.Equal(bankSequence, floor.LastChangeSequence);
+        Assert.Equal(GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry, Sweep(left, middle, 0, 1));
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, Sweep(left, hidden, 0, 1));
+
+        GridNavigationBodyTraceStatus Sweep(WorldVoxelIndex from, WorldVoxelIndex to, int x, int next) =>
+            GridTracer.TraceEffectiveNavigationBodyInto(_world, from, to, new Vector3d(x, 0, 0),
+                new Vector3d(next, 0, 0), Fixed64.FromFraction(1, 4), Fixed64.Half,
+                cells, scratch, 2, 8, 8, 10).Status;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EffectiveSweepRejectsAnIncompatiblePrismInTheBody(bool hex)
+    {
+        Assert.True(_world.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out ushort slot));
+        GridConfiguration mask = hex
+            ? new GridConfiguration(Vector3d.Zero, Vector3d.Zero, topologyKind: GridTopologyKind.HexPrism, topologyMetrics: GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, HexOrientation.PointyTop))
+            : new GridConfiguration(Vector3d.Zero, Vector3d.Zero, topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)2));
+        Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(mask, "mask", 2), out _));
+        WorldVoxelIndex endpoint = Address(_world.ActiveGrids[slot], default);
+        var cells = new SwiftList<GridNavigationBodyTraceCell>(4);
+        var result = GridTracer.TraceEffectiveNavigationBodyInto(_world, endpoint, endpoint, Vector3d.Zero, Vector3d.Zero,
+            Fixed64.FromFraction(1, 4), Fixed64.Half, cells, new GridNavigationBodyTraceScratch(2, 4), 2, 4, 4, 6);
+        Assert.Equal(GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry, result.Status);
+        Assert.Empty(cells);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void EffectiveSweepOrdersCoincidentEndpointsByPriorityThenSlot(int priority)
+    {
+        GridConfiguration geometry = new GridConfiguration(Vector3d.Zero, Vector3d.Zero);
+        Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(geometry, "first"), out ushort first));
+        Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(geometry, "second", priority), out ushort second));
+        WorldVoxelIndex winner = Address(_world.ActiveGrids[priority > 0 ? second : first], default);
+        var cells = new SwiftList<GridNavigationBodyTraceCell>(1);
+        var result = GridTracer.TraceEffectiveNavigationBodyInto(_world, winner, winner, Vector3d.Zero, Vector3d.Zero,
+            Fixed64.FromFraction(1, 4), Fixed64.Half, cells, new GridNavigationBodyTraceScratch(2, 2), 2, 2, 1, 4);
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, result.Status);
+        Assert.Equal(winner, Assert.Single(cells).Cell);
+    }
+
+    [Fact]
+    public void EffectiveSweepChargesHiddenFlankAndRequiresTheMissingWinner()
+    {
+        Assert.True(_world.TryAddGrid(new GridConfiguration(new Vector3d(-1, 0, -1), new Vector3d(1, 0, 1)), out ushort slot));
+        GridConfiguration mask = new GridConfiguration(Vector3d.Right, Vector3d.Right, storageKind: GridStorageKind.Sparse);
+        Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(mask, "hole", 10), out ushort maskSlot));
+        WorldVoxelIndex center = Address(_world.ActiveGrids[slot], new VoxelIndex(1, 0, 1));
+        var cells = new SwiftList<GridNavigationBodyTraceCell>(16);
+        var scratch = new GridNavigationBodyTraceScratch(2, 16);
+        GridNavigationBodyTraceReport Trace(long work) =>
+            GridTracer.TraceEffectiveNavigationBodyInto(_world, center, center, Vector3d.Zero, Vector3d.Zero,
+                Fixed64.FromFraction(5, 8), Fixed64.Half, cells, scratch, 2, 16, 16, work);
+        GridNavigationBodyTraceReport result = Trace(18);
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, result.Status);
+        GridNavigationBodyTraceCell absence = Assert.Single(cells, cell => !cell.IsPhysicallyPresent);
+        Assert.Equal(maskSlot, absence.Cell.GridIndex);
+        Assert.All(cells, cell => Assert.Equal(GridNavigationBodyTraceCellRole.RequiredCoverage, cell.Role));
+        Assert.Equal(GridNavigationBodyTraceStatus.CandidateWorkLimitExceeded, Trace(result.CandidateWorkCount - 1).Status);
+        Assert.Empty(cells);
+    }
+
     [Fact]
     public void LowPassage_ResolvesTravelAndChangesOfBodySizeAtTheSameFoot()
     {

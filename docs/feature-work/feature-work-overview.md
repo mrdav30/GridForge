@@ -45,9 +45,10 @@ The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 Phase 1 implements named registration and priority-first point selection.
 Caller-owned effective line, box and radius queries compose congruent rectangular
 cells. A higher-priority sparse hole masks the lower registration. Blockers and
-Gravitas collect resident partitions across layers. Phase 2 carries the distinction
-into bounded movement proofs and navigation binding. See the
-[implementation and measurements](named-grids-and-priority-lookup-plan.md#phase-1--one-named-configuration-and-composed-core-slice).
+Gravitas use resident coverage across layers. Phase 2 now proves upright 3D
+movement across priority-selected bridge cells. Native planar proofs and
+Trailblazer map binding are pending. See the
+[bridge and live physics fixtures](named-grids-and-priority-lookup-plan.md#phase-2--integrate-effective-coverage-and-real-consumers).
 
 - [Cross-Stack Issue Resolution](issue-tracker.md)
   - Resolve defects in dependency order: FixedMathSharp, SwiftCollections, then

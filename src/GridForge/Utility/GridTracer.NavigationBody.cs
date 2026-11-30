@@ -63,6 +63,44 @@ public static partial class GridTracer
             results, scratch, gridCandidateLimit, addressCandidateLimit, outputLimit, candidateWorkLimit,
             excludedGridSpawnTokens: null);
 
+    /// <summary>Proves one upright-body sweep on the winning rectangular cells of a shared lattice.</summary>
+    /// <remarks>Both endpoint identities must own their physical cells. Missing winning addresses
+    /// remain missing. A swept or closure prism on another lattice returns InvalidOrUnrepresentableGeometry.
+    /// Each candidate still counts against the original work limits, including hidden addresses.</remarks>
+    /// <param name="world">The owning world. World-space queries use only grids registered in this world.</param>
+    /// <param name="source">The source cell identity or exact prism.</param>
+    /// <param name="target">The target cell identity or exact prism.</param>
+    /// <param name="startFoot">The starting foot position in world space.</param>
+    /// <param name="endFoot">The ending foot position in world space.</param>
+    /// <param name="horizontalRadius">The nonnegative upright body radius in X/Z world units. Zero represents a point footprint.</param>
+    /// <param name="bodyHeight">The strictly positive upright body height in world units, extending upward from the foot.</param>
+    /// <param name="results">Caller-owned output storage. The call clears existing elements before filling it; the collection is not retained.</param>
+    /// <param name="scratch">Reusable caller-owned scratch. Contents are cleared during the call; capacity is retained. Do not share it between concurrent or reentrant calls.</param>
+    /// <param name="gridCandidateLimit">Nonnegative maximum admitted grid candidates. Zero permits no candidates.</param>
+    /// <param name="addressCandidateLimit">Nonnegative maximum admitted topology-local address candidates, including missing sparse addresses.</param>
+    /// <param name="outputLimit">Nonnegative maximum output elements. Zero permits no output.</param>
+    /// <param name="candidateWorkLimit">Nonnegative combined grid/address candidate-work ceiling, independent of the other limits.</param>
+    /// <returns>Complete means the full physical coverage was written. IncompletePhysicalCoverage retains the complete canonical cell set, including absent required cells. Geometry and budget failures clear the main output. Inspect the status and captured stamps before using the evidence.</returns>
+    /// <exception cref="System.ArgumentNullException">results or scratch is null.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException">Any grid, address, output, or combined work limit is negative.</exception>
+    public static GridNavigationBodyTraceReport TraceEffectiveNavigationBodyInto(
+        GridWorld world,
+        WorldVoxelIndex source,
+        WorldVoxelIndex target,
+        Vector3d startFoot,
+        Vector3d endFoot,
+        Fixed64 horizontalRadius,
+        Fixed64 bodyHeight,
+        SwiftList<GridNavigationBodyTraceCell> results,
+        GridNavigationBodyTraceScratch scratch,
+        int gridCandidateLimit,
+        int addressCandidateLimit,
+        int outputLimit,
+        long candidateWorkLimit) =>
+        TraceNavigationBodyCore(world, source, target, startFoot, endFoot, horizontalRadius, bodyHeight,
+            results, scratch, gridCandidateLimit, addressCandidateLimit, outputLimit, candidateWorkLimit,
+            null, null, selectByPriority: true);
+
     /// <summary>Writes upright-body coverage while excluding the supplied exact grid generations.</summary>
     /// <remarks>
     /// Supply <see cref="VoxelGrid.SpawnToken"/> values from the given world and keep the set unchanged until the trace returns.
@@ -105,7 +143,28 @@ public static partial class GridTracer
         int outputLimit,
         long candidateWorkLimit,
         SwiftPackedSet<long>? excludedGridSpawnTokens,
-        SwiftList<GridConfigurationKey>? excludedGridCandidates = null)
+        SwiftList<GridConfigurationKey>? excludedGridCandidates = null) =>
+        TraceNavigationBodyCore(world, source, target, startFoot, endFoot, horizontalRadius, bodyHeight,
+            results, scratch, gridCandidateLimit, addressCandidateLimit, outputLimit, candidateWorkLimit,
+            excludedGridSpawnTokens, excludedGridCandidates, selectByPriority: false);
+
+    private static GridNavigationBodyTraceReport TraceNavigationBodyCore(
+        GridWorld world,
+        WorldVoxelIndex source,
+        WorldVoxelIndex target,
+        Vector3d startFoot,
+        Vector3d endFoot,
+        Fixed64 horizontalRadius,
+        Fixed64 bodyHeight,
+        SwiftList<GridNavigationBodyTraceCell> results,
+        GridNavigationBodyTraceScratch scratch,
+        int gridCandidateLimit,
+        int addressCandidateLimit,
+        int outputLimit,
+        long candidateWorkLimit,
+        SwiftPackedSet<long>? excludedGridSpawnTokens,
+        SwiftList<GridConfigurationKey>? excludedGridCandidates,
+        bool selectByPriority)
     {
         ChronicleGuard.ThrowIfNull(results, nameof(results));
         ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
@@ -341,6 +400,13 @@ public static partial class GridTracer
                             if (!hasPositiveOverlap && !isClosure)
                                 continue;
 
+                            if (selectByPriority && (grid.Topology.Kind != GridTopologyKind.RectangularPrism
+                                || grid.Topology.Metrics != sourceGrid.Topology.Metrics))
+                            {
+                                return FailNavigationBodyTrace(results, GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry,
+                                    scratch.CandidateGrids.Count, addressCandidateCount, default);
+                            }
+
                             scratch.AddressCandidates.Add(new GridNavigationBodyTraceCandidate(
                                 grid,
                                 index,
@@ -352,11 +418,12 @@ public static partial class GridTracer
                 }
             }
 
-            GridCoveredAddressRunStamp runStamp = SnapshotNavigationBodyCandidates(
-                world,
-                scratch.AddressCandidates);
-            scratch.AddressCandidates.SortInPlace(
-                default(GridNavigationBodyTraceCandidateComparer));
+            scratch.AddressCandidates.SortInPlace(default(GridNavigationBodyTraceCandidateComparer));
+            if (selectByPriority && !KeepWinningNavigationBodyCells(scratch.AddressCandidates, source, target))
+                return FailNavigationBodyTrace(results, GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry,
+                    scratch.CandidateGrids.Count, addressCandidateCount, default);
+
+            GridCoveredAddressRunStamp runStamp = SnapshotNavigationBodyCandidates(world, scratch.AddressCandidates);
             if (!HasNavigationBodyUnionCoverage(
                     sourceGrid,
                     source.VoxelIndex,
@@ -377,7 +444,7 @@ public static partial class GridTracer
                     addressCandidateCount,
                     default);
             }
-            int alternativeEvidenceCount = CountMissingNavigationBodyAlternativeEvidence(
+            int alternativeEvidenceCount = selectByPriority ? 0 : CountMissingNavigationBodyAlternativeEvidence(
                 scratch.AddressCandidates,
                 sourceGrid,
                 source.VoxelIndex,
@@ -412,7 +479,7 @@ public static partial class GridTracer
                     GridNavigationBodyTraceCellRole.RequiredCoverage));
             }
 
-            if (hasMissingPhysicalCell)
+            if (hasMissingPhysicalCell && !selectByPriority)
             {
                 AppendMissingNavigationBodyAlternativeEvidence(
                     world,
@@ -936,6 +1003,31 @@ public static partial class GridTracer
         }
 
         return count;
+    }
+
+    private static bool KeepWinningNavigationBodyCells(SwiftList<GridNavigationBodyTraceCandidate> candidates,
+        WorldVoxelIndex source, WorldVoxelIndex target)
+    {
+        int count = 0;
+        bool ownsSource = false;
+        bool ownsTarget = false;
+        for (int start = 0; start < candidates.Count;)
+        {
+            int end = GetNavigationBodyPrismGroupEnd(candidates, start);
+            GridNavigationBodyTraceCandidate winner = candidates[start];
+            for (int i = start + 1; i < end; i++)
+            {
+                if (candidates[i].Grid.TakesPrecedenceOver(winner.Grid))
+                    winner = candidates[i];
+            }
+            candidates[count++] = winner;
+            ownsSource |= winner.Prism.Cell == source;
+            ownsTarget |= winner.Prism.Cell == target;
+            start = end;
+        }
+        while (candidates.Count > count)
+            candidates.RemoveAt(candidates.Count - 1);
+        return ownsSource && ownsTarget;
     }
 
     private static int GetNavigationBodyPrismGroupEnd(

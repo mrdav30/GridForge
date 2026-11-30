@@ -4,7 +4,7 @@
 
 ## Purpose And Status
 
-**Phase 1 implemented on local develop, 2026-11-30.** The
+**Phase 2 started on local develop, 2026-11-30.** The
 [phase 0 evidence](#phase-0--settle-and-prove-the-contract) records the original
 slot-first, geometry-unique baseline. The
 [first production slice](#phase-1--one-named-configuration-and-composed-core-slice)
@@ -238,7 +238,7 @@ Keep the domain stable as grids load and unload.
 | Effective radius scan | Apply the existing radius predicate and keep only registrations on winning cell addresses. Occupants registered at several visible addresses retain the documented multiplicity. Check individual addresses within a scan cell. |
 | Named lookup, raw diagnostics, persistent blockers | A name selects a resident registration. Tools can inspect every resident layer; an effective physical pick uses the physical contract above. Maintain blocker tokens on all covered resident voxels, including hidden ones. Reveal requires no synthetic removal, replay or transfer. |
 | Navigation and occupancy | A map-bound movement pins the selected generation for semantics, physical clearance and occupancy. Remove through the actual old ticket/identity. Automatic movement uses effective physical owners across the whole footprint; an unmapped owner or a hole denies clearance. Revalidate on overlay add/remove even for a stationary unit. Keep leases/cursors world-fenced across visibility changes. |
-| Physics | Independent bodies keep resident partition membership and their full shapes. Grid-authored terrain in a composed scene must have geometry confined to visible whole cells. At a seam, split/rebuild terrain at a host phase barrier or reject a spanning terrain shape. A pinned route through hidden terrain needs matching physics isolation/filtering; otherwise deny that move. |
+| Physics | Independent bodies keep resident partition membership and their full shapes. A gameplay-only overlay preserves physical terrain. When the host opts into terrain replacement, its collision geometry must follow the visible whole cells. At a seam, split/rebuild terrain at a host phase barrier or reject a spanning terrain shape. A pinned route through hidden terrain needs matching physics isolation/filtering; otherwise deny that move. |
 
 For example, on a unit floor with centers X=0..2 and a higher singleton at
 X=1, a legacy point sample at X=0.75 resolves the lower address 0. The physical
@@ -533,9 +533,66 @@ provider changes land. Windows source validation produced these results.
 
 ### Phase 2 — Integrate Effective Coverage And Real Consumers
 
+**Partition and terrain ownership.** Priority selects the visible voxel for a
+world query. The covered lower voxel retains its partitions while resident.
+Gravitas indexes independent colliders across resident voxels and tests their
+full shapes. A collider's presence in a partition conveys no terrain ownership.
+For an overlay supplying only gameplay metadata, keep the host's existing
+physical terrain. For replacement terrain, the host explicitly withdraws the
+superseded collision geometry and publishes the new surface at a fixed-step
+boundary. A collider spanning that boundary needs authored pieces or a rebuild.
+Dropping a partition reference cannot clip the collider. Commit the matching
+navigation map and refresh physics before advancing movement on the new surface.
+
+- [x] Add a bounded upright 3D proof for priority-selected rectangular cells.
+      Charge hidden addresses, select exact prism owners before checking
+      presence, and reject an endpoint naming a hidden generation. Exercise
+      both bridge registration orders, sparse flank coverage, exhausted work,
+      removal and incompatible geometry.
+- [x] Exercise live physics publication around an existing independent body.
+      In the Gravitas mixed-mode regression the winning sparse grid masks the
+      original voxel. Across fixed steps, an upward ray through the
+      body's original position still finds it in the lower 3D and mixed
+      partitions. A separate ray at the new surface misses, hits the explicitly
+      registered terrain collider, then misses after the host deactivates it
+      and removes the grid. The fixture uses a bodyless sphere as its terrain
+      witness and the lower-slot tie rule for compatibility with package builds.
+
+The bridge proof uses unit rectangular banks at X=0 and X=2, a priority-five
+singleton at X=1, and a radius-1/4, height-1/2 upright body. Both registration
+orders admitted steps onto and off the bridge and rejected a hidden endpoint.
+Removing the bridge staled its identity and exposed the lower sparse gap.
+A stationary radius-5/8 body also detected an opaque missing flank while its
+center was over a valid cell. One fewer unit of candidate work rejected the
+proof and cleared its output. The API is documented in
+[Navigation Body Coverage](../api/guides/Navigation-Body-Coverage.md#priority-selected-upright-sweeps).
+
+A warmed two-cell step measured 0 B/call for both selection modes. On
+Windows net10.0 with tiering disabled, four launches (Release, Lean, Lean,
+Release), 512 warmups and 33 batches of 128 calls per case gave the following
+ranges of process medians. Each call checked both the completed status and
+target evidence. These are body-query timings. One single-grid priority run
+had a 101.3 microsecond p95.
+
+| Layout | Existing upright sweep | Priority-selected upright sweep |
+| --- | ---: | ---: |
+| One grid | 45.4–47.1 us | 45.2–48.1 us |
+| Two grids, bridge endpoint | 52.8–55.6 us | 52.5–55.0 us |
+
+Validation used the Windows local source stack on develop, with GridForge
+changes over `9ca7481f3c7c`, Gravitas over `d017ab96f1f1`, Trailblazer
+`9aa968156cf7` and the lower-library revisions and serial source flags
+recorded in phase 0. The timed GridForge DLL SHA-256 prefixes were
+`9F047677E9DA` (Release) and `E862999DFC00` (Lean). The full GridForge
+suites passed 1,533 tests per variant with full reported line and branch
+coverage and all 1,265 executable methods covered. The focused Gravitas mixed
+broad-phase suites passed 54 cases and the existing Trailblazer volume suites
+passed 92 cases per variant. The Release DocFX build
+completed with warnings treated as errors.
+
 - [ ] Audit remaining unqualified tracer and scan callers before adopting effective
-      defaults. Carry the selected scope through bounded contact/body proofs and both
-      dimensional counterparts. Automatic composed proofs must honor opaque
+      defaults. Extend priority selection to native planar body proofs and bounded
+      contacts. Automatic composed proofs must honor opaque
       sparse holes and masking grids that lack semantic metadata. Preserve
       budgets and exact endpoint rules.
 - [ ] Prove a bridge over a sparse gap. Keep both banks walkable on the lower

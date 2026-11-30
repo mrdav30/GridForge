@@ -1,12 +1,13 @@
 # Navigation Body Coverage
 
-GridForge provides two bounded body-coverage contracts. Both publish exact
-identities, physical-presence evidence, and revision stamps; neither performs
-navigation search or supplies application-specific traversal rules.
+GridForge provides bounded body-coverage queries that publish exact
+identities, physical-presence evidence, and revision stamps. Consumers use that
+evidence alongside their navigation maps and traversal rules.
 
 | Contract                             | Geometry and selection                                       | Capacity behavior                                        |
 | ------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------- |
 | `TraceNavigationBodyInto(...)`       | Upright 3D cylindrical body over candidate grids             | Scratch may grow; caller budgets still apply             |
+| `TraceEffectiveNavigationBodyInto(...)` | Upright 3D body on priority-selected rectangular cells | Same scratch and work budgets as the 3D body trace |
 | `TracePlanarNavigationBodyInto(...)` | Native planar circle/capsule over explicitly selected layers | Existing scratch and output capacities are hard ceilings |
 
 ## Swept Navigation Bodies
@@ -35,6 +36,22 @@ corner closure; a hex vertical-planar diagonal retains its source, planar peer,
 vertical peer, and target. Results are sorted by durable configuration identity,
 grid generation, and topology-local address, so reversing the segment endpoints
 does not reverse the published set.
+
+### Priority-selected upright sweeps
+
+Use `TraceEffectiveNavigationBodyInto` to check a step onto a bridge or another
+priority overlay. Supply the exact source and target identities. Both must win
+their respective physical cells. The sweep charges every candidate grid and
+address, including hidden cells, against the caller's budgets. Among identical
+rectangular prisms it selects the highest priority, then the lowest live slot.
+A sparse hole in that winner produces required missing evidence. A hidden
+endpoint or a contributing prism outside the shared rectangular lattice yields
+`InvalidOrUnrepresentableGeometry` and empty output.
+
+Check the world run stamp when reusing a proof across overlay add/remove events.
+An overlay can change the winner while the lower grid's own sequence stays
+current. A complete physical proof still requires walkable map data and
+connectivity on the winning cells before a navigator can use the step.
 
 ### Union and alternative evidence
 
