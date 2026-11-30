@@ -173,6 +173,14 @@ The runtime is built around explicit world ownership:
   Oversized grids are routed to the secondary fixed BVH automatically.
 - `GridConfiguration` carries per-grid storage and topology intent through
   `GridStorageKind`, `GridTopologyKind`, and `GridTopologyMetrics`.
+- `GridRegistrationDefinition` adds an immutable ordinal name and signed
+  priority to the existing configuration wire type. Keep the unique-name
+  index and the unique-geometry view coherent at lifecycle publication. Retain
+  the world token, slot and generation for exact bindings across slot reuse.
+- Position queries rank containing grids by descending priority and ascending
+  live slot before checking presence. Effective sampled traces and radius
+  scans mask whole congruent rectangular cells, including sparse holes.
+  Blockers and independent physics bodies require resident coverage.
 - `VoxelGrid` owns one grid's snapped bounds, dimensions, topology instance,
   dense or sparse physical voxel storage, scan-cell overlay, active scan-cell
   set, neighbor relationships, obstacle count, occupancy summary, and grid
@@ -298,7 +306,8 @@ storage callers.
 - The library project enables nullable analysis; tests and benchmarks disable
   it. Follow the project being edited.
 - `.editorconfig` disables implicit `new(...)`; prefer explicit construction.
-- Public API surface should have XML documentation.
+- Public API surface should have XML documentation. Each companion file for a public
+  static partial class uses a `<content>` tag describing that file's purpose.
 - Preserve existing `#region` organization in files that already use it.
 - Route diagnostics through `GridForgeLogger`, not ad hoc console output.
 - Keep interfaces small, deterministic, and engine-agnostic.

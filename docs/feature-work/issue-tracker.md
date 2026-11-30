@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-022`.
+- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-023`.
 - Assign an ID at intake and preserve it through closure; never delete or reuse
   IDs. Check Git history before advancing or repairing the counter. Unknown
   historical IDs stay reserved rather than acquiring an inferred cause.
@@ -41,7 +41,29 @@ resolutions or documented investigation closures.
 
 ## Active Issues
 
-- None currently.
+### GF-Issue-022 — A partition diagnostic failure can interrupt world reset after spatial teardown
+
+**Confirmed 2026-11-30 on develop.** On the original local-stack GridForge
+`b59d4fb2f3aa` payloads in Release and ReleaseLean, register three dense unit
+singletons at X=0, 32 and 64. On the middle voxel install a partition that
+throws in `OnRemoveFromVoxel`, and configure the diagnostic error sink to
+throw while logging it. Catch the sink exception from `GridWorld.Reset()`
+and restore the sink. The world remains active. Lookup by the untouched
+third slot succeeds, but `TryGetGrid((64,0,0), ...)` misses it. The first
+slot still references a pooled object and the world sequence remains 3.
+
+`ReleaseActiveGrids` clears the spatial index, bounded ordering and contact
+pairs before it returns individual grids to the pool. An interrupted reset
+can therefore expose only part of the original state without publishing a
+world reset. The [named registration regression](../../tests/GridForge.Tests/Grids/GridRegistrationTests.cs)
+protects surviving names, unique geometry bindings and the released slot
+prefix on retry. It does not restore spatial/contact or voxel state.
+
+**Priority high.** Verify reset and deactivation with a released prefix, a
+partially cleaned grid and an untouched suffix. Define exception delivery so
+authoritative state, pool ownership, registrations, spatial queries and the
+published fence agree, including with a throwing sink. Verify synchronous
+callbacks, stamp reservations and retry before closing this issue.
 
 ## Performance Investigation Queue
 

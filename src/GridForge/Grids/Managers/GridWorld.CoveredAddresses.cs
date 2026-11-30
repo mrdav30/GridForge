@@ -274,14 +274,14 @@ public sealed partial class GridWorld
         out GridCoveredAddressCursor.BoundGeneration bound)
     {
         bound = default;
-        if (!BoundsTracker.TryGetValue(generation.ConfigurationKey, out ushort gridIndex)
-            || gridIndex != generation.GridIndex)
+        if (!ActiveGrids.IsAllocated(generation.GridIndex))
         {
             return false;
         }
 
-        VoxelGrid grid = ActiveGrids[gridIndex];
-        if (grid.SpawnToken != generation.GridSpawnToken
+        VoxelGrid grid = ActiveGrids[generation.GridIndex];
+        if (grid.Configuration.ToGridKey() != generation.ConfigurationKey
+            || grid.SpawnToken != generation.GridSpawnToken
             || grid.LastChangeSequence != generation.GridLastChangeSequence)
         {
             return false;

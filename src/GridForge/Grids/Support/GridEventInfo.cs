@@ -41,6 +41,12 @@ public readonly struct GridEventInfo
     /// </summary>
     public readonly GridConfiguration Configuration;
 
+    /// <summary>The resolved name captured by a world grid-add or grid-remove event. Other events carry null.</summary>
+    public readonly string? Name;
+
+    /// <summary>The signed priority captured by a world grid-add or grid-remove event. Other events carry zero.</summary>
+    public readonly int Priority;
+
     /// <summary>
     /// The per-grid version recorded when the notification was raised.
     /// </summary>
@@ -153,6 +159,14 @@ public readonly struct GridEventInfo
         HasVoxelState = hasVoxelState;
         IsVoxelPresent = isVoxelPresent;
         ObstacleCount = obstacleCount;
+    }
+
+    internal GridEventInfo(GridWorld world, VoxelGrid grid, GridEventKind kind, GridChangeStamp stamp)
+        : this(world.SpawnToken, grid.GridIndex, grid.SpawnToken, grid.Configuration, grid.Version,
+            kind, affectedBoundsMin: grid.BoundsMin, affectedBoundsMax: grid.BoundsMax, changeStamp: stamp)
+    {
+        Name = grid.Name;
+        Priority = grid.Priority;
     }
 
     /// <summary>

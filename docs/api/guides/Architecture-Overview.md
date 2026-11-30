@@ -58,7 +58,7 @@ flowchart TD
 - active/inactive lifecycle for one world instance
 - that world's optional ordinary-lookup cell size
 - the active grid bucket
-- normalized bounds-and-topology duplicate tracking
+- ordinal registration names and a geometry-to-slot view for uniquely matching grids
 - the adaptive index used for coarse grid lookup
 - world versioning and grid-level events
 - a process-unique runtime world token
@@ -112,7 +112,7 @@ That is why `GridWorld` sits above everything else:
 ```text
 GridConfiguration
   -> GridWorld normalization and snapped bounds key
-  -> duplicate check
+  -> resolve registration name and check world-local uniqueness
   -> pooled VoxelGrid rent
   -> VoxelGrid.Initialize(...)
       -> topology-specific dimension calculation

@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using FixedMathSharp;
+using GridForge.Configuration;
 using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using SwiftCollections;
@@ -19,7 +20,7 @@ namespace GridForge.Grids;
 public sealed partial class GridWorld
 {
     private static readonly IComparer<VoxelGrid> BoundedGridOrder = Comparer<VoxelGrid>.Create(static (left, right) =>
-        GridCoveredAddressGeneration.CompareConfigurationKeys(left.Configuration.ToGridKey(), right.Configuration.ToGridKey()));
+        GridConfigurationKey.CompareRegistrations(left.Configuration.ToGridKey(), left.GridIndex, right.Configuration.ToGridKey(), right.GridIndex));
     private readonly SwiftSortedList<VoxelGrid> _boundedGrids = new(BoundedGridOrder);
 
     /// <summary>Collects covered physical voxels under a work and output limit.</summary>

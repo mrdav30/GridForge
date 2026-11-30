@@ -71,7 +71,7 @@ public sealed partial class GridWorld : IDisposable
     public SwiftSlotMap<VoxelGrid> ActiveGrids { get; }
 
     /// <summary>
-    /// Dictionary mapping exact grid configuration keys to grid indices to prevent duplicate grids.
+    /// Maps each normalized geometry shared by exactly one resident registration to its slot. Absent and ambiguous keys are omitted.
     /// </summary>
     /// <value>World-owned live mutable storage, exposed for inspection. Do not modify it directly: use world registration/removal methods so spatial indexing, identity, versions, and events remain coherent. Reset clears the storage; borrowed grid references can then be pooled and reused.</value>
     public SwiftDictionary<GridConfigurationKey, ushort> BoundsTracker { get; }
@@ -132,6 +132,9 @@ public sealed partial class GridWorld : IDisposable
     private ulong[]? _boundaryContactSourceWords;
     private ulong[]? _boundaryContactSourceSummaryWords;
     private int _boundaryContactSourceSummaryLength;
+    private readonly SwiftDictionary<string, ushort> _gridSlotsByName =
+        new(SwiftDictionary<string, ushort>.DefaultCapacity, StringComparer.Ordinal);
+    private SwiftDictionary<GridConfigurationKey, (int Count, int SlotXor)>? _sharedGeometry;
     private long _gridGenerationCounter;
     private ulong _changeSequence;
     private ulong _publishedChangeSequence;
@@ -426,6 +429,8 @@ public sealed partial class GridWorld : IDisposable
         _spatialIndex.Clear();
         ReleaseBoundaryContactPairs();
         _boundedGrids.Clear();
+        _gridSlotsByName.Clear();
+        _sharedGeometry?.Clear();
 
         if (!publishClears)
         {
@@ -433,8 +438,30 @@ public sealed partial class GridWorld : IDisposable
             foreach (VoxelGrid grid in ActiveGrids)
                 grid.SuppressTeardownObstacleClears = true;
         }
-        foreach (VoxelGrid grid in ActiveGrids)
-            Pools.GridPool.Release(grid);
+        int slot = 0;
+        try
+        {
+            for (; slot < ActiveGrids.PeakCount; slot++)
+            {
+                if (ActiveGrids.TryGetValue(slot, out VoxelGrid grid))
+                    Pools.GridPool.Release(grid);
+            }
+        }
+        catch
+        {
+            // A host diagnostic can throw during partition cleanup. Previous slots have
+            // already returned to the pool; keep the current and remaining registrations
+            // addressable by name, and never release the completed prefix again on retry.
+            for (int released = 0; released < slot; released++)
+                ActiveGrids.TryRemoveAt(released);
+            BoundsTracker.Clear();
+            foreach (VoxelGrid survivor in ActiveGrids)
+            {
+                _gridSlotsByName.Add(survivor.Name!, survivor.GridIndex);
+                AddGeometryMember(survivor.Configuration.ToGridKey(), survivor.GridIndex);
+            }
+            throw;
+        }
 
         ActiveGrids.Clear();
         BoundsTracker.Clear();
@@ -512,7 +539,24 @@ public sealed partial class GridWorld : IDisposable
     public bool TryCaptureNavigationBaseline(
         GridConfigurationKey configurationKey,
         ReadOnlySpan<VoxelIndex> requestedVoxels,
-        out GridNavigationBaseline? baseline)
+        out GridNavigationBaseline? baseline) =>
+        TryCaptureNavigationBaseline(null, configurationKey, requestedVoxels, out baseline);
+
+    /// <summary>Captures a resident registration by its ordinal name and expected normalized geometry.</summary>
+    /// <param name="name">The resolved name of the requested registration.</param>
+    /// <param name="configurationKey">The expected normalized geometry key.</param>
+    /// <param name="requestedVoxels">Strictly ascending, unique local addresses.</param>
+    /// <param name="baseline">The captured generation and states on success, otherwise null.</param>
+    /// <returns>True when the active registration matches and all requested addresses are valid.</returns>
+    public bool TryCaptureNamedNavigationBaseline(string name, GridConfigurationKey configurationKey,
+        ReadOnlySpan<VoxelIndex> requestedVoxels, out GridNavigationBaseline? baseline)
+    {
+        ChronicleGuard.ThrowIfNull(name, nameof(name));
+        return TryCaptureNavigationBaseline(name, configurationKey, requestedVoxels, out baseline);
+    }
+
+    private bool TryCaptureNavigationBaseline(string? name, GridConfigurationKey configurationKey,
+        ReadOnlySpan<VoxelIndex> requestedVoxels, out GridNavigationBaseline? baseline)
     {
         baseline = null;
         if (!IsActive)
@@ -521,14 +565,14 @@ public sealed partial class GridWorld : IDisposable
         if (Volatile.Read(ref _navigationMaintenanceOwnerThreadId)
             == Environment.CurrentManagedThreadId)
         {
-            return TryCaptureNavigationBaselineCore(configurationKey, requestedVoxels, out baseline);
+            return TryCaptureNavigationBaselineCore(name, configurationKey, requestedVoxels, out baseline);
         }
 
         _gridLock.EnterReadLock();
         try
         {
             lock (ChangeSyncRoot)
-                return TryCaptureNavigationBaselineCore(configurationKey, requestedVoxels, out baseline);
+                return TryCaptureNavigationBaselineCore(name, configurationKey, requestedVoxels, out baseline);
         }
         finally
         {
@@ -543,7 +587,7 @@ public sealed partial class GridWorld : IDisposable
     /// </summary>
     /// <param name="maintenance">The non-mutating maintenance callback to execute.</param>
     /// <remarks>
-    /// The callback may call <see cref="TryCaptureNavigationBaseline"/> without lock recursion.
+    /// The callback may call <see cref="TryCaptureNavigationBaseline(GridConfigurationKey, ReadOnlySpan{VoxelIndex}, out GridNavigationBaseline)"/> without lock recursion.
     /// It must not mutate this world, wait for code that may mutate this world, or retain live
     /// grid/voxel references beyond the callback. A thread publishing this world's committed changes
     /// cannot enter maintenance, including from a partition cleanup callback before delivery begins.
@@ -1199,22 +1243,28 @@ public sealed partial class GridWorld : IDisposable
     }
 
     private bool TryCaptureNavigationBaselineCore(
+        string? name,
         GridConfigurationKey configurationKey,
         ReadOnlySpan<VoxelIndex> requestedVoxels,
         out GridNavigationBaseline? baseline)
     {
         Debug.Assert(Monitor.IsEntered(ChangeSyncRoot));
         baseline = null;
-        if (!BoundsTracker.TryGetValue(configurationKey, out ushort gridIndex))
+        ushort slot;
+        if (name == null)
+        {
+            if (!BoundsTracker.TryGetValue(configurationKey, out slot))
+                return false;
+        }
+        else if (!_gridSlotsByName.TryGetValue(name, out slot)
+            || ActiveGrids[slot].Configuration.ToGridKey() != configurationKey)
         {
             return false;
         }
 
-        VoxelGrid grid = ActiveGrids[gridIndex];
+        VoxelGrid grid = ActiveGrids[slot];
         if (!AreNavigationBaselineAddressesValid(grid, requestedVoxels))
-        {
             return false;
-        }
 
         NavigationBaselineVoxelState[] states = new NavigationBaselineVoxelState[requestedVoxels.Length];
         for (int i = 0; i < requestedVoxels.Length; i++)
@@ -1263,7 +1313,7 @@ public sealed partial class GridWorld : IDisposable
     /// <returns>True if the grid was added; otherwise false.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryAddGrid(GridConfiguration configuration, out ushort allocatedIndex) =>
-        TryAddGridCore(configuration, null, null, out allocatedIndex);
+        TryRegisterGrid(new GridRegistrationDefinition(configuration), out allocatedIndex);
 
     /// <summary>
     /// Adds a new grid to this world and materializes the supplied sparse voxel indices when sparse storage is configured.
@@ -1278,7 +1328,7 @@ public sealed partial class GridWorld : IDisposable
         GridConfiguration configuration,
         IEnumerable<VoxelIndex>? configuredVoxels,
         out ushort allocatedIndex) =>
-        TryAddGridCore(configuration, configuredVoxels, null, out allocatedIndex);
+        TryRegisterGrid(new GridRegistrationDefinition(configuration), configuredVoxels, out allocatedIndex);
 
     /// <summary>
     /// Adds a new grid to this world and materializes true cells from the supplied sparse voxel mask when sparse storage is configured.
@@ -1293,17 +1343,62 @@ public sealed partial class GridWorld : IDisposable
         GridConfiguration configuration,
         bool[,,]? configuredVoxels,
         out ushort allocatedIndex) =>
-        TryAddGridCore(configuration, null, configuredVoxels, out allocatedIndex);
+        TryRegisterGrid(new GridRegistrationDefinition(configuration), configuredVoxels, out allocatedIndex);
+
+    /// <summary>Registers one immutable definition. A missing name is derived from normalized geometry and priority.</summary>
+    /// <param name="definition">The authored version-one definition.</param>
+    /// <param name="allocatedIndex">The new slot on success. A valid duplicate name reports the incumbent slot when the active world has capacity. Other rejections report UInt16.MaxValue.</param>
+    /// <returns>True when this call registered a new grid.</returns>
+    /// <exception cref="OverflowException">An otherwise admissible add cannot publish its change stamp.</exception>
+    public bool TryRegisterGrid(GridRegistrationDefinition definition, out ushort allocatedIndex) =>
+        TryAddGridCore(definition, null, null, out allocatedIndex);
+
+    /// <summary>Registers a definition with caller-supplied sparse voxel indices. Dense storage ignores the indices.</summary>
+    /// <param name="definition">The authored version-one definition.</param>
+    /// <param name="configuredVoxels">Sparse local addresses to materialize.</param>
+    /// <param name="allocatedIndex">The new slot on success. A valid duplicate name reports the incumbent slot when the active world has capacity. Other rejections report UInt16.MaxValue.</param>
+    /// <returns>True when this call registered a new grid.</returns>
+    /// <exception cref="OverflowException">An otherwise admissible add cannot publish its change stamp.</exception>
+    public bool TryRegisterGrid(GridRegistrationDefinition definition, IEnumerable<VoxelIndex>? configuredVoxels, out ushort allocatedIndex) =>
+        TryAddGridCore(definition, configuredVoxels, null, out allocatedIndex);
+
+    /// <summary>Registers a definition with a sparse local occupancy mask. Dense storage ignores the mask.</summary>
+    /// <param name="definition">The authored version-one definition.</param>
+    /// <param name="configuredVoxels">The grid-sized mask of physical sparse addresses.</param>
+    /// <param name="allocatedIndex">The new slot on success. A valid duplicate name reports the incumbent slot when the active world has capacity. Other rejections report UInt16.MaxValue.</param>
+    /// <returns>True when this call registered a new grid.</returns>
+    /// <exception cref="OverflowException">An otherwise admissible add cannot publish its change stamp.</exception>
+    public bool TryRegisterGrid(GridRegistrationDefinition definition, bool[,,]? configuredVoxels, out ushort allocatedIndex) =>
+        TryAddGridCore(definition, null, configuredVoxels, out allocatedIndex);
+
+    /// <summary>Resolves the current resident registration by its exact ordinal name, including hidden grids.</summary>
+    /// <param name="name">The requested resolved name.</param>
+    /// <param name="grid">The borrowed resident grid on success, otherwise null.</param>
+    /// <returns>True when the name currently belongs to a grid in this world.</returns>
+    public bool TryGetNamedGrid(string? name, out VoxelGrid? grid)
+    {
+        lock (ChangeSyncRoot)
+        {
+            if (name != null && _gridSlotsByName.TryGetValue(name, out ushort slot))
+            {
+                grid = ActiveGrids[slot];
+                return true;
+            }
+            grid = null;
+            return false;
+        }
+    }
 
     private bool TryAddGridCore(
-        GridConfiguration configuration,
+        GridRegistrationDefinition definition,
         IEnumerable<VoxelIndex>? configuredVoxels,
         bool[,,]? configuredVoxelMask,
         out ushort allocatedIndex)
     {
         allocatedIndex = ushort.MaxValue;
 
-        if (!configuration.TryNormalize(out NormalizedGridConfiguration descriptor))
+        if (!definition.Configuration.TryNormalize(out NormalizedGridConfiguration descriptor)
+            || definition.Version != 1 || (definition.Name != null && string.IsNullOrWhiteSpace(definition.Name)))
             return false;
 
         if (!TryPrepareConfiguredVoxels(
@@ -1332,7 +1427,11 @@ public sealed partial class GridWorld : IDisposable
         {
             lock (ChangeSyncRoot)
             {
-                if (!CanAddGrid() || TryFindExistingGridUnsafe(boundsKey, out allocatedIndex))
+                if (!CanAddGrid())
+                    return false;
+
+                string name = definition.ResolveName(boundsKey);
+                if (TryFindExistingGridUnsafe(name, out allocatedIndex))
                     return false;
 
                 EnsureChangeStampAvailable();
@@ -1340,9 +1439,10 @@ public sealed partial class GridWorld : IDisposable
                 newGrid = Pools.GridPool.Rent();
 
                 allocatedIndex = (ushort)ActiveGrids.Add(newGrid);
-                BoundsTracker.Add(boundsKey, allocatedIndex);
+                _gridSlotsByName.Add(name, allocatedIndex);
+                AddGeometryMember(boundsKey, allocatedIndex);
 
-                newGrid.Initialize(this, allocatedIndex, gridGeneration, descriptor, preparedVoxels);
+                newGrid.Initialize(this, allocatedIndex, gridGeneration, descriptor, preparedVoxels, name, definition.Priority);
                 UpdateMaxTopologyCellEdge(newGrid.Topology.MaxCellEdge);
                 RegisterGrid(newGrid, allocatedIndex);
                 bool indexed = _boundedGrids.TryAddUnique(newGrid);
@@ -1397,7 +1497,8 @@ public sealed partial class GridWorld : IDisposable
                 UnregisterGrid(gridToRemove, removeIndex);
                 bool removed = _boundedGrids.Remove(gridToRemove);
                 Debug.Assert(removed);
-                BoundsTracker.Remove(gridToRemove.Configuration.ToGridKey());
+                _gridSlotsByName.Remove(gridToRemove.Name!);
+                RemoveGeometryMember(gridToRemove.Configuration.ToGridKey(), removeIndex);
                 ActiveGrids.RemoveAt(removeIndex);
                 RecalculateMaxTopologyCellEdgeIfNeeded(removedMaxCellEdge);
 
@@ -1634,16 +1735,51 @@ public sealed partial class GridWorld : IDisposable
         MaxTopologyCellEdge = maxCellEdge;
     }
 
-    private bool TryFindExistingGridUnsafe(GridConfigurationKey boundsKey, out ushort allocatedIndex)
+    private bool TryFindExistingGridUnsafe(string name, out ushort allocatedIndex)
     {
-        if (BoundsTracker.TryGetValue(boundsKey, out allocatedIndex))
+        if (_gridSlotsByName.TryGetValue(name, out allocatedIndex))
         {
-            GridForgeLogger.Channel.Warn($"A grid with these bounds has already been allocated.");
+            GridForgeLogger.Channel.Warn($"A grid with the name '{name}' has already been allocated.");
             return true;
         }
 
         allocatedIndex = ushort.MaxValue;
         return false;
+    }
+
+    // Ambiguous geometries need only a count and the XOR of their distinct slot IDs:
+    // removing members in any order leaves the remaining ID when the count returns to one.
+    private void AddGeometryMember(GridConfigurationKey key, ushort slot)
+    {
+        if (_sharedGeometry != null && _sharedGeometry.TryGetValue(key, out var group))
+        {
+            _sharedGeometry[key] = (group.Count + 1, group.SlotXor ^ slot);
+            return;
+        }
+
+        if (BoundsTracker.Add(key, slot))
+            return;
+
+        ushort existing = BoundsTracker[key];
+        BoundsTracker.Remove(key);
+        _sharedGeometry ??= new SwiftDictionary<GridConfigurationKey, (int, int)>();
+        _sharedGeometry.Add(key, (2, existing ^ slot));
+    }
+
+    private void RemoveGeometryMember(GridConfigurationKey key, ushort slot)
+    {
+        if (BoundsTracker.Remove(key))
+            return;
+
+        var group = _sharedGeometry![key];
+        int remaining = group.SlotXor ^ slot;
+        if (group.Count == 2)
+        {
+            _sharedGeometry.Remove(key);
+            BoundsTracker.Add(key, (ushort)remaining);
+        }
+        else
+            _sharedGeometry[key] = (group.Count - 1, remaining);
     }
 
     private void RegisterGrid(VoxelGrid newGrid, ushort allocatedIndex)
@@ -2508,14 +2644,11 @@ public sealed partial class GridWorld : IDisposable
         {
             ushort candidateIndex = gridList[index];
             VoxelGrid candidateGrid = ActiveGrids[candidateIndex];
-            if (candidateGrid.IsInBounds(position))
-            {
+            if ((outGrid == null || candidateGrid.TakesPrecedenceOver(outGrid)) && candidateGrid.IsInBounds(position))
                 outGrid = candidateGrid;
-                return true;
-            }
         }
 
-        return false;
+        return outGrid != null;
     }
 
     private void TryAddOverlappingGrid(
@@ -2552,17 +2685,7 @@ public sealed partial class GridWorld : IDisposable
         GridChangeStamp changeStamp)
     {
         grid.LastChangeSequence = changeStamp.Sequence;
-        return new GridEventInfo(
-            SpawnToken,
-            grid.GridIndex,
-            grid.SpawnToken,
-            grid.Configuration,
-            grid.Version,
-            changeKind,
-            default,
-            grid.BoundsMin,
-            grid.BoundsMax,
-            changeStamp);
+        return new GridEventInfo(this, grid, changeKind, changeStamp);
     }
 
     internal GridEventInfo CreateGridEventInfo(

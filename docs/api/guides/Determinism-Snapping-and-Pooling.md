@@ -29,7 +29,7 @@ snaps them during registration.
 That snapped result affects:
 
 - grid dimensions
-- duplicate grid detection
+- canonical unnamed registration identity (geometry and priority)
 - world-space containment tests
 - tracer coverage
 - blocker coverage

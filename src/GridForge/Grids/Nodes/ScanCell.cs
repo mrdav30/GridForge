@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Threading;
 using FixedMathSharp;
 using GridForge.Spatial;
+using GridForge.Grids.Topology;
 using SwiftCollections;
 using SwiftCollections.Utility;
 
@@ -296,18 +297,21 @@ public class ScanCell
     /// <summary>
     /// Appends typed occupants within the squared radius to caller-owned storage without LINQ.
     /// </summary>
-    internal void AddOccupantsWithinRadiusTo<T>(
+    internal void AddTypedOccupantsWithinRadiusTo<T>(
         SwiftList<T> results,
         Vector3d position,
         Fixed64 squaredRadius,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant
+        Func<byte, bool>? groupCondition = null,
+        SwiftHashSet<WorldVoxelIndex>? hidden = null) where T : IVoxelOccupant
     {
         if (_voxelOccupants == null)
             return;
 
         foreach (var kvp in _voxelOccupants)
         {
+            if (hidden != null && hidden.Contains(kvp.Key))
+                continue;
             SwiftSlotMap<OccupantEntry> bucket = kvp.Value;
             foreach (OccupantEntry entry in bucket)
             {
@@ -324,13 +328,14 @@ public class ScanCell
     /// <summary>
     /// Appends typed occupants within the XZ squared radius on the selected local Y voxel layer.
     /// </summary>
-    internal void AddOccupantsWithinRadius2dTo<T>(
+    internal void AddTypedOccupantsWithinRadius2dTo<T>(
         SwiftList<T> results,
         Vector3d position,
         int localLayerY,
         Fixed64 squaredRadius,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant
+        Func<byte, bool>? groupCondition = null,
+        SwiftHashSet<WorldVoxelIndex>? hidden = null) where T : IVoxelOccupant
     {
         if (_voxelOccupants == null)
             return;
@@ -340,6 +345,8 @@ public class ScanCell
             if (kvp.Key.VoxelIndex.y != localLayerY)
                 continue;
 
+            if (hidden != null && hidden.Contains(kvp.Key))
+                continue;
             SwiftSlotMap<OccupantEntry> bucket = kvp.Value;
             foreach (OccupantEntry entry in bucket)
             {
@@ -353,6 +360,34 @@ public class ScanCell
                     results.Add(typedOccupant);
                 }
             }
+        }
+    }
+
+    internal void CollectHiddenRegistrations(GridWorld world, Vector3d min, Vector3d max, bool composed,
+        GridScanScratch scratch, bool planar, Fixed64 layerY)
+    {
+        if (_voxelOccupants == null)
+            return;
+
+        VoxelGrid grid = world.ActiveGrids[GridIndex];
+        int layer = planar ? GridScanManager.GetScanCellLocalLayerY(world, this, layerY) : -1;
+        foreach (var registration in _voxelOccupants)
+        {
+            WorldVoxelIndex address = registration.Key;
+            if (planar && address.VoxelIndex.y != layer)
+                continue;
+
+            Vector3d center = grid.GetWorldPosition(address.VoxelIndex);
+            SwiftList<ushort> candidates = scratch.CandidateGrids;
+            bool needsOwner = composed;
+            if (Vector3d.Clamp(center, min, max) != center)
+            {
+                candidates = scratch.RemoteCandidates;
+                TopologyVoxelAabb cell = TopologyVoxelAabb.FromIndex(grid, address.VoxelIndex);
+                needsOwner = world.CollectCellCompositionCandidates(cell.Min, cell.Max, candidates);
+            }
+            if (needsOwner && world.ResolveCellOwner(grid, center, candidates) != grid)
+                scratch.Hide(address);
         }
     }
 

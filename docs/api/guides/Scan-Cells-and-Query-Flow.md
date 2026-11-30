@@ -7,6 +7,11 @@ whole-grid scans.
 If voxels are the primary cell model, scan cells are the query acceleration
 overlay built on top of that model.
 
+Use `ScanEffectiveRadiusInto` for priority-aware world scans. It filters
+registered voxel addresses within each touched scan cell, then applies
+the normal distance test. `ScanRadiusInto` scans resident registrations.
+[Named grids and overlap](World-Changes-and-Composition.md#named-grids-and-overlap)
+
 ## Why Scan Cells Exist
 
 A pure voxel-by-voxel occupant scan does not scale well. Many queries only need

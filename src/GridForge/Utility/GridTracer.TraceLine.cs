@@ -195,7 +195,7 @@ public static partial class GridTracer
         return (min, max);
     }
 
-    private static (Vector3d min, Vector3d max) ExpandOrderedBounds(
+    internal static (Vector3d min, Vector3d max) ExpandOrderedBounds(
         Vector3d min,
         Vector3d max,
         Fixed64 expansion)
@@ -279,7 +279,8 @@ public static partial class GridTracer
         Fixed64? padding,
         bool includeEnd,
         SwiftList<Voxel> voxels,
-        SwiftHashSet<Voxel> voxelRedundancyCheck)
+        SwiftHashSet<Voxel> voxelRedundancyCheck,
+        SwiftList<ushort>? owners = null)
     {
         if (!TryClipTraceSegmentToGrid(
             currentGrid,
@@ -300,7 +301,8 @@ public static partial class GridTracer
             padding,
             includeEnd || segmentEndsBeforeGlobalEnd,
             voxels,
-            voxelRedundancyCheck);
+            voxelRedundancyCheck,
+            owners);
     }
 
     private static void AddTraceLineGridVoxels(
@@ -310,7 +312,8 @@ public static partial class GridTracer
         Fixed64? padding,
         bool includeEnd,
         SwiftList<Voxel> voxelList,
-        SwiftHashSet<Voxel> voxelRedundancyCheck)
+        SwiftHashSet<Voxel> voxelRedundancyCheck,
+        SwiftList<ushort>? owners = null)
     {
         if (currentGrid.Topology.Kind == GridTopologyKind.HexPrism)
         {
@@ -335,14 +338,11 @@ public static partial class GridTracer
                     plan.TraceStart.Y + plan.StepY * i,
                     plan.TraceStart.Z + plan.StepZ * i));
 
-            if (!currentGrid.TryGetVoxel(tracePos, out Voxel? voxel) || voxelRedundancyCheck.Add(voxel!) != true)
-                continue;
-
-            voxelList.Add(voxel!);
+            AddLineSample(currentGrid, tracePos, voxelList, voxelRedundancyCheck, owners);
         }
 
         if (includeEnd)
-            AddTraceVoxelByPosition(currentGrid, end, voxelList, voxelRedundancyCheck);
+            AddLineSample(currentGrid, currentGrid.FloorToGrid(end), voxelList, voxelRedundancyCheck, owners);
     }
 
     private static void AddHexTraceLineGridVoxels(
@@ -534,17 +534,15 @@ public static partial class GridTracer
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AddTraceVoxelByPosition(
-        VoxelGrid grid,
-        Vector3d position,
-        SwiftList<Voxel> voxelList,
-        SwiftHashSet<Voxel> voxelRedundancyCheck)
+    private static void AddLineSample(VoxelGrid grid, Vector3d center, SwiftList<Voxel> results,
+        SwiftHashSet<Voxel> seen, SwiftList<ushort>? owners)
     {
-        if (grid.TryGetVoxel(grid.FloorToGrid(position), out Voxel? voxel)
-            && voxelRedundancyCheck.Add(voxel!))
-        {
-            voxelList.Add(voxel!);
-        }
+        // The rectangular sampler has already clamped this center to the source lattice.
+        if (owners != null)
+            grid = grid.World!.ResolveCellOwner(grid, center, owners);
+
+        if (grid.TryGetVoxel(center, out Voxel? voxel) && seen.Add(voxel!))
+            results.Add(voxel!);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

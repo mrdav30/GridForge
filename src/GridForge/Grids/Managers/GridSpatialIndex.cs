@@ -26,6 +26,10 @@ internal sealed class GridSpatialIndex
     private readonly SwiftFixedBVH<ushort> _contactEnvelopes;
     private readonly SwiftHashSet<ushort> _contactEnvelopeSlots;
 
+    internal int ContactEnvelopeCount => _contactEnvelopeSlots.Count;
+
+    internal bool HasContactEnvelope(ushort slot) => _contactEnvelopeSlots.Contains(slot);
+
     internal GridSpatialIndex(int cellSize)
         : this(cellSize, DefaultHashCellBudget)
     {

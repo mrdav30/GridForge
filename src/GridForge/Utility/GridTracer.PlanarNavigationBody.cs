@@ -14,6 +14,7 @@ using SwiftCollections;
 
 namespace GridForge.Utility;
 
+/// <content>Traces a planar navigation body across selected grid layers using caller-owned buffers.</content>
 public static partial class GridTracer
 {
     /// <summary>Writes bounded native planar upright-capsule coverage for one immediate neighbor leg.</summary>

@@ -376,6 +376,69 @@ public static class GridScanManager
         AddRadiusOccupants2dTo(world, position, radius, layerY, results, scratch, occupantCondition, groupCondition);
     }
 
+    /// <summary>Collects typed occupants registered on effective cells in a world-space radius.</summary>
+    /// <param name="world">The owning world.</param>
+    /// <param name="position">Center of the search.</param>
+    /// <param name="radius">Search radius in world units.</param>
+    /// <param name="results">Cleared before the scan. Use IVoxelOccupant to include every type.</param>
+    /// <param name="scratch">Caller-owned reusable storage, exclusive for this call.</param>
+    /// <typeparam name="T">Occupant type to collect.</typeparam>
+    /// <exception cref="NotSupportedException">The search requires unsupported cell composition. Results remain empty.</exception>
+    public static void ScanEffectiveRadiusInto<T>(GridWorld world, Vector3d position, Fixed64 radius,
+        SwiftList<T> results, GridScanScratch scratch) where T : IVoxelOccupant =>
+        ScanEffectiveRadiusCore(world, position, radius, results, scratch, planar: false);
+
+    /// <summary>Collects typed occupants registered on effective cells within an XZ radius on the selected Y layer.</summary>
+    /// <param name="world">The owning world.</param>
+    /// <param name="position">Center in world XZ coordinates.</param>
+    /// <param name="radius">Search radius in world units.</param>
+    /// <param name="results">Cleared before the scan. Use IVoxelOccupant to include every type.</param>
+    /// <param name="scratch">Caller-owned reusable storage, exclusive for this call.</param>
+    /// <param name="layerY">World Y coordinate of the layer.</param>
+    /// <typeparam name="T">Occupant type to collect.</typeparam>
+    /// <exception cref="NotSupportedException">The search requires unsupported cell composition. Results remain empty.</exception>
+    public static void ScanEffectiveRadiusInto<T>(GridWorld world, Vector2d position, Fixed64 radius,
+        SwiftList<T> results, GridScanScratch scratch, Fixed64 layerY = default) where T : IVoxelOccupant =>
+        ScanEffectiveRadiusCore(world, GridPlane2d.ToWorld(position, layerY), radius, results, scratch, planar: true);
+
+    private static void ScanEffectiveRadiusCore<T>(GridWorld world, Vector3d center, Fixed64 radius,
+        SwiftList<T> results, GridScanScratch scratch, bool planar) where T : IVoxelOccupant
+    {
+        ChronicleGuard.ThrowIfNull(results, nameof(results));
+        ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
+        results.Clear();
+        if (world == null || !world.IsActive)
+            return;
+
+        Vector3d extent = new Vector3d(radius, planar ? Fixed64.Zero : radius, radius);
+        Vector3d first = center - extent;
+        Vector3d second = center + extent;
+        GridTracer.AddCoveredScanCellsTo(world, first, second, scratch.ScanCells, scratch);
+
+        // A registration elsewhere in a touched scan cell may have moved inside the
+        // radius. Determine visibility by its registered voxel before reading host positions.
+        SwiftHashSet<WorldVoxelIndex>? hidden = null;
+        if (world.ActiveGrids.Count > 1)
+        {
+            Vector3d min = Vector3d.Min(first, second);
+            Vector3d max = Vector3d.Max(first, second);
+            bool composed = world.CollectCellCompositionCandidates(min, max, scratch.CandidateGrids, sampled: true);
+            foreach (ScanCell cell in scratch.ScanCells)
+                cell.CollectHiddenRegistrations(world, min, max, composed, scratch, planar, center.Y);
+            hidden = scratch.HiddenRegistrations;
+        }
+
+        Fixed64 squaredRadius = radius * radius;
+        foreach (ScanCell cell in scratch.ScanCells)
+        {
+            if (planar)
+                cell.AddTypedOccupantsWithinRadius2dTo<T>(results, center, GetScanCellLocalLayerY(world, cell, center.Y), squaredRadius,
+                    hidden: hidden);
+            else
+                cell.AddTypedOccupantsWithinRadiusTo<T>(results, center, squaredRadius, hidden: hidden);
+        }
+    }
+
     #endregion
 
     #region Occupant Registration & Retrieval
@@ -847,7 +910,7 @@ public static class GridScanManager
             {
                 ScanCell scanCell = scanCells[i];
                 if (scanCell.IsOccupied)
-                    scanCell.AddOccupantsWithinRadiusTo(results, position, squaredRadius, occupantCondition, groupCondition);
+                    scanCell.AddTypedOccupantsWithinRadiusTo(results, position, squaredRadius, occupantCondition, groupCondition);
             }
         }
         finally
@@ -879,7 +942,7 @@ public static class GridScanManager
             {
                 ScanCell scanCell = scanCells[i];
                 if (scanCell.IsOccupied)
-                    scanCell.AddOccupantsWithinRadius2dTo(
+                    scanCell.AddTypedOccupantsWithinRadius2dTo(
                         results,
                         center,
                         GetScanCellLocalLayerY(world, scanCell, layerY),
@@ -913,7 +976,7 @@ public static class GridScanManager
         {
             ScanCell scanCell = scratch.ScanCells[i];
             if (scanCell.IsOccupied)
-                scanCell.AddOccupantsWithinRadiusTo(results, position, squaredRadius, occupantCondition, groupCondition);
+                scanCell.AddTypedOccupantsWithinRadiusTo(results, position, squaredRadius, occupantCondition, groupCondition);
         }
     }
 
@@ -938,7 +1001,7 @@ public static class GridScanManager
         {
             ScanCell scanCell = scratch.ScanCells[i];
             if (scanCell.IsOccupied)
-                scanCell.AddOccupantsWithinRadius2dTo(
+                scanCell.AddTypedOccupantsWithinRadius2dTo(
                     results,
                     center,
                     GetScanCellLocalLayerY(world, scanCell, layerY),
@@ -948,7 +1011,7 @@ public static class GridScanManager
         }
     }
 
-    private static int GetScanCellLocalLayerY(
+    internal static int GetScanCellLocalLayerY(
         GridWorld world,
         ScanCell scanCell,
         Fixed64 layerY)

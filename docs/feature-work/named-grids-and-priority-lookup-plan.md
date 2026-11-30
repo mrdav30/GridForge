@@ -4,10 +4,12 @@
 
 ## Purpose And Status
 
-**Phase 0 complete on local develop, 2026-11-30. Phase 1 is next.**
-The current library still selects containing grids by live slot and rejects a
-second registration with the same geometry key. The [phase 0 evidence](#phase-0--settle-and-prove-the-contract)
-separates those measured behaviors from the selected contracts for implementation.
+**Phase 1 implemented on local develop, 2026-11-30.** The
+[phase 0 evidence](#phase-0--settle-and-prove-the-contract) records the original
+slot-first, geometry-unique baseline. The
+[first production slice](#phase-1--one-named-configuration-and-composed-core-slice)
+adds named registrations, priority-first point queries and explicit effective
+line, bounds and radius queries. Phase 2 covers movement proofs and navigation.
 The [live exit fixture](done/grid-coordinate-ranges-and-sectors-plan.md#overlap-at-the-live-exit)
 is the streamed integration case.
 
@@ -93,6 +95,8 @@ give the overlapping layers distinct priorities. Revisit the tie-break here
 if equal-priority content must also preserve its winner across load orders.
 
 ## Existing Owners And Required Changes
+
+This inventory records the phase 0 baseline. See the phase 1 results below for the implemented contracts.
 
 | Owner                                                                                                                                                                                                                                                              | Current behavior                                                                           | Planning consequence                                                                                                                             |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -407,26 +411,139 @@ alone cannot establish a speedup for a three-result composed query.
 
 ### Phase 1 — One Named Configuration And Composed Core Slice
 
-- [ ] Implement immutable definitions, unique Name admission/routing and
+- [x] Implement immutable definitions, unique Name admission/routing and
       unambiguous registration/binding identity. Verify add/remove/reset/pool
       reuse and failed replacement without publishing stale Names or priorities.
-- [ ] Route persistent blockers and Gravitas partition registration **and candidate
+- [x] Route persistent blockers and Gravitas partition registration **and candidate
       discovery** (including mixed queries) through explicit all-resident coverage
       before switching their shared tracer defaults. Keep composed paths separate
       until those callers are verified.
-- [ ] Prove one shared winner authority through point aliases and the selected
+- [x] Prove one shared winner authority through point aliases and the selected
       aligned line/bounds/scan paths. Preserve explicit resident access and
       distinct closest-query semantics unless deliberately revised.
-- [ ] Add focused production regressions, then obtain independent first-slice
+- [x] Add focused production regressions, then obtain independent first-slice
       review of geometry, ordering, callbacks, memory, runtime growth and
       superseded paths. Point-only success does not complete this feature.
 
+#### Production behavior
+
+- `GridRegistrationDefinition` wraps the existing serialized configuration in
+  a versioned envelope. Bare configurations retain their original readers and
+  register at priority zero. Omitted names derive once from normalized geometry
+  and priority. Ordinal lookup, duplicate rejection and geometry-only uniqueness
+  are indexed under the world lock. Geometry-only navigation capture fails for
+  an ambiguous key. Named capture requires both the name and expected key.
+  Bounded address generations order equal keys by live slot and validate the
+  retained generation and owning world on continuation.
+- A containing point selects the highest priority, then the lowest live slot.
+  Presence is checked on that grid. Removing the winner reveals resident data.
+  Closest queries keep their distance and tie contracts.
+- Caller-owned effective line, box and radius paths support planar and 3D
+  queries. At a shared cell they emit only the selected layer. Scans use each
+  occupant's registered address for visibility, then its current position for
+  the radius. Incompatible overlapping cell geometry can raise
+  `NotSupportedException` before output. Native sampling and endpoint rules
+  still apply. See the [query guide](../api/guides/World-Changes-and-Composition.md).
+- The existing unqualified multi-cell families retain resident behavior during
+  migration. Persistent blockers and Gravitas partition membership and candidate
+  discovery explicitly request resident coverage. Trailblazer's bounded change
+  ingress stores the geometry and identity fields it consumes and releases
+  lifecycle names. Future name-aware binding needs its own retained-memory contract.
+- Review regressions exercise out-of-radius registrations whose occupants moved
+  into range, padded and reversed sampled lines and incompatible overlap far from
+  the query in a world containing a large grid. Interrupted reset cleanup also
+  preserves the new registration indexes. An existing spatial-index failure
+  when a diagnostic sink throws during teardown is tracked as
+  [GF-Issue-022](issue-tracker.md#gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown).
+
+#### Cost and verification
+
+Registration was measured over 64 distinct empty sparse singleton positions,
+41 warmed batches of 128 add/remove cycles, two launches per variant with
+tiering disabled. The original median was 1.47–1.52 µs and 336 B/cycle.
+A derived name cost 1.87–1.96 µs and averaged 518 B/cycle. Reusing an authored
+name cost 1.61–1.69 µs and 336 B/cycle. A cycle adding and removing three
+explicitly named coincident grids measured 6.01–6.32 µs and 640 B. At 256 live
+empty grids, retained bytes were 273,408 originally, 283,512 with authored
+names and 330,528 with derived names. The eager name index keeps lookup
+independent of the resident grid count.
+
+The phase 0 core fixture was repeated in interleaved baseline/candidate
+processes (Release, Lean, Lean, Release). The ranges below are process medians
+in ns/query. Every warmed route allocated 0 B. One grid emitted three line,
+bounds and scan results. On three coincident grids, resident operations emitted
+nine and effective operations emitted three. For point queries the current
+winner is the highest priority. The previous implementation could stop on the
+first containing slot.
+
+| Query | One grid, original | One grid, phase 1 | Three grids, original | Three grids, phase 1 |
+| --- | ---: | ---: | ---: | ---: |
+| Point | 89–93 | 88–91 | 104–111 | 118–122 |
+| Resident line | 668–680 | 688–695 | 1,871–1,941 | 1,921–1,956 |
+| Effective line | — | 687–696 | — | 2,721–2,776 |
+| Resident bounds | 272–279 | 274–278 | 701–718 | 704–736 |
+| Effective bounds | — | 284–287 | — | 1,480–1,507 |
+| Resident radius scan | 430–443 | 430–454 | 1,201–1,217 | 1,175–1,197 |
+| Effective radius scan | — | 472–504 | — | 2,419–2,523 |
+
+Keeping the specialized untyped radius loop recovered the original ordinary
+scan timing. A box over 512 disjoint singletons (three units apart) measured
+86.23–86.82 µs resident and 96.79–98.30 µs effective. The contact index
+had no incident pairs to compare across those 512 grids. Genuinely dense
+overlap can still require pairwise checks. Core GridForge SHA-256 prefixes
+were `109D4E1E967D/A51ED259DD77` originally and
+`0EE6000B2163/A2473D5A3683` for the measured change (Release/Lean).
+
+On the same containing-frame fixtures as phase 0, two paired launches per
+variant produced these ranges of median frame times. Units are microseconds.
+
+| Consumer | Layout | Original | Phase 1 | Warm bytes/frame |
+| --- | --- | ---: | ---: | ---: |
+| Gravitas Release | Ordinary / overlapping | 13.08–13.24 / 15.43–15.49 | 13.02–13.13 / 15.37–15.56 | 0 |
+| Gravitas Lean | Ordinary / overlapping | 13.10–13.40 / 15.42–15.67 | 12.97–13.15 / 15.28–15.65 | 0 |
+| Trailblazer Release | Ordinary / overlapping | 2.184–2.197 / 2.192–2.203 | 2.192–2.253 / 2.219–2.269 | 32 |
+| Trailblazer Lean | Ordinary / overlapping | 2.092–2.239 / 2.164–2.212 | 2.127–2.312 / 2.161–2.403 | 32 |
+
+Physics retained 25/35 resident references and both surface hits at X=1.5.
+The pinned navigator retained its lower-grid ticket through the seam and
+invalidated a stale guide. These tests exercise resident physics and pinned
+navigation. Tail timings varied, including a 6.831 µs Lean navigation p95
+in one launch and 2.350 µs in reverse order.
+
+All six working copies were on develop, with GridForge changes over
+`03487c004b6e` and the same sibling revisions as the phase 0 source record.
+The compatibility edits are in Trailblazer and Gravitas. Use local sources and
+the serial build flags above. Coordinate consumer CI source pins after the
+provider changes land. Windows source validation produced these results.
+
+- Both GridForge targets built in Release and ReleaseLean with zero warnings.
+  Both net10.0 suites passed 1,524 tests, with 100% reported line and branch
+  coverage and all 1,262 executable methods covered in each. Debug passed
+  1,521 tests. The Release DocFX build passed with warnings treated as errors.
+- Gravitas passed 8,577 Release and 8,500 Lean tests and strict coverage in
+  both. Its resident alias also built using the current package references and
+  the mixed-dimension regression passed there.
+- Trailblazer passed 3,783/3,788 Release and 3,669/3,674 Lean. The same five
+  limit fixtures fail during grid admission against the phase 0 binaries. See
+  Trailblazer's `TRB-Issue-163`. All 15 focused ingress tests passed in each
+  variant. A 65,536-character name stayed alive across queued add/remove events
+  with the old ingress. The revised ingress released the name while preserving
+  both geometry-bound events and their stamps. Both Trailblazer package builds
+  also compiled against published GridForge 10.1.0 dependencies.
+
 ### Phase 2 — Integrate Effective Coverage And Real Consumers
 
-- [ ] Carry the selected scope through bounded contact/body proofs and both
+- [ ] Audit remaining unqualified tracer and scan callers before adopting effective
+      defaults. Carry the selected scope through bounded contact/body proofs and both
       dimensional counterparts. Automatic composed proofs must honor opaque
       sparse holes and masking grids that lack semantic metadata. Preserve
       budgets and exact endpoint rules.
+- [ ] Prove a bridge over a sparse gap. Keep both banks walkable on the lower
+      grid, leave the middle address absent, then publish a higher-priority
+      walkable bridge cell at that address. World tracing should find the bridge.
+      Verify automatic navigation can enter and leave it with the required
+      map, connectivity and body clearance, and that removal invalidates the
+      route. A navigator explicitly pinned to the lower grid still sees its gap.
 - [ ] Coordinate Trailblazer binding, occupancy/committed-cell/profile checks,
       immediate/scheduled acquisition and retained-proof continuation. No silent
       grid switch; use actual old identities for cleanup.

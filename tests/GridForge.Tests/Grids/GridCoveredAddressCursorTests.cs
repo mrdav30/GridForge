@@ -42,10 +42,9 @@ public sealed class GridCoveredAddressCursorTests
             Assert.True(later.CompareTo(earlier) > 0);
         }
 
-        Assert.Equal(
-            0,
-            new GridCoveredAddressGeneration(baseline, 0, 0, 0).CompareTo(
-                new GridCoveredAddressGeneration(baseline, 1, 2, 3)));
+        var firstSlot = new GridCoveredAddressGeneration(baseline, 0, 0, 0);
+        Assert.True(firstSlot.CompareTo(new GridCoveredAddressGeneration(baseline, 1, 2, 3)) < 0);
+        Assert.Equal(0, firstSlot.CompareTo(new GridCoveredAddressGeneration(baseline, 0, 2, 3)));
     }
 
     [Fact]

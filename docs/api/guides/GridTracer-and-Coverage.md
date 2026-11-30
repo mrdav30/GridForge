@@ -7,6 +7,11 @@ Several higher-level systems depend on the same answer:
 
 "Which cells does this world-space region touch in this world?"
 
+For overlapping resident layers, choose `TraceEffectiveLineInto` or
+`GetEffectiveCoveredVoxelsInto` to resolve priority and opaque sparse holes.
+The resident methods retain each grid's physical results.
+[Named grids and overlap](World-Changes-and-Composition.md#named-grids-and-overlap)
+
 ## The Core Outputs
 
 `GridTracer` exposes world-scoped entry points such as:

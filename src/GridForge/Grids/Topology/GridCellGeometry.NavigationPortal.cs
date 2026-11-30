@@ -12,6 +12,7 @@ using FixedMathSharp.Geometry;
 
 namespace GridForge.Grids.Topology;
 
+/// <content>Constructs navigation portals from contacting cell geometry.</content>
 public static partial class GridCellGeometry
 {
     /// <summary>

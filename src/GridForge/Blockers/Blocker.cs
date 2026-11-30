@@ -255,7 +255,7 @@ public abstract class Blocker : IBlocker
 
         try
         {
-            foreach (GridVoxelSet covered in GridTracer.GetCoveredVoxels(World, boundsMin, boundsMax))
+            foreach (GridVoxelSet covered in GridTracer.Resident.GetCoveredVoxels(World, boundsMin, boundsMax))
             {
                 foundCoverage = true;
                 _watchedGridIndices.Add(covered.Grid.GridIndex);
@@ -343,7 +343,7 @@ public abstract class Blocker : IBlocker
 
     private void RemoveTracedBlockage(ObstacleToken blockageToken)
     {
-        foreach (GridVoxelSet covered in GridTracer.GetCoveredVoxels(World, CacheMin, CacheMax))
+        foreach (GridVoxelSet covered in GridTracer.Resident.GetCoveredVoxels(World, CacheMin, CacheMax))
         {
             foreach (Voxel voxel in covered.Voxels)
                 covered.Grid.TryRemoveObstacle(voxel, blockageToken);

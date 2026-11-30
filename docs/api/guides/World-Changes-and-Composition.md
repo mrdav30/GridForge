@@ -5,6 +5,61 @@ addressed navigation map, streamed content, or another stateful consumer.
 Runtime slots remain recyclable; configuration keys, generations, and revision
 fences define what each capture describes.
 
+## Named grids and overlap
+
+Use `TryRegisterGrid` when an authored layer needs a name or a priority.
+Two layers with the same normalized geometry may coexist. Names are ordinal,
+case-sensitive and unique within the world.
+
+```csharp
+GridConfiguration geometry = new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 0));
+using GridWorld world = new GridWorld();
+world.TryRegisterGrid(new GridRegistrationDefinition(geometry, "terrain"), out _);
+world.TryRegisterGrid(new GridRegistrationDefinition(geometry, "bridge", priority: 10), out ushort bridge);
+world.TryGetGrid(Vector3d.Zero, out VoxelGrid? selected);       // bridge
+world.TryGetNamedGrid("terrain", out VoxelGrid? resident);      // terrain
+world.TryRemoveGrid(bridge);
+world.TryGetGrid(Vector3d.Zero, out selected);                  // terrain
+```
+
+Point queries choose the highest priority containing grid, then the lowest
+live slot. Presence, obstacles and vacancy are checked on the selected layer.
+An upper sparse hole yields no voxel. A successful name lookup returns a
+borrowed grid. Capture the world, slot and grid spawn token to distinguish a
+replacement from the original registration. Geometry-only baseline capture
+requires a unique matching grid. With coincident grids use
+`TryCaptureNamedNavigationBaseline(name, expectedGeometryKey, ...)`.
+
+| Desired result | API |
+| --- | --- |
+| Sample a position using the topology's normal bounds and projection | `TryGetGrid`, `TryGetGridAndVoxel` |
+| Sample a line or collect conservative bounds once per visible cell | `GridTracer.TraceEffectiveLineInto`, `GetEffectiveCoveredVoxelsInto` |
+| Scan occupants by radius on visible registered cell addresses | `GridScanManager.ScanEffectiveRadiusInto` |
+| Collect independent resident layers for a blocker, body or diagnostic | `GridTracer.Resident` for line and voxel bounds coverage; existing unqualified tracer and radius APIs retain their resident results |
+
+Effective coverage supports coincident rectangular cells on a shared lattice.
+For incompatible cells it accepts provably disjoint physical envelopes and
+face-only contact. When the conservative query envelope can include unsupported
+overlap it throws `NotSupportedException` before delivering results. Different
+hex grids can have intersecting envelopes even when their polygons miss.
+Use resident or explicitly pinned queries when that is the intended scope.
+Consume results before mutation and give each concurrent or nested query its
+own scratch storage. A scan tests the occupant position for distance and its
+registered cell for visibility. Distinct visible registrations remain distinct.
+
+These sampled lines and voxel bounds retain their existing projection rules.
+On a unit row, a zero-length sampled line at X=0.75 selects address 0;
+the exact physical prism contains that point at address 1. For physical
+clearance use the interval/body APIs with their declared generation scope.
+
+A bare `TryAddGrid` uses priority zero and derives a `gf1/` name from the
+normalized geometry key and priority. Storage, scan size and sparse content
+are excluded. A duplicate name returns false and the existing slot if the
+world can admit another grid. Invalid definitions return false and the sentinel
+`ushort.MaxValue`. An add under a new name and a later removal are separate
+committed changes. Lifecycle snapshots carry the resolved name and priority,
+including after the slot has been recycled.
+
 ## Ordered committed changes
 
 `GridWorld.OnChangeCommitted` is the storage-neutral feed for systems that must

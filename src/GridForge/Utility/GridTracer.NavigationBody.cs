@@ -1041,7 +1041,7 @@ public static partial class GridTracer
         GridNavigationBodyTraceCell first,
         GridNavigationBodyTraceCell second)
     {
-        int comparison = GridCoveredAddressGeneration.CompareConfigurationKeys(first.ConfigurationKey, second.ConfigurationKey);
+        int comparison = GridConfigurationKey.CompareRegistrations(first.ConfigurationKey, first.Cell.GridIndex, second.ConfigurationKey, second.Cell.GridIndex);
         return comparison != 0
             ? comparison
             : first.Cell.VoxelIndex.CompareTo(second.Cell.VoxelIndex);

@@ -10,6 +10,7 @@ using FixedMathSharp;
 
 namespace GridForge.Grids.Topology;
 
+/// <content>Validates a navigation corridor through its ordered cells and portals.</content>
 public static partial class GridCellGeometry
 {
     /// <summary>

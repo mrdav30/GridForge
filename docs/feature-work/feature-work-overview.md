@@ -42,12 +42,12 @@ The [issue tracker](issue-tracker.md) lists independently confirmed defects.
     binding. Differently named configurations may share geometry; replacement
     and cross-stack query scope are explicit contracts.
 
-Current runtime overlap still uses geometry-key uniqueness and slot-first point
-selection. The named-grid plan owns the selected change: add a differently named
-replacement before removing the old registration, or remove first to reuse the
-same Name. Failed re-add does not restore a removed registration. No names,
-priorities or effective-world composition have been implemented by this planning
-pass.
+Phase 1 implements named registration and priority-first point selection.
+Caller-owned effective line, box and radius queries compose congruent rectangular
+cells. A higher-priority sparse hole masks the lower registration. Blockers and
+Gravitas collect resident partitions across layers. Phase 2 carries the distinction
+into bounded movement proofs and navigation binding. See the
+[implementation and measurements](named-grids-and-priority-lookup-plan.md#phase-1--one-named-configuration-and-composed-core-slice).
 
 - [Cross-Stack Issue Resolution](issue-tracker.md)
   - Resolve defects in dependency order: FixedMathSharp, SwiftCollections, then
@@ -70,8 +70,8 @@ Gravitas-aware Unity host can add the collider counts to that selection.
 
 The [named-grid plan](named-grids-and-priority-lookup-plan.md#phase-0--settle-and-prove-the-contract)
 proved three aligned layers with host selection and measured current GridForge,
-navigation and physics costs. The first implementation slice adds immutable
-named registrations and composes coincident rectangular cells. Legacy address
+navigation and physics costs. The first implementation slice added immutable
+named registrations and composed coincident rectangular cells. Legacy address
 sampling keeps its projection; physical motion uses exact prisms. Partial-cell
 composition remains gated on a consumer that can represent clipped geometry.
 

@@ -993,7 +993,7 @@ public class VoxelGridTests : IDisposable
         GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelGrid grid = new();
         Assert.True(new GridConfiguration(min, max).TryNormalize(out NormalizedGridConfiguration descriptor));
-        grid.Initialize(world, globalIndex, 1L, descriptor, Array.Empty<VoxelIndex>());
+        grid.Initialize(world, globalIndex, 1L, descriptor, Array.Empty<VoxelIndex>(), "test", 0);
         return grid;
     }
 

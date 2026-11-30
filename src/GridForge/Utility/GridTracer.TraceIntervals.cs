@@ -566,7 +566,7 @@ public static partial class GridTracer
         comparison = second.TExit.CompareTo(first.TExit);
         if (comparison != 0)
             return comparison;
-        comparison = GridCoveredAddressGeneration.CompareConfigurationKeys(first.ConfigurationKey, second.ConfigurationKey);
+        comparison = GridConfigurationKey.CompareRegistrations(first.ConfigurationKey, first.Cell.GridIndex, second.ConfigurationKey, second.Cell.GridIndex);
         if (comparison != 0)
             return comparison;
         return first.Cell.VoxelIndex.CompareTo(second.Cell.VoxelIndex);
@@ -574,9 +574,9 @@ public static partial class GridTracer
 
     private static int CompareGridIdentity(VoxelGrid first, VoxelGrid second)
     {
-        return GridCoveredAddressGeneration.CompareConfigurationKeys(
-            first.Configuration.ToGridKey(),
-            second.Configuration.ToGridKey());
+        return GridConfigurationKey.CompareRegistrations(
+            first.Configuration.ToGridKey(), first.GridIndex,
+            second.Configuration.ToGridKey(), second.GridIndex);
     }
 
     private readonly struct GridIndexComparer : IComparer<ushort>

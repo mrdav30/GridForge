@@ -15,6 +15,7 @@ using SwiftCollections;
 
 namespace GridForge.Utility;
 
+/// <content>Traces rectangular X slabs and reports each completed slab to an observer.</content>
 public static partial class GridTracer
 {
     /// <summary>Attempts a bounded trace observed after each complete rectangular X slab.</summary>

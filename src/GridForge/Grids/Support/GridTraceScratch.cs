@@ -18,6 +18,14 @@ public sealed class GridTraceScratch
 
     internal SwiftHashSet<Voxel> VoxelRedundancy { get; } = new();
 
+    private SwiftList<Voxel>? _residentVoxels;
+    private SwiftList<ushort>? _maskCandidates;
+
+    internal SwiftList<ushort> MaskCandidates => _maskCandidates ??= new SwiftList<ushort>();
+
+    // Needed only for an effective bounds query with overlapping grids.
+    internal SwiftList<Voxel> ResidentVoxels => _residentVoxels ??= new SwiftList<Voxel>();
+
     /// <summary>
     /// Clears all temporary trace state while retaining allocated backing storage.
     /// </summary>
@@ -25,5 +33,7 @@ public sealed class GridTraceScratch
     {
         CandidateGrids.Clear();
         VoxelRedundancy.Clear();
+        _residentVoxels?.Clear();
+        _maskCandidates?.Clear();
     }
 }

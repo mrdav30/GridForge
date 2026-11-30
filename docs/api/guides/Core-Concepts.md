@@ -98,7 +98,7 @@ Important details:
   voxels
 - `ToBoundsKey()` creates an exact bounds geometry key
 - `ToGridKey()` creates an exact key from the current bounds and topology; use
-  the normalized descriptor key for registration identity
+  the normalized descriptor key for geometry binding. Named registrations can share this key
 - `TryNormalize(...)` validates and snaps an offline configuration through the
   same topology rules used by grid registration, returning a
   `NormalizedGridConfiguration` with the exact binding key, dimensions, address

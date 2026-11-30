@@ -1,5 +1,20 @@
 # GridForge Migration Guide
 
+## Named registrations on develop
+
+Existing `GridConfiguration` JSON and Standard MemoryPack records keep their
+original schema. Read those records as `GridConfiguration`. To persist an
+authored name or priority, serialize the separate v1 `GridRegistrationDefinition`
+and read it with its own typed reader. Lean supports JSON. Generated names
+include chart-local snapped coordinates; use an explicit name for a durable
+host binding that must survive a change of coordinate frame.
+
+`BoundsTracker` now contains only geometry keys with exactly one resident.
+Snapshot and cursor consumers should keep the world token and exact grid
+generation for each binding. `GridEventInfo` carries a managed name reference
+for registration lifecycle changes; rebuild consumers that assume unmanaged
+event storage. See [named grids and overlap](api/guides/World-Changes-and-Composition.md#named-grids-and-overlap).
+
 ## Migrating From GridForge v9 To v10
 
 This section covers upgrades from the v9 release line, including v9.1, to v10.

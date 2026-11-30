@@ -137,7 +137,7 @@ public readonly partial struct GridConfiguration
     /// <summary>
     /// Creates an exact identity key for this configuration's current bounds and topology.
     /// </summary>
-    /// <remarks>Use the descriptor from <see cref="TryNormalize"/> for normalized registration identity.</remarks>
+    /// <remarks>Use the descriptor from <see cref="TryNormalize"/> for a normalized geometry key. Multiple named registrations can share that key.</remarks>
     /// <returns>An exact bounds/topology key. Storage kind and scan-cell size are excluded.</returns>
     public readonly GridConfigurationKey ToGridKey() =>
         new(BoundsMin, BoundsMax, TopologyKind, TopologyMetrics);

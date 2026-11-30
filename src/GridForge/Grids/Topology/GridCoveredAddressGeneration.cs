@@ -11,20 +11,20 @@ using GridForge.Configuration;
 namespace GridForge.Grids.Topology;
 
 /// <summary>
-/// Identifies one exact active grid generation eligible for a covered-address query.
+/// Identifies an eligible grid generation within the world that produced it. Retain the world token with this descriptor across calls.
 /// </summary>
 public readonly struct GridCoveredAddressGeneration : IComparable<GridCoveredAddressGeneration>
 {
-    /// <summary>The durable normalized grid identity.</summary>
-    /// <value>The durable normalized grid identity.</value>
+    /// <summary>The normalized geometry key.</summary>
+    /// <value>The normalized geometry key.</value>
     public GridConfigurationKey ConfigurationKey { get; }
 
     /// <summary>The recyclable world-local grid slot.</summary>
     /// <value>The recyclable world-local grid slot.</value>
     public ushort GridIndex { get; }
 
-    /// <summary>The exact process-unique grid allocation identity.</summary>
-    /// <value>The exact process-unique grid allocation identity.</value>
+    /// <summary>The exact world-local grid allocation identity.</summary>
+    /// <value>The exact world-local grid allocation identity.</value>
     public long GridSpawnToken { get; }
 
     /// <summary>The last committed sequence applied to this grid generation.</summary>
@@ -32,9 +32,9 @@ public readonly struct GridCoveredAddressGeneration : IComparable<GridCoveredAdd
     public ulong GridLastChangeSequence { get; }
 
     /// <summary>Initializes an exact eligible grid-generation identity.</summary>
-    /// <param name="configurationKey">The durable normalized grid identity.</param>
+    /// <param name="configurationKey">The normalized geometry key.</param>
     /// <param name="gridIndex">The recyclable world-local grid slot.</param>
-    /// <param name="gridSpawnToken">The exact process-unique grid allocation identity.</param>
+    /// <param name="gridSpawnToken">The exact world-local grid allocation identity.</param>
     /// <param name="gridLastChangeSequence">The last committed sequence applied to this grid generation.</param>
     public GridCoveredAddressGeneration(
         GridConfigurationKey configurationKey,
@@ -49,40 +49,10 @@ public readonly struct GridCoveredAddressGeneration : IComparable<GridCoveredAdd
     }
 
     /// <summary>
-    /// Compares durable configuration identity only. Eligible inputs must be strictly ascending by this order.
+    /// Compares normalized geometry, then live slot. Eligible inputs must be strictly ascending by this order.
     /// </summary>
     /// <param name="other">The value to compare.</param>
-    /// <returns>A negative or positive value orders configuration keys; zero means the configuration keys match even if grid slot, allocation generation, or committed sequence differ.</returns>
+    /// <returns>Zero when both geometry and slot match. Generation and revision are validated separately.</returns>
     public int CompareTo(GridCoveredAddressGeneration other) =>
-        CompareConfigurationKeys(ConfigurationKey, other.ConfigurationKey);
-
-    internal static int CompareConfigurationKeys(
-        GridConfigurationKey left,
-        GridConfigurationKey right)
-    {
-        int value = left.BoundsMin.X.CompareTo(right.BoundsMin.X);
-        if (value != 0) return value;
-        value = left.BoundsMin.Y.CompareTo(right.BoundsMin.Y);
-        if (value != 0) return value;
-        value = left.BoundsMin.Z.CompareTo(right.BoundsMin.Z);
-        if (value != 0) return value;
-        value = left.BoundsMax.X.CompareTo(right.BoundsMax.X);
-        if (value != 0) return value;
-        value = left.BoundsMax.Y.CompareTo(right.BoundsMax.Y);
-        if (value != 0) return value;
-        value = left.BoundsMax.Z.CompareTo(right.BoundsMax.Z);
-        if (value != 0) return value;
-        value = ((int)left.TopologyKind).CompareTo((int)right.TopologyKind);
-        if (value != 0) return value;
-        value = left.TopologyMetrics.CellRadius.CompareTo(right.TopologyMetrics.CellRadius);
-        if (value != 0) return value;
-        value = left.TopologyMetrics.CellWidth.CompareTo(right.TopologyMetrics.CellWidth);
-        if (value != 0) return value;
-        value = left.TopologyMetrics.LayerHeight.CompareTo(right.TopologyMetrics.LayerHeight);
-        if (value != 0) return value;
-        value = left.TopologyMetrics.CellLength.CompareTo(right.TopologyMetrics.CellLength);
-        return value != 0
-            ? value
-            : ((int)left.TopologyMetrics.HexOrientation).CompareTo((int)right.TopologyMetrics.HexOrientation);
-    }
+        GridConfigurationKey.CompareRegistrations(ConfigurationKey, GridIndex, other.ConfigurationKey, other.GridIndex);
 }

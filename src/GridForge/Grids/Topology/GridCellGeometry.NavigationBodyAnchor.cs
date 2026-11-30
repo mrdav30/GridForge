@@ -10,6 +10,7 @@ using FixedMathSharp.Geometry;
 
 namespace GridForge.Grids.Topology;
 
+/// <content>Checks whether a cylindrical body fits at an anchor within a cell or across a portal.</content>
 public static partial class GridCellGeometry
 {
     /// <summary>

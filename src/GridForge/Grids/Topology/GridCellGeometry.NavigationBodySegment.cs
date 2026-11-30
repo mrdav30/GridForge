@@ -11,6 +11,7 @@ using FixedMathSharp.Geometry;
 
 namespace GridForge.Grids.Topology;
 
+/// <content>Validates swept navigation bodies and computes where their segments cross portals.</content>
 public static partial class GridCellGeometry
 {
     /// <summary>

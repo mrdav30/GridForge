@@ -25,6 +25,10 @@ namespace GridForge.Grids;
 /// </summary>
 public class VoxelGrid
 {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool TakesPrecedenceOver(VoxelGrid other) =>
+        Priority > other.Priority || (Priority == other.Priority && GridIndex < other.GridIndex);
+
     #region Fields & Properties
 
     /// <summary>
@@ -55,6 +59,14 @@ public class VoxelGrid
     /// Synchronizes occupant mutations for this grid.
     /// </summary>
     internal object OccupantSyncRoot { get; } = new object();
+
+    /// <summary>The resolved ordinal name for this registration, or null after pool return.</summary>
+    /// <value>The name assigned at admission, unique among active registrations in the owning world.</value>
+    public string? Name { get; private set; }
+
+    /// <summary>The immutable selection priority of this registration. Larger values win.</summary>
+    /// <value>The authored signed priority, or zero after reset.</value>
+    public int Priority { get; private set; }
 
     /// <summary>Gets the normalized configuration of this grid generation.</summary>
     /// <value>A copied value containing snapped world-space bounds, topology metrics, storage kind, and scan-cell size. Reset replaces it with the default value.</value>
@@ -262,12 +274,16 @@ public class VoxelGrid
     /// <param name="spawnToken">The world-local allocation generation for this grid.</param>
     /// <param name="descriptor">The validated bounds, topology and dimensions for this registration.</param>
     /// <param name="configuredVoxels">The validated sparse voxel indices to materialize.</param>
+    /// <param name="name">The resolved registration name.</param>
+    /// <param name="priority">The registration selection priority.</param>
     internal void Initialize(
         GridWorld world,
         ushort gridIndex,
         long spawnToken,
         in NormalizedGridConfiguration descriptor,
-        VoxelIndex[] configuredVoxels)
+        VoxelIndex[] configuredVoxels,
+        string name,
+        int priority)
     {
         Version = 1;
 
@@ -275,6 +291,8 @@ public class VoxelGrid
         GridIndex = gridIndex;
 
         Configuration = descriptor.Configuration;
+        Name = name;
+        Priority = priority;
         _topology = descriptor.Topology;
 
         SpawnToken = spawnToken;
@@ -327,6 +345,8 @@ public class VoxelGrid
         ReleaseNeighbors();
 
         Configuration = default;
+        Name = null;
+        Priority = 0;
         World = null;
         _topology = null;
 
