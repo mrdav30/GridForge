@@ -2,9 +2,10 @@
 
 **Opened:** 2026-11-29
 
-**Status:** Phases 1–3 verified on develop. Phase 4 starts with a planar
-hex walker and independently generated exits. Body clearance and the
-Trailblazer volume example follow.
+**Status:** Phases 1–4 delivered on develop. The rectangular and axial hex
+walkers generate connected floors with repeatable sector exits. Phase 5
+starts with body clearance on the rectangular climb. Trailblazer owns the
+runnable volume example in Phase 6.
 
 The [original generation plan](done/deterministic-procedural-grid-generation-plan.md)
 records the accepted walker, the room comparison and the three-sector climb.
@@ -240,24 +241,128 @@ methods per family). DocFX built with warnings treated as errors.
 
 ## 4. Prove a planar HexWalker and independently generated exits
 
-Start with an axial Q×R domain on one layer. It has four boundary edges and
-six possible planar move directions. Use the existing [hex direction offsets](../../src/GridForge/Spatial/HexDirectionUtility.cs)
-and topology projection. Give the recipe its own identity and version. Pin
-the signed sector keys, direction order, exact fill, canonical output and
-work units. For uniform six-way selection, charge each 64-bit interior draw
-to the budget, including a word below four that must be discarded before
-taking modulo six. Test a rejected word at the budget boundary explicitly.
+**Decision.** Adopt [HexWalker v1](../../src/GridForge/Generation/HexWalker.cs)
+for bounded axial Q×R regions on layer zero. A generated address is
+`VoxelIndex(q, 0, r)`. Pointy-top and flat-top grids project the same floor
+through their existing hex topology. The host selects the required edges and
+registers completed floors on a common normalized lattice.
 
-The feasibility probe used 33 seeds, adjacent 8×8 axial domains and 24 cells
-per side. Both orientations reached all 48 cells through typed neighbors.
-The two starts were placed at the same authored Q seam. The acceptance case
-generates the two sides independently, each from its own interior. Key the
-shared edge by its axis and the lower incident signed sector (Q,R). Use the
-same tangent extent and compatible normalized hex lattice on each side.
-Require matching openings, reciprocal neighbors and an interior-to-interior
-route in pointy-top and flat-top grids, both load orders, negative addresses
-and reload. Reject outward keys at signed limits and insufficient budgets
-without publishing partial layouts. Record hashes, work and complete costs.
+**Replay protocol.** Treat each signed 64-bit sector coordinate as its
+unchecked unsigned bit pattern. The first word from
+`DeterministicRandom.FromWorldFeature(worldSeed, sectorQBits, sectorRBits)`
+is the address seed. Use `FromWorldFeature(addressSeed, feature)` with
+feature 3 for the interior, 4 for a Q boundary and 5 for an R boundary.
+Both sides derive the edge seed at the lower incident sector. Its first
+feature word modulo the tangent extent gives the opening's local R for a
+Q edge or local Q for an R edge. Both hosts need the same tangent origin
+and extent. The depths perpendicular to the seam can differ.
+
+Carve connectors in Q−, Q+, R−, R+ order. Each starts at the interior
+start, moves along R, then along Q. The union counts toward the fill and
+every traversed edge costs one move, including retraced segments. Resume at
+the start for the random walk. One 64-bit word spends one attempt. A word
+below four leaves the walker in place. For other words, remainders 0–5
+select (ΔQ, ΔR) in order (1,0), (1,−1), (0,−1), (−1,0), (−1,1), (0,1).
+Revisits and out-of-bounds proposals also spend an attempt. Completion
+returns exactly the requested number of distinct cells in Q, then R order.
+Invalid input (including an unrepresentable outward neighbor) and
+oversized corridors return empty at zero work. Exhaustion returns empty
+at the exact budget. The [recipe tests](../../tests/GridForge.Tests/Generation/HexWalkerTests.cs)
+pin the rejected-word boundary, coincident corner exits, signed limits,
+caller-owned arrays and the scratch-free predictable failure on a huge strip.
+
+**Shared-edge fixture.** Seed 42, 24 cells per region, unit radius and
+layer height. The lower sector at (−17,−9) uses a 7×9 domain and starts at
+(2,4). Its neighbor starts at (3,3) on a 5×9 Q neighbor or a 7×5 R neighbor.
+The hashes encode each ordered cell as three little-endian signed 32-bit
+integers (Q, 0, R), with no count prefix.
+
+| Edge | Sector (Q,R) | Local opening (Q,R) | Moves | Floor SHA-256 |
+| --- | --- | --- | ---: | --- |
+| Q+ | (−17,−9) | (6,2) | 58 | `CE5F0481423216B243652D944B443171CA941A8922A98EA2F873E0E4C26CB0DF` |
+| Q− | (−16,−9) | (0,2) | 84 | `3AEBA31BF75EF014E63ABDDFF1F2B25E4F9DD761F04016A2BF057EDF96FD4E2C` |
+| R+ | (−17,−9) | (1,8) | 70 | `527DCB8583586FA3C6843BA3016DDB349E0F2A3AB1223664F4B6C370AF39EDAF` |
+| R− | (−17,−8) | (1,0) | 90 | `E03CF856A8894E12A866062D474EA43E0B02CFCBBD98A35B367BF3906808780E` |
+
+The [world tests](../../tests/GridForge.Tests/Generation/HexWalkerWorldTests.cs)
+check both orientations and registration orders. Each opening resolves its
+neighbor reciprocally and all 48 cells are reachable from the lower interior.
+After unloading the neighbor, regeneration one move short leaves only the
+lower grid resident. An exact-budget reload restores the ordered floor and
+the route, and the old voxel handle fails lookup. A separate 8×8-pair replay
+used interior starts (3,4) and (4,3), seeds 0–31 plus 42, both seam axes,
+both orientations and both load orders. All 264 worlds per payload completed
+the interior route before and after reloading the second region.
+
+**Cross-payload replay.** A .NET 10 host loaded each of the Release and
+ReleaseLean net10.0 and netstandard2.1 payloads. Each agreed with an
+independent generator that materialized corridor cells in a set and sorted
+the output. Reproduce the 7,168 cases with these nested loops, outermost
+first, in the stated order.
+
+1. Use seeds 0–3. Even seeds use sector (−1,3), odd seeds (1,−3).
+2. Visit domains 1×1, 1×19, 23×1, 7×9, 31×33, 32×32 and 41×25.
+   Start at (width/2, length/2) with integer division.
+3. For each exit mask 0–15 (Q−=1, Q+=2, R−=4, R+=8), visit targets
+   1, 6, 24 and 96. For each target, visit budgets 0, 3, 35 and 1,024.
+4. Append status (invalid=0, complete=1, exit does not fit=2, exhausted=3),
+   attempted moves, output length and each ordered (Q,0,R), all as signed
+   little-endian 32-bit integers. SHA-256 of the concatenation was
+   `BA634EC8927FFB823A50B61806FA89CF6F01394F6A669813A35E8FA516E2A8AC`.
+
+The six historical rectangular layouts and the 5,120-case Phase 1 digest
+also matched the pre-hex baseline on all four payloads. To run the
+maintained hex recipe and world fixtures from the repository root with
+develop siblings, use either `Release` or `ReleaseLean`.
+
+```powershell
+dotnet test tests/GridForge.Tests/GridForge.Tests.csproj -c Release -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -p:BuildInParallel=false -m:1 --filter "FullyQualifiedName~HexWalker"
+```
+
+**Cost of the shared-edge fixture.** On Windows x64 (.NET 10, tiering
+disabled), four fresh processes per family each warmed up 64 pairs and
+timed 97 more per orientation, seam and shape. Each of the 388 samples
+generates both floors, creates a world, registers both grids, looks up every
+cell, follows the seam in both directions and walks the interior route, then
+removes both grids and disposes the world. Timing uses a budget of 4,096.
+The table gives nearest-rank p95 in microseconds and managed bytes per
+complete pair. Reload is covered separately by the replay.
+
+| Orientation | Seam | Full p95 Release | Full p95 Lean | Managed bytes |
+| --- | --- | ---: | ---: | ---: |
+| Pointy | Q | 52.3 | 56.8 | 38,232 |
+| Pointy | R | 49.6 | 40.0 | 37,656 |
+| Flat | Q | 103.2 | 56.6 | 37,656 |
+| Flat | R | 44.2 | 60.5 | 38,232 |
+
+Generating both 24-cell floors took 1.0–1.2 µs at the median and allocated
+816 B for the two arrays. World creation and registration dominated at
+19.1–20.5 µs and 34,560–35,072 B. Lookup and traversal allocated zero
+managed bytes. At 96 cells per floor, a pair of 32×32 regions used 3,120 B
+and took 6.0–6.5 µs at generation p95. A 41×25 pair used the sparse set,
+allocated 11,472 B and took 20.9–31.2 µs at generation p95. These are
+warmed local-host measurements.
+
+**Rectangular compatibility and tradeoff.** An early shared traversal seeded
+the random stream before checking the corridor. The adopted traversal defers
+that stream until the first interior attempt. Both recipes check oversized
+corridors and empty budgets before preparing visit storage. Fixed-core paired
+controls put an oversized rectangular east corridor at about 23 ns versus
+24 ns on the baseline, and a viable east request with zero budget at 23–24 ns
+versus 45 ns. Singleton success cost about 2.5 ns more. On the existing
+32×32 shared-exit pair, generation p95 moved from 6.9 to 7.0 µs in Release
+and 7.2 to 7.1 µs in Lean. Full lifecycle p95 rose from 284.4 to 291.0 µs
+and from 275.0 to 286.5 µs respectively. Both medians were within 1 µs of
+baseline and allocation stayed at 99,368 B per pair.
+
+**Verification.** GridForge `9f70444b3557` plus this change used local
+develop revisions FixedMathSharp `8fdf889322f1`, SwiftCollections
+`4d22e574c8de` and Chronicler `0281469ecc40`. The four baseline DLLs
+identified `1578aafeefa6` and their PDB source checksums matched GridForge
+at `9f70444b3557`. The net10.0 Release and ReleaseLean suites each passed
+1,481 tests with full GridForge coverage of 9,783 lines, 4,567 branches
+and 1,215 executable methods. DocFX built with warnings treated as errors,
+and the hex guide example compiled and ran against the local Release DLLs.
 
 ## 5. Guarantee body-sized openings and approaches
 

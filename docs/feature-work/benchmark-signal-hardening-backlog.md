@@ -121,6 +121,11 @@ cover the successful and exhausted paths in both package families.
 measures what happens when the world registers those arrays, including the
 private copies required to keep caller-owned input independent of the world.
 
+**Hex follow-up.** The [Phase 4 measurements](procedural-grid-generation-hardening-plan.md#4-prove-a-planar-hexwalker-and-independently-generated-exits)
+exercise the same storage cutoff with six-direction traversal. Two 96-cell
+hex floors used 3,120 B on 32×32 domains and 11,472 B on 41×25 domains.
+The rectangular pair retained its 99,368 B full-lifecycle allocation.
+
 ### GF-Benchmark-013 — Repeated typed voxel partition lookup
 
 - **Discovered:** 2026-10-04 during Gravitas `GRV-Benchmark-023` refinement.

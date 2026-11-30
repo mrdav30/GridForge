@@ -7,7 +7,7 @@
 
 namespace GridForge.Generation;
 
-/// <summary>Describes the outcome of a rectangular walker generation request.</summary>
+/// <summary>Describes the outcome of a planar walker generation request.</summary>
 public enum WalkerStatus
 {
     /// <summary>The settings describe an invalid local domain, target, budget or neighbor.</summary>

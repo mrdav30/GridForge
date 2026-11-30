@@ -75,8 +75,9 @@ Configured indices outside the normalized grid dimensions fail grid
 registration. The world takes a private copy of an input array and enumerates
 other index sources once. It checks every admitted index against the grid
 dimensions. An array in strictly increasing `VoxelIndex.CompareTo` order,
-as returned by `RectangularWalker.Generate`, lets registration skip sorting
-and duplicate removal. Other orders and duplicate indices are also supported.
+as returned by `RectangularWalker.Generate` and `HexWalker.Generate`, lets
+registration skip sorting and duplicate removal. Other orders and duplicate
+indices are also supported.
 A successful registration is independent of later changes to the caller's array.
 Configured indices are topology-local: rectangular grids read them as
 `(x, y, z)`, while hex-prism grids read them as `(q, layer, r)`.
@@ -112,6 +113,8 @@ if (!sparseHexWorld.TryAddGrid(sparseHexConfig, configuredHexes, out ushort spar
 ```
 
 ## Generate connected floor with shared exits
+
+### Rectangular regions along X
 
 `GridForge.Generation.RectangularWalker` generates a single-layer rectangular
 floor in local XZ coordinates. Use `WalkerExits.None` for a standalone region.
@@ -169,8 +172,82 @@ walk resumes at the start. Every attempted move consumes one step, including
 revisits and attempts to leave the grid. A zero budget can therefore complete
 a one-cell floor at the start. Work limits govern moves.
 
-For regions of up to 1,024 addresses (`width * length`), the walker records
-visits in at most 128 bytes on the stack. It scans the bits in X/Z order to
+### Hex regions along Q or R
+
+`GridForge.Generation.HexWalker` walks in six directions on layer zero.
+Its footprint spans four boundaries of an axial Q×R region. Q maps to
+`VoxelIndex.x` and R to `VoxelIndex.z`. To join two sectors, give both
+the same world seed and recipe version. Each sector supplies its own signed
+`(sectorQ, sectorR)` address and requests its side of the shared edge.
+
+| Adjacent sectors | Exit on lower sector | Exit on higher sector | Extent both must share |
+| --- | --- | --- | --- |
+| `(q, r)` and `(q + 1, r)` | `QPositive` | `QNegative` | R length |
+| `(q, r)` and `(q, r + 1)` | `RPositive` | `RNegative` | Q width |
+
+The edge's axis and lower sector address determine which cell along that
+edge must open. The regions can have different depths perpendicular to the
+edge. To make their openings physical neighbors, use the same orientation,
+cell metrics and layer, and place both on one normalized lattice so their
+tangent coordinates line up. This example builds adjacent regions from
+cell centers on that lattice. Either sector can load first.
+
+```csharp
+using System;
+using FixedMathSharp;
+using GridForge.Configuration;
+using GridForge.Generation;
+using GridForge.Grids;
+using GridForge.Grids.Storage;
+using GridForge.Grids.Topology;
+using GridForge.Spatial;
+
+using GridWorld world = new GridWorld();
+GridTopologyMetrics metrics = GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, HexOrientation.PointyTop);
+GridConfiguration chart = new GridConfiguration(new Vector3d(-32, 0, -32), new Vector3d(32, 0, 32),
+    topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics);
+if (!chart.TryNormalize(out var lattice))
+    throw new InvalidOperationException("Could not normalize the host lattice.");
+
+AddSector(-17, 0, 7, new VoxelIndex(2, 0, 4), HexWalkerExits.QPositive);
+AddSector(-16, 7, 5, new VoxelIndex(3, 0, 3), HexWalkerExits.QNegative);
+
+void AddSector(long sectorQ, int firstQ, int width, VoxelIndex start, HexWalkerExits exits)
+{
+    const int length = 9;
+    if (!lattice.TryGetCellPrism(new VoxelIndex(firstQ, 0, 0), out var first) ||
+        !lattice.TryGetCellPrism(new VoxelIndex(firstQ + width - 1, 0, length - 1), out var last))
+        throw new InvalidOperationException("Sector lies outside the host lattice.");
+
+    GridConfiguration config = new GridConfiguration(first.Center, last.Center,
+        topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+    WalkerStatus status = HexWalker.Generate(42, sectorQ, -9, width, length, start,
+        targetCells: 24, maxSteps: 4096, exits: exits, out VoxelIndex[] floor, out int steps);
+    if (status != WalkerStatus.Complete)
+        throw new InvalidOperationException($"Sector {sectorQ} ended with {status} after {steps} steps.");
+    if (!world.TryAddGrid(config, floor, out _))
+        throw new InvalidOperationException("Sparse registration failed.");
+}
+```
+
+Version 1 produces two 24-cell floors here in 58 and 84 steps. The required
+opening connects local `(6,0,2)` to `(0,0,2)` in either orientation. Other
+boundary cells may open during the walk. A host moving a body with
+radius or height must also provide clearance along the approach, through bends
+and across the opening. [Navigation body coverage](Navigation-Body-Coverage.md)
+
+With multiple flags, version 1 carves connectors in Q−, Q+, R−, R+ order.
+Each starts at the supplied start cell and follows R, then Q. A shared corridor cell
+counts once toward the fill. Every move along it counts toward the budget,
+including retracing it for another exit. The interior walk resumes at the
+start and spends one step per 64-bit random word. Words 0 through 3 leave
+the walker in place so that the remaining words select all six directions
+uniformly. Revisits and attempts to leave the domain also consume a step.
+
+### Generation cost and results
+
+For regions of up to 1,024 addresses (`width * length`), both walkers record
+visits in at most 128 bytes on the stack. Each scans the bits in X/Z order to
 produce the caller-owned floor array. For larger regions, the walker first
 counts the required connector moves, including revisits, and adds one move
 for each target cell still missing after the connectors. If the budget falls
@@ -190,10 +267,10 @@ in O(N log N) time.
 | `WorkLimitReached` | Empty floor after exactly `maxSteps` attempts. Increase the budget or reduce the requested work. |
 
 Check the status before registration because an empty cell array is valid
-sparse input. Save the seed, signed sector key, `RectangularWalker.AlgorithmVersion`,
-dimensions, start, flags, target and budget for replay. Persist runtime terrain
-edits separately. Frame placement and world/grid generation tokens have no part
-in the random stream.
+sparse input. For replay, save the walker name and its `AlgorithmVersion`,
+world seed, signed sector address, dimensions, start, exit flags, target
+and budget. Persist runtime terrain edits separately. Frame placement and
+world/grid generation tokens have no part in the random stream.
 
 ### Give a generated region physical height
 

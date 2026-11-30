@@ -37,8 +37,10 @@ The [issue tracker](issue-tracker.md) lists independently confirmed defects.
   - Small rectangular regions use bounded stack scratch. Provably short
     sparse walks retain their attempted-move counts without allocating a
     floor. Sparse registration now skips sorting for canonical arrays.
-    Next, prove an axial HexWalker and body-sized passages.
-    Trailblazer owns the maintained three-sector navigation example.
+    The axial hex walker connects independently generated interiors across
+    Q and R seams in both orientations. Next, prove body-sized openings,
+    approaches and headroom on the rectangular climb. Trailblazer owns the
+    maintained three-sector navigation example.
 - [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
   - Support optional authored names with deterministic derivation and an
     auxiliary name-to-slot lookup; internal identities and spatial lookup stay
@@ -196,9 +198,9 @@ selected migrations or promises to add another backend.
    visibility/scope contract through world coverage, navigation, physics and
    tools. Preserve explicit grid access and resident state; do not declare
    completion from only a point-query priority sort.
-3. Start procedural generation hardening with the bounded bitmap on the
-   shared-exit fixture. Use the v1 replay controls when measuring registration
-   and the physical climb when proving passages for a specified body.
+3. Use the three-sector climb to prove that a body of specified radius and
+   height can traverse generated openings and approaches in both directions.
+   Keep the rectangular and axial v1 replay fixtures as controls.
 4. Use the bounded region as the streamed-world consumer. Prove durable
    addressing, seam queries and continuation when the active frame changes.
    Check affected physics, navigation and adapter owners before broadening.
