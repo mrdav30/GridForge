@@ -309,10 +309,42 @@ if (!world.TryAddGrid(config, volume, out _))
     throw new InvalidOperationException("Volume registration failed.");
 ```
 
-To shape a shaft or passage, emit its occupied cross-section at each elevation.
-Check a sweep of the actual body around bends and across sector faces. A
-navigation consumer can bind a spatial map to the same normalized configuration
-and assign air or water to the physical cells. [Navigation body coverage](Navigation-Body-Coverage.md)
+A navigation consumer can bind a spatial map to the same normalized
+configuration and assign air or water to the physical cells.
+
+### Size a generated passage for its occupants
+
+Decide which promise each passage makes. A main route usable by every unit
+needs clearance for every required body. A low shortcut can require a crouch
+if the unit can enter that posture before the low section, travel through it
+and return to standing where the route requires it. Give both sectors the same
+opening, foot line and posture requirement. Include the approaches, the inside
+of each bend, and any shaft between elevations.
+
+For a rectangular example, use unit prisms, cardinal moves between adjacent
+cell centers and a foot fixed ¾ unit below each center. A standing cylinder of
+radius ¾ and height 1½ extends ¾ unit on either side of the center in Y.
+At every waypoint, reserve the center column and its eight XZ neighbors on
+layers `y−1`, `y` and `y+1`. A half-height crouch with the same radius still
+needs all nine columns, but only layers `y−1` and `y`. A ball of diameter ¾
+on that foot line fits inside a cylinder occupying just the center column on
+those two layers. At other radii, a rectangular stamp can reserve extra
+corner cells.
+
+To derive the stamp for another size on this lattice, take the body's X/Z
+bounds from its radius and its Y bounds from foot through foot plus height. Include the cells
+whose interiors overlap those bounds. Count each candidate inspection against
+the work budget, even when it repeats a cell or falls across a sector face.
+Count each distinct emitted address once against the fill limit. At a shared
+face, each sector emits its own side. A clipped outer boundary needs another
+resident region to supply any space the body occupies beyond it.
+
+After registration, sweep each leg in its required posture with
+`GridTracer.TraceNavigationBodyInto`. This also checks coverage between
+waypoints and across the seam. On hex grids, diagonal moves and off-center
+paths, use the actual projected prisms and foot path. A successful check at
+each waypoint alone can miss a hole halfway between them. See
+[crouching, rolling and changing size](Navigation-Body-Coverage.md#crouching-rolling-and-changing-size).
 
 ## Lookup Semantics
 

@@ -2,10 +2,10 @@
 
 **Opened:** 2026-11-29
 
-**Status:** Phases 1–4 delivered on develop. The rectangular and axial hex
-walkers generate connected floors with repeatable sector exits. Phase 5
-starts with body clearance on the rectangular climb. Trailblazer owns the
-runnable volume example in Phase 6.
+**Status:** Phases 1–5 verified on develop. The walkers provide repeatable
+sector exits. A host can reserve physical space for a specified body and
+verify posture-dependent routes with the existing GridForge tracer. The
+remaining phase is the runnable navigation example in Trailblazer.
 
 The [original generation plan](done/deterministic-procedural-grid-generation-plan.md)
 records the accepted walker, the room comparison and the three-sector climb.
@@ -366,32 +366,107 @@ and the hex guide example compiled and ran against the local Release DLLs.
 
 ## 5. Guarantee body-sized openings and approaches
 
-Start with the rectangular host fixture. In the room comparison the median
-number of centers with a full 3×3 footprint rose from 8 to 24, yet none of
-32 pairs connected their starts for that footprint. Treat the opening, both
-approaches, bends and headroom as one requirement. Specify the fixed-point
-radius, height, anchor and cell metrics as recipe inputs. Produce a
-repeatable rule that derives the required physical addresses from those
-inputs. Start with a host caller and decide which part merits a GridForge
-API after exercising a second body size on the same geometry.
-Count unique physical cells against the fill limit and charge all inspected
-addresses, including overlaps and clipped visits, against the work limit.
-Return empty output on an infeasible fill or exhausted budget. Test both
-limits exactly and one below before registering the layout.
+**Decision.** Keep the passage recipe and allowed postures in the host.
+GridForge already exposes the two operations the host needs: register the
+sorted physical addresses and certify each body sweep across the resulting
+world. The host chooses whether a route must work standing, may require a
+crouch, or needs space to change shape in motion. See the
+[generation rule](../api/guides/Sparse-Grid-Storage.md#size-a-generated-passage-for-its-occupants)
+and [posture checks](../api/guides/Navigation-Body-Coverage.md#crouching-rolling-and-changing-size).
 
-Use the [three-sector climb](done/deterministic-procedural-grid-generation-plan.md#generated-volume-handoff)
-as the first acceptance fixture. Its radius-¾, height-1½ body crosses east,
-ascends from Y=1 to Y=5, turns north and descends in 54 cardinal moves.
-Prove the whole route in both directions with
-[`TraceNavigationBodyInto`](../api/guides/Navigation-Body-Coverage.md).
-Repeat after reordering registration and regenerating the middle sector.
-Remove an off-center shaft cell with both endpoints present, narrow an
-approach and exceed the headroom. Check which specific sweep fails in each
-case. In a separate control, sever the sole passage and verify that the two
-interiors are disconnected. Compare admitted cell count,
-generation, registration and retained memory against the one-cell corridor.
-Use the same physical criteria on hex prisms before advertising a hex
-body-clearance guarantee.
+**Reproduce the rectangular fixture.** Use the seed, sectors, face order,
+24-cell floor repeated over three layers, and 54 cardinal moves from the
+[three-sector climb](done/deterministic-procedural-grid-generation-plan.md#reproduce-the-physical-fixture).
+The three sparse 16×7×16 regions use unit prisms. At each waypoint, take
+X and Z bounds of ±radius and Y bounds from the specified foot offset to
+that offset plus height. For bounds `(lo, hi)` relative to the waypoint
+center and cell pitch `p`, visit each integer offset `d` satisfying
+`2lo − p < 2dp < 2hi + p`. Both inequalities are strict. Use exact
+signed arithmetic on the fixed-point raw values. This derives a conservative
+box on the tested center-aligned rectangular lattice. The physical prisms
+reserved at consecutive waypoints cover the intervening unit cardinal step.
+
+Visit offsets in ascending Z, Y, X order. Charge the walker attempts, each
+base-floor extrusion and each candidate inspection, including duplicates and
+out-of-region visits. Only a new in-bounds address consumes fill. Emit the
+sorted union on success. All 12 sector/profile combinations succeeded at the
+exact work and fill limits. Reducing either limit by one returned empty
+output before registration.
+
+| Profile | Radius | Height | Foot Y relative to waypoint | Cells by sector, in route order | Total work |
+| --- | ---: | ---: | ---: | --- | ---: |
+| One-cell corridor control | ¼ | ½ | −¼ | 77 / 97 / 88 | 417 |
+| Standing | ¾ | 1½ | −¾ | 123 / 303 / 231 | 1,873 |
+| Crouched | ¾ | ¾ | −¾ | 106 / 234 / 186 | 1,369 |
+| Rolled, enclosing cylinder | ⅜ | ¾ | −¾ | 82 / 119 / 101 | 473 |
+
+All three standing layouts reproduced the archived hashes. For a checksum
+over all twelve layouts, hash each sorted array as XYZ byte triples, then
+hash the concatenated binary SHA-256 digests in sector order, visiting the
+profiles in table order within each sector. The result is
+`efdb0f16721c80b4727438b3406f8e47bc7f8513e1bba2db3d25ecc19992f7eb`.
+Every profile passed the climb in both directions and load orders, before
+and after middle-sector regeneration. The old handle failed lookup.
+
+| Change to the generated world | Observed physical result |
+| --- | --- |
+| Remove middle-sector local (9,3,8) beside the shaft | Standing sweep (24,2,8) → (24,3,8) fails with both endpoints present. Restoring the cell restores the sweep. |
+| Remove the three side cells at middle local X=14, Z=14, Y=4–6 | Standing fails on the approach (29,5,13) → (29,5,14). The rolled envelope fits. |
+| Use crouched headroom across the northern seam | At foot Y=4¼, height 1¼ just fits under Y=5½. One raw unit taller requires the absent middle local (13,6,15). |
+| Remove all nine middle-sector cells on the northern face | A six-neighbor search disconnects the two interiors while both remain present. |
+
+**Body-size ranges.** In the [maintained low-passage regression](../../tests/GridForge.Tests/Utility/GridNavigationBodyTraceTests.cs),
+a cylinder can stand in either end room and travel crouched in both directions.
+At the same foot position the tunnel admits radius 5/16 and height ¾
+simultaneously. Increasing either by one fixed-point raw unit names a
+different missing cell. In the entry bay both a standing cylinder (radius ¼,
+height 1½) and a half-height ball's envelope (radius ⅜, height ¾) fit. At
+5/8 of a simultaneous linear resize, radius 21/64 and height 33/32 reach a
+missing upper flank. Lowering at the narrow radius before widening at the low
+height fits throughout. A host can certify an interval of nested shapes with
+its largest envelope on a common foot path. For other changes, the swept
+shape depends on the sequence, pivot and path.
+
+![Cylinder radius versus height at the entry bay. Lowering before widening stays in the clear region. A simultaneous linear resize enters the missing upper flank.](figures/fixed-foot-posture-clearance.png)
+
+**Hex control.** Two aligned 8×5×8 sparse regions used unit hex radius and
+layer height. An eight-step route crossed a Q or R seam, turned and changed
+elevation. At each waypoint the host reserved its column and six neighbors on
+three layers, yielding 85 distinct cells. Both centered heights (1½ and ¾)
+at radius ¾ passed both directions, orientations, load orders and reloads.
+Removing one side prism reached only during movement broke the seam sweep
+in both directions even though both stationary poses still fit. Removing an
+upper cell blocked standing and allowed the shorter approach. This establishes
+clearance on the authored route. A hex walker floor still needs a host rule
+for its body, lattice and route.
+
+**Cost of the three resident sectors.** Four processes per Release family
+on Windows x64 (i7-9700K, .NET 10.0.10, tiering disabled) warmed up each
+profile 64 times and collected 97 interleaved samples per profile per process.
+Times are p95 in microseconds over 388 samples. Registration includes world
+creation and all three grids. Retention is incremental live managed memory
+per world, from batches of 16, 32 and 48 resident worlds after full GC,
+with caller-owned arrays shared across worlds.
+
+| Layout | Cells | Generation µs, Release / Lean | Registration µs, Release / Lean | Retained KiB per world |
+| --- | ---: | ---: | ---: | ---: |
+| One-cell corridor | 262 | 8.2 / 9.1 | 256.3 / 269.7 | 158.6 |
+| Standing | 657 | 19.2 / 19.8 | 582.3 / 701.9 | 344.0 |
+| Crouched | 526 | 15.7 / 15.5 | 453.8 / 485.9 | 265.4 |
+| Rolled | 302 | 9.3 / 9.7 | 259.9 / 278.2 | 167.3 |
+
+These are separately generated layouts. Changing an agent's posture in the
+standing world leaves all 657 cells resident.
+
+**Verification.** Local develop sources were GridForge `8a5a1fbd0fbe`,
+FixedMathSharp `8fdf889322f1`, SwiftCollections `4d22e574c8de` and
+Chronicler `0281469ecc40`. All four Release/ReleaseLean, net10.0 and
+netstandard2.1 payloads replayed the same 12 layouts, 1,728 rectangular
+and 512 hex directed sweeps per payload, and the negative controls on a
+.NET 10 host. The net10.0 suites passed 1,482 tests per family with full
+GridForge coverage of 9,783 lines, 4,567 branches and 1,215 executable
+methods. DocFX built with warnings treated as errors. To run the maintained posture case, use the Phase 4 local-stack
+test command with `--filter FullyQualifiedName~LowPassage`.
 
 ## 6. Maintain the runnable volume example in Trailblazer
 
@@ -403,8 +478,12 @@ From a clean checkout, one documented command should generate the three
 regions, verify the recorded cells, register them, publish a spatial map per
 region, wait for materialization and guide a unit through the climb. Exercise
 Gas/Fly and Liquid/Swim, A* and Flow, and stale-guide reacquisition after
-unload and regeneration. Keep the recipe in one place so the example and
-the regression exercise the same host code.
+unload and regeneration. For a posture-dependent passage, keep the accepted
+foot fixed, use Trailblazer's existing
+[profile replacement](https://github.com/mrdav30/Trailblazer/blob/develop/docs/api/guides/Navigator.md#runtime-profile-replacement) between frames,
+and verify entry, traversal and return to standing under the active profile.
+Keep the recipe in one place so the example and the regression exercise
+the same host code.
 
 TRB-Issue-162 is the known blocker for sparse Flow in that consumer. GridForge
 can verify physical clearance independently. Gravitas partition membership and

@@ -23,6 +23,67 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
     }
 
     [Fact]
+    public void LowPassage_ResolvesTravelAndChangesOfBodySizeAtTheSameFoot()
+    {
+        // Five floor cells, with standing room at both ends. The middle cell also
+        // lacks the side cell needed by a wider body moving on this foot line.
+        GridConfiguration config = new GridConfiguration(Vector3d.Zero, new Vector3d(4, 1, 2),
+            storageKind: GridStorageKind.Sparse);
+        VoxelIndex[] cells =
+        {
+            new VoxelIndex(0, 0, 1), new VoxelIndex(0, 1, 1), new VoxelIndex(0, 0, 2),
+            new VoxelIndex(1, 0, 1), new VoxelIndex(1, 0, 2),
+            new VoxelIndex(2, 0, 1),
+            new VoxelIndex(3, 0, 1), new VoxelIndex(3, 0, 2),
+            new VoxelIndex(4, 0, 1), new VoxelIndex(4, 1, 1), new VoxelIndex(4, 0, 2)
+        };
+        Assert.True(_world.TryAddGrid(config, cells, out ushort slot));
+        VoxelGrid grid = _world.ActiveGrids[slot];
+        GridNavigationBodyTraceScratch scratch = new GridNavigationBodyTraceScratch(1, 32);
+        SwiftList<GridNavigationBodyTraceCell> evidence = new SwiftList<GridNavigationBodyTraceCell>(32);
+        Fixed64 radius = Fixed64.FromFraction(1, 4);
+        Fixed64 standing = Fixed64.FromFraction(3, 2);
+        Fixed64 crouched = Fixed64.FromFraction(3, 4);
+        Fixed64 ballRadius = Fixed64.FromFraction(3, 8);
+        Fixed64 maxRadius = Fixed64.FromFraction(5, 16);
+        Fixed64 rawUnit = Fixed64.FromRaw(1);
+
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, Trace(0, 0, radius, standing));
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, Trace(0, 0, ballRadius, crouched));
+        // Both end poses fit here. At 5/8 of a simultaneous linear change from
+        // standing to ball, the upper flank reaches into the missing corner.
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage,
+            Trace(0, 0, Fixed64.FromFraction(21, 64), Fixed64.FromFraction(33, 32)));
+        Assert.Equal(new VoxelIndex(0, 1, 2), MissingCell());
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, Trace(4, 4, radius, standing));
+        for (int x = 0; x < 4; x++)
+        {
+            Assert.Equal(GridNavigationBodyTraceStatus.Complete, Trace(x, x + 1, maxRadius, crouched));
+            Assert.Equal(GridNavigationBodyTraceStatus.Complete, Trace(x + 1, x, maxRadius, crouched));
+        }
+
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, Trace(2, 2, radius, standing));
+        Assert.Equal(new VoxelIndex(2, 1, 1), MissingCell());
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, Trace(2, 2, radius, crouched + rawUnit));
+        Assert.Equal(new VoxelIndex(2, 1, 1), MissingCell());
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, Trace(1, 2, maxRadius + rawUnit, crouched));
+        Assert.Equal(new VoxelIndex(2, 0, 2), MissingCell());
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, Trace(1, 2, ballRadius, crouched));
+        Assert.Equal(new VoxelIndex(2, 0, 2), MissingCell());
+
+        GridNavigationBodyTraceStatus Trace(int from, int to, Fixed64 r, Fixed64 h)
+        {
+            Vector3d foot = new Vector3d((Fixed64)from, Fixed64.FromFraction(-1, 4), Fixed64.FromFraction(19, 16));
+            Vector3d end = new Vector3d((Fixed64)to, foot.Y, foot.Z);
+            return GridTracer.TraceNavigationBodyInto(_world,
+                Address(grid, new VoxelIndex(from, 0, 1)), Address(grid, new VoxelIndex(to, 0, 1)),
+                foot, end, r, h, evidence, scratch, 1, 32, 32, 33).Status;
+        }
+
+        VoxelIndex MissingCell() => Assert.Single(evidence, cell => !cell.IsPhysicallyPresent).Cell.VoxelIndex;
+    }
+
+    [Fact]
     public void RectangularTwoAxisTrace_ShouldRetainMissingFourCellClosureAndRejectUnion()
     {
         GridConfiguration configuration = new GridConfiguration(

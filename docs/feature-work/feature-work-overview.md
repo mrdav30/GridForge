@@ -38,9 +38,9 @@ The [issue tracker](issue-tracker.md) lists independently confirmed defects.
     sparse walks retain their attempted-move counts without allocating a
     floor. Sparse registration now skips sorting for canonical arrays.
     The axial hex walker connects independently generated interiors across
-    Q and R seams in both orientations. Next, prove body-sized openings,
-    approaches and headroom on the rectangular climb. Trailblazer owns the
-    maintained three-sector navigation example.
+    Q and R seams in both orientations. The three-sector climb now has
+    measured clearance for standing, crouched and rolled profiles. Trailblazer
+    owns the remaining runnable navigation example and profile changes.
 - [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
   - Support optional authored names with deterministic derivation and an
     auxiliary name-to-slot lookup; internal identities and spatial lookup stay
@@ -198,9 +198,9 @@ selected migrations or promises to add another backend.
    visibility/scope contract through world coverage, navigation, physics and
    tools. Preserve explicit grid access and resident state; do not declare
    completion from only a point-query priority sort.
-3. Use the three-sector climb to prove that a body of specified radius and
-   height can traverse generated openings and approaches in both directions.
-   Keep the rectangular and axial v1 replay fixtures as controls.
+3. Carry the verified three-sector climb into Trailblazer's generated-map
+   example. Preserve the rectangular and axial v1 replay fixtures and the
+   physical clearance checks for posture changes.
 4. Use the bounded region as the streamed-world consumer. Prove durable
    addressing, seam queries and continuation when the active frame changes.
    Check affected physics, navigation and adapter owners before broadening.

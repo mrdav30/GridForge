@@ -94,6 +94,42 @@ and union geometry remain `InvalidOrUnrepresentableGeometry`. Capacity, budget,
 invalid-input, and unrepresentable-geometry failures clear the result; complete
 and incomplete-physical results retain their full canonical evidence.
 
+### Crouching, rolling and changing size
+
+Describe each posture by its horizontal radius, height and foot position.
+Use a stationary trace (the same source, target and foot) to check room to
+change posture. Use a moving trace for each leg traveled in that posture.
+For an upright cylinder, the foot is the center of its bottom face. Keeping
+the foot fixed when changing height keeps the unit on the same floor.
+
+For a fixed foot path, a cylinder that contains every allowed radius and height
+can certify clearance for the whole range. Use endpoint cells that each
+posture still contacts. For example, a standing body and a half-height crouch
+with the same radius are nested. A successful standing sweep covers the
+intermediate heights. A crouch-only passage needs space to lower at the entry,
+move through the low section, and stand again at the exit. Check the return
+journey if the passage must work both ways.
+
+A ball can be shorter **and wider** than the standing unit. For a sphere of
+radius `r`, an upright cylinder of radius `r` and height `2r` encloses it
+when the foot is directly below its center. A successful cylinder trace is
+sufficient physical coverage for that sphere. A failed trace can include
+space the sphere never occupies.
+
+For a continuous change of shape, also cover the intermediate poses. In a bay
+with a low side shelf, a tall narrow body can stand beside the shelf and a
+short wide body can fit underneath it. Widening too early can hit the shelf
+even when both final poses fit. Lower first at the narrow radius, then widen
+at the low height, and check the containing cylinder for each stage. If the
+foot also moves, include that motion in the sweep. A single cylinder combining
+maximum radius and height is a conservative first check.
+
+The host chooses the permitted postures, where to switch, and whether a
+change is atomic or animated. A `Complete` trace certifies physical voxel
+coverage at the captured revisions. The navigation and collision owners
+still decide whether the unit may occupy that space. See
+[body-sized generated passages](Sparse-Grid-Storage.md#size-a-generated-passage-for-its-occupants).
+
 ## Native Planar Navigation Bodies
 
 `GridTracer.TracePlanarNavigationBodyInto(...)` proves one same-footprint or
