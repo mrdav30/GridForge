@@ -590,9 +590,59 @@ broad-phase suites passed 54 cases and the existing Trailblazer volume suites
 passed 92 cases per variant. The Release DocFX build
 completed with warnings treated as errors.
 
+- [x] Prove a native planar circle or capsule can enter and leave the bridge.
+      Discover the world candidates at the embedding plane before consulting
+      navigation metadata. Preserve preallocated grid/address/output limits,
+      exact endpoint identities and required missing evidence for higher holes.
+      Both modes use the same prism winner comparison and evidence publication.
+- [x] Reject an incompatible cell that masks a declared endpoint on closed
+      contact, even when swept interior overlap is empty. Verify upright and
+      planar sweeps and permit cells whose own interiors only meet at a boundary.
+
+The native planar bridge proof uses a common embedding Y and explicit endpoint
+identities. It accepts unequal layer heights when the plane crosses their
+interiors and the X/Z cells align. At a contributing horizontal face, an
+explicit layer choice is required. An unmapped sparse overlay at the flank of
+a capsule can deny physical coverage even when its center remains on the floor.
+Existing pinned queries still accept an ordered generation/layer selection.
+
+In the tangent-endpoint counterexample a wider grid covers the source bank
+but the body only touches that bank at the end of its radius. Strict swept
+overlap alone admitted the hidden endpoint in the original upright proof.
+Both dimensional paths now check closed contact against the endpoint and
+positive interior intersection of the two cells. The narrow rectangular/hex
+case uses exact orientation signs. An independent contact-manifold defect
+found while verifying that case is tracked as
+[GF-Issue-023](issue-tracker.md#gf-issue-023--hex-and-rectangular-prisms-with-positive-overlap-can-report-an-edge).
+
+Planar validation used GridForge changes over `bc5fa26aff1a`, Trailblazer
+`9aa968156cf7` and the same lower-library source flags and revisions as the
+upright run. Both target frameworks built. Release and Lean each passed 1,562
+tests with full reported line and branch coverage and all 1,274 executable
+methods covered. Debug passed 1,559 tests and DocFX built with warnings
+treated as errors. Trailblazer's focused planar, Navigator2D support and
+volume suites passed 295 Release and 289 Lean tests using the same GridForge
+DLLs. Automatic navigation-map binding and guide invalidation are still pending.
+
+The warmed X=0 to X=1 planar step used an axis and radius of 1/4, embedding
+Y=0 and grid/address/output/work limits 2/8/8/10. Each call verified both
+required endpoint cells. Four paired launches (Release, Lean, Lean, Release)
+reversed query and layout order with tiering disabled, 512 warmups and 33
+batches of 128 calls per case. All 24 measured cases allocated 0 B/query.
+The table gives ranges of process medians in microseconds.
+
+| Layout | Previous pinned layers | Current pinned layers | World-discovered priority |
+| --- | ---: | ---: | ---: |
+| One grid | 119.5–122.1 | 115.0–119.3 | 115.5–129.4 |
+| Sparse bank and bridge | 119.3–121.8 | 119.0–125.2 | 110.0–132.9 |
+
+Batch tails varied substantially. The effective bridge p95 reached 288.3 us
+and the previous pinned single-grid p95 reached 323.2 us. The measured
+GridForge DLL SHA-256 prefixes were `9F047677E9DA/E862999DFC00` before the
+change and `EA58F4F8634B/A4340BD47BA7` after it (Release/Lean).
+
 - [ ] Audit remaining unqualified tracer and scan callers before adopting effective
-      defaults. Extend priority selection to native planar body proofs and bounded
-      contacts. Automatic composed proofs must honor opaque
+      defaults. Extend priority selection to bounded contacts. Automatic composed proofs must honor opaque
       sparse holes and masking grids that lack semantic metadata. Preserve
       budgets and exact endpoint rules.
 - [ ] Prove a bridge over a sparse gap. Keep both banks walkable on the lower

@@ -25,6 +25,83 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void EffectiveSweeps_AllowTangentHexWhenOnlyTheBoundingBoxesOverlap(bool planar)
+    {
+        GridConfiguration row = new GridConfiguration(new Vector3d(1, 0, 2), new Vector3d(2, 0, 3));
+        Assert.True(_world.TryAddGrid(row, out ushort slot));
+        GridTopologyMetrics metrics = GridTopologyMetrics.Hex((Fixed64)2, Fixed64.One, HexOrientation.FlatTop);
+        GridConfiguration mask = new GridConfiguration(Vector3d.Zero, Vector3d.Zero,
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics);
+        Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(mask, "mask", 5), out _));
+        Assert.True(GridCellGeometry.TryCreatePrism(GridTopologyKind.HexPrism, metrics, Vector3d.Zero, default, out GridCellPrism hex));
+        // The circle touches the hex at its upper-right vertex and the endpoint square at its
+        // left face. Their AABBs overlap, but the hex's sloping edge separates both footprints.
+        Vector3d center = new Vector3d(Fixed64.One, Fixed64.Zero, hex.GetFootprintVertex(4).Y + Fixed64.Half);
+        WorldVoxelIndex endpoint = Address(_world.ActiveGrids[slot], new VoxelIndex(1, 0, 0));
+        SwiftList<GridNavigationBodyTraceCell> cells = new SwiftList<GridNavigationBodyTraceCell>(8);
+        GridNavigationBodyTraceScratch scratch = new GridNavigationBodyTraceScratch(2, 8);
+        GridNavigationBodyTraceReport report = planar
+            ? GridTracer.TraceEffectivePlanarNavigationBodyInto(_world, Fixed64.Zero, endpoint, endpoint,
+                center.ToVector2d(), center.ToVector2d(), Fixed64.Zero, Fixed64.Half, cells, scratch, 2, 8, 8, 10)
+            : GridTracer.TraceEffectiveNavigationBodyInto(_world, endpoint, endpoint, center, center,
+                Fixed64.Half, Fixed64.Half, cells, scratch, 2, 8, 8, 10);
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, report.Status);
+        Assert.Contains(cells, cell => cell.Cell == endpoint);
+        Assert.All(cells, cell => Assert.Equal(slot, cell.Cell.GridIndex));
+    }
+
+    [Theory]
+    [InlineData(false, 1, 2, false)]
+    [InlineData(false, 2, 1, false)]
+    [InlineData(false, 2, 2, false)]
+    [InlineData(true, 1, 2, false)]
+    [InlineData(true, 2, 1, false)]
+    [InlineData(true, 2, 2, false)]
+    [InlineData(false, 1, 2, true)]
+    [InlineData(true, 1, 2, true)]
+    public void EffectiveSweeps_RejectMaskedTangentEndpointAndAllowFaceOnlyNeighbor(bool planar, int from, int to, bool hex)
+    {
+        GridConfiguration banks = hex
+            ? new GridConfiguration(Vector3d.Zero, new Vector3d(4, 0, 0),
+                topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)4, Fixed64.One, Fixed64.One))
+            : new GridConfiguration(Vector3d.Right, new Vector3d(2, 0, 0));
+        Assert.True(_world.TryAddGrid(banks, out ushort lower));
+        GridConfiguration upper = hex
+            ? new GridConfiguration(Vector3d.Zero, Vector3d.Zero, topologyKind: GridTopologyKind.HexPrism,
+                topologyMetrics: GridTopologyMetrics.Hex((Fixed64)2, Fixed64.One, HexOrientation.FlatTop))
+            : new GridConfiguration(Vector3d.Zero, Vector3d.Zero,
+                topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)3, Fixed64.One, Fixed64.One));
+        Assert.True(GridCellGeometry.TryCreatePrism(upper.TopologyKind, upper.TopologyMetrics, Vector3d.Zero, default, out _));
+        Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(upper, "mask", 5), out _));
+        VoxelGrid floor = _world.ActiveGrids[lower];
+        WorldVoxelIndex source = Address(floor, new VoxelIndex(from - 1, 0, 0));
+        WorldVoxelIndex target = Address(floor, new VoxelIndex(to - 1, 0, 0));
+        // The mask overlaps the first bank and ends at its right boundary (X=1.5 or 2).
+        // The body lies in the second bank and just touches the first at the closed endpoint.
+        Vector3d center = new Vector3d(Fixed64.FromFraction(hex ? 9 : 7, 4), Fixed64.Zero, Fixed64.Zero);
+        Fixed64 radius = Fixed64.FromFraction(1, 4);
+        SwiftList<GridNavigationBodyTraceCell> cells = new SwiftList<GridNavigationBodyTraceCell>(8);
+        GridNavigationBodyTraceScratch scratch = new GridNavigationBodyTraceScratch(2, 8);
+        GridNavigationBodyTraceReport report = planar
+            ? GridTracer.TraceEffectivePlanarNavigationBodyInto(_world, Fixed64.Zero, source, target,
+                center.ToVector2d(), center.ToVector2d(), Fixed64.Zero, radius, cells, scratch, 2, 8, 8, 10)
+            : GridTracer.TraceEffectiveNavigationBodyInto(_world, source, target, center, center,
+                radius, Fixed64.Half, cells, scratch, 2, 8, 8, 10);
+        if (from == 2 && to == 2)
+        {
+            Assert.Equal(GridNavigationBodyTraceStatus.Complete, report.Status);
+            Assert.Equal(source, Assert.Single(cells).Cell);
+        }
+        else
+        {
+            Assert.Equal(GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry, report.Status);
+            Assert.Empty(cells);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void EffectiveSweepRequiresTheWinningBridgeGeneration(bool overlayFirst)
     {
         GridConfiguration lower = new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 0),

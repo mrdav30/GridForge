@@ -53,7 +53,48 @@ public static partial class GridTracer
         WorldVoxelIndex source, WorldVoxelIndex target, Vector2d startCenter, Vector2d endCenter,
         Fixed64 axisLength, Fixed64 radius, SwiftList<GridNavigationBodyTraceCell> results,
         GridNavigationBodyTraceScratch scratch, int gridCandidateLimit, int addressCandidateLimit,
-        int outputLimit, long candidateWorkLimit)
+        int outputLimit, long candidateWorkLimit) =>
+        TracePlanarNavigationBodyCore(world, eligibleLayers, embeddingY, source, target, startCenter, endCenter, axisLength, radius,
+            results, scratch, gridCandidateLimit, addressCandidateLimit, outputLimit, candidateWorkLimit, selectByPriority: false);
+
+    /// <summary>Proves a planar capsule sweep on the winning rectangular footprints at the given world Y.</summary>
+    /// <remarks>Discovers resident grids including sparse holes and grids without a navigation map.
+    /// The embedding plane must cut the interior of each contributing layer. A horizontal face or
+    /// incompatible contributing footprint returns InvalidOrUnrepresentableGeometry. Layer heights may differ.
+    /// Both endpoints must identify winning cells. Grid work counts broad-phase candidates. Discovery can
+    /// inspect other resident bounds. Address, work, scratch and output limits remain hard ceilings.</remarks>
+    /// <param name="world">The explicit world owning every selected generation.</param>
+    /// <param name="embeddingY">World Y of the planar simulation.</param>
+    /// <param name="source">Exact source identity on the winning footprint.</param>
+    /// <param name="target">Exact winning target identity on the same footprint or an immediate planar neighbor.</param>
+    /// <param name="startCenter">Capsule center at the start of the planar sweep.</param>
+    /// <param name="endCenter">Capsule center at the end of the planar sweep.</param>
+    /// <param name="axisLength">Nonnegative upright core segment length; zero represents a circle.</param>
+    /// <param name="radius">Strictly positive capsule radius.</param>
+    /// <param name="results">Pre-sized caller-owned evidence storage, cleared before writing.</param>
+    /// <param name="scratch">Pre-sized caller-owned temporary storage, cleared on return.</param>
+    /// <param name="gridCandidateLimit">Maximum charged generation inspections.</param>
+    /// <param name="addressCandidateLimit">Maximum charged address inspections.</param>
+    /// <param name="outputLimit">Maximum complete required and dependency-evidence cells.</param>
+    /// <param name="candidateWorkLimit">Maximum combined generation and address inspections.</param>
+    /// <returns>The completion status, exact candidate counts, and coherent evidence stamp.</returns>
+    /// <exception cref="System.ArgumentNullException"><paramref name="results"/>, <paramref name="scratch"/> is null.</exception>
+    /// <exception cref="System.ArgumentOutOfRangeException"><paramref name="gridCandidateLimit"/>, <paramref name="addressCandidateLimit"/>, <paramref name="outputLimit"/> is negative.</exception>
+    public static GridNavigationBodyTraceReport TraceEffectivePlanarNavigationBodyInto(
+        GridWorld world, Fixed64 embeddingY,
+        WorldVoxelIndex source, WorldVoxelIndex target, Vector2d startCenter, Vector2d endCenter,
+        Fixed64 axisLength, Fixed64 radius, SwiftList<GridNavigationBodyTraceCell> results,
+        GridNavigationBodyTraceScratch scratch, int gridCandidateLimit, int addressCandidateLimit,
+        int outputLimit, long candidateWorkLimit) =>
+        TracePlanarNavigationBodyCore(world, default, embeddingY, source, target, startCenter, endCenter, axisLength, radius,
+            results, scratch, gridCandidateLimit, addressCandidateLimit, outputLimit, candidateWorkLimit, selectByPriority: true);
+
+    private static GridNavigationBodyTraceReport TracePlanarNavigationBodyCore(
+        GridWorld world, ReadOnlySpan<GridPlanarLayer> eligibleLayers, Fixed64 embeddingY,
+        WorldVoxelIndex source, WorldVoxelIndex target, Vector2d startCenter, Vector2d endCenter,
+        Fixed64 axisLength, Fixed64 radius, SwiftList<GridNavigationBodyTraceCell> results,
+        GridNavigationBodyTraceScratch scratch, int gridCandidateLimit, int addressCandidateLimit,
+        int outputLimit, long candidateWorkLimit, bool selectByPriority)
     {
         ChronicleGuard.ThrowIfNull(results, nameof(results));
         ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
@@ -82,30 +123,54 @@ public static partial class GridTracer
             {
                 VoxelGrid? sourceGrid = null;
                 VoxelGrid? targetGrid = null;
-                for (int i = 0; i < eligibleLayers.Length; i++)
+                int layerCount = eligibleLayers.Length;
+                if (selectByPriority)
+                {
+                    (Vector3d min, Vector3d max) = GridPlane2d.ToWorldBounds(queryMin, queryMax, embeddingY);
+                    if (!TryExpandNavigationBodyBounds(min, max, world.MaxTopologyCellEdge, out min, out max))
+                        return FailNavigationBodyTrace(results, GridNavigationBodyTraceStatus.ArithmeticOverflow, 0, 0, default);
+                    int limit = (int)Math.Min(gridCeiling, candidateWorkLimit);
+                    if (!world.CollectGridCandidates(min, max, scratch.CandidateGrids, limit))
+                        return FailNavigationBodyTrace(results, candidateWorkLimit < gridCeiling
+                            ? GridNavigationBodyTraceStatus.CandidateWorkLimitExceeded : GridNavigationBodyTraceStatus.GridCandidateLimitExceeded,
+                            scratch.CandidateGrids.Count, 0, default);
+                    layerCount = scratch.CandidateGrids.Count;
+                }
+
+                for (int i = 0; i < layerCount; i++)
                 {
                     if (gridCount >= gridCeiling || gridCount >= candidateWorkLimit)
                         return FailNavigationBodyTrace(results, candidateWorkLimit < gridCeiling
                             ? GridNavigationBodyTraceStatus.CandidateWorkLimitExceeded : GridNavigationBodyTraceStatus.GridCandidateLimitExceeded,
                             gridCount, addressCount, default);
                     gridCount++;
-                    GridPlanarLayer selected = eligibleLayers[i];
-                    GridCoveredAddressGeneration generation = selected.Generation;
-                    if ((i > 0 && eligibleLayers[i - 1].Generation.CompareTo(generation) >= 0)
-                        || !world.TryGetGrid(generation.GridIndex, out VoxelGrid? grid)
-                        || grid!.SpawnToken != generation.GridSpawnToken
-                        || grid.LastChangeSequence != generation.GridLastChangeSequence
-                        || grid.Configuration.ToGridKey() != generation.ConfigurationKey
-                        || selected.LayerIndex >= grid.Height
-                        || !GridCellGeometry.TryCreatePrism(grid.Configuration.TopologyKind, grid.Configuration.TopologyMetrics,
-                            grid.GetWorldPosition(new VoxelIndex(0, selected.LayerIndex, 0)), default, out GridCellPrism layerPrism)
-                        || embeddingY < layerPrism.VerticalMin || embeddingY > layerPrism.VerticalMax)
-                        return FailNavigationBodyTrace(results, invalid, gridCount, addressCount, default);
-
-                    scratch.CandidateGrids.Add(grid.GridIndex);
-                    if (MatchesPlanarEndpoint(world, grid, selected.LayerIndex, source))
+                    VoxelGrid? grid;
+                    int layer;
+                    if (selectByPriority)
+                    {
+                        grid = world.ActiveGrids[scratch.CandidateGrids[i]];
+                        layer = ClosestEmbeddingLayer(grid, embeddingY);
+                    }
+                    else
+                    {
+                        GridPlanarLayer selected = eligibleLayers[i];
+                        GridCoveredAddressGeneration generation = selected.Generation;
+                        layer = selected.LayerIndex;
+                        if ((i > 0 && eligibleLayers[i - 1].Generation.CompareTo(generation) >= 0)
+                            || !world.TryGetGrid(generation.GridIndex, out grid)
+                            || grid!.SpawnToken != generation.GridSpawnToken
+                            || grid.LastChangeSequence != generation.GridLastChangeSequence
+                            || grid.Configuration.ToGridKey() != generation.ConfigurationKey
+                            || layer >= grid.Height
+                            || !GridCellGeometry.TryCreatePrism(grid.Configuration.TopologyKind, grid.Configuration.TopologyMetrics,
+                                grid.GetWorldPosition(new VoxelIndex(0, layer, 0)), default, out GridCellPrism layerPrism)
+                            || embeddingY < layerPrism.VerticalMin || embeddingY > layerPrism.VerticalMax)
+                            return FailNavigationBodyTrace(results, invalid, gridCount, addressCount, default);
+                        scratch.CandidateGrids.Add(grid.GridIndex);
+                    }
+                    if (MatchesPlanarEndpoint(world, grid, layer, source))
                         sourceGrid = grid;
-                    if (MatchesPlanarEndpoint(world, grid, selected.LayerIndex, target))
+                    if (MatchesPlanarEndpoint(world, grid, layer, target))
                         targetGrid = grid;
                 }
                 if (sourceGrid == null || targetGrid == null
@@ -120,61 +185,22 @@ public static partial class GridTracer
                 if (closureCount == 0)
                     return FailNavigationBodyTrace(results, invalid, gridCount, addressCount, default);
 
-                for (int i = 0; i < scratch.CandidateGrids.Count; i++)
-                {
-                    VoxelGrid grid = world.ActiveGrids[scratch.CandidateGrids[i]];
-                    if (!TryExpandPlanarCandidateBounds(grid, queryMin, queryMax, out Vector2d candidateMin, out Vector2d candidateMax))
-                        return FailNavigationBodyTrace(results, GridNavigationBodyTraceStatus.ArithmeticOverflow, gridCount, addressCount, default);
-                    if (!TryGetPlanarCandidateRange(grid, candidateMin, candidateMax, out VoxelIndex minimum, out VoxelIndex maximum))
-                        continue;
-                    int layer = eligibleLayers[i].LayerIndex;
-                    for (int x = minimum.x; x <= maximum.x; x++)
-                    {
-                        for (int z = minimum.z; z <= maximum.z; z++)
-                        {
-                            long remaining = candidateWorkLimit - gridCount;
-                            if (addressCount >= addressCandidateLimit || addressCount >= remaining)
-                                return FailNavigationBodyTrace(results, remaining < addressCandidateLimit
-                                    ? GridNavigationBodyTraceStatus.CandidateWorkLimitExceeded : GridNavigationBodyTraceStatus.AddressLimitExceeded,
-                                    gridCount, addressCount, default);
-                            addressCount++;
-                            VoxelIndex index = new VoxelIndex(x, layer, z);
-                            if (!TryCreatePlanarProofPrism(grid.Topology, grid.GetWorldPosition(index), out GridCellPrism prism))
-                                return FailNavigationBodyTrace(results, invalid, gridCount, addressCount, default);
-                            bool overlaps = HasStrictPlanarBodyOverlap(prism, startCenter, endCenter, axisLength, radius);
-                            bool isClosure = IsNavigationClosurePrism(prism, closure, closureCount);
-                            if (!overlaps && !isClosure)
-                                continue;
-                            if (scratch.AddressCandidates.Count == scratch.AddressCandidates.Capacity)
-                                return FailNavigationBodyTrace(results, GridNavigationBodyTraceStatus.AddressLimitExceeded, gridCount, addressCount, default);
-                            scratch.AddressCandidates.Add(new GridNavigationBodyTraceCandidate(grid, index, prism, overlaps, isClosure));
-                        }
-                    }
-                }
+                GridNavigationBodyTraceStatus candidates = CollectPlanarBodyAddresses(world, eligibleLayers, embeddingY, selectByPriority,
+                    sourceGrid, sourcePrism, targetPrism, startCenter, endCenter, axisLength, radius, queryMin, queryMax,
+                    closure[..closureCount], scratch, addressCandidateLimit, candidateWorkLimit - gridCount, out addressCount);
+                if (candidates != GridNavigationBodyTraceStatus.Complete)
+                    return FailNavigationBodyTrace(results, candidates, gridCount, addressCount, default);
 
-                GridCoveredAddressRunStamp stamp = SnapshotNavigationBodyCandidates(world, scratch.AddressCandidates);
                 scratch.AddressCandidates.SortInPlace(default(GridNavigationBodyTraceCandidateComparer));
+                if (selectByPriority && !KeepWinningNavigationBodyCells(scratch.AddressCandidates, source, target))
+                    return FailNavigationBodyTrace(results, invalid, gridCount, addressCount, default);
+                GridCoveredAddressRunStamp stamp = SnapshotNavigationBodyCandidates(world, scratch.AddressCandidates);
                 GridNavigationBodyTraceStatus unionStatus = ClosePlanarBodyUnion(sourceGrid, source.VoxelIndex, targetGrid, target.VoxelIndex,
                     startCenter, endCenter, axisLength, radius, scratch);
                 if (unionStatus != GridNavigationBodyTraceStatus.Complete)
                     return FailNavigationBodyTrace(results, unionStatus, gridCount, addressCount, default);
-                int alternatives = CountMissingNavigationBodyAlternativeEvidence(scratch.AddressCandidates, sourceGrid, source.VoxelIndex, targetGrid, target.VoxelIndex);
-                int outputCeiling = Math.Min(outputLimit, results.Capacity);
-                if (scratch.UnionMembers.Count > outputCeiling || alternatives > outputCeiling - scratch.UnionMembers.Count)
-                    return FailNavigationBodyTrace(results, GridNavigationBodyTraceStatus.OutputLimitExceeded, gridCount, addressCount, default);
-                bool missing = false;
-                for (int i = 0; i < scratch.UnionMembers.Count; i++)
-                {
-                    GridNavigationBodyTraceCandidate candidate = scratch.AddressCandidates[scratch.UnionMembers[i]];
-                    missing |= !candidate.IsPhysicallyPresent;
-                    results.Add(new GridNavigationBodyTraceCell(new WorldVoxelIndex(world.SpawnToken, candidate.Grid.GridIndex, candidate.Grid.SpawnToken, candidate.Index),
-                        candidate.Grid.Configuration.ToGridKey(), candidate.IsPhysicallyPresent, candidate.GridLastChangeSequence, GridNavigationBodyTraceCellRole.RequiredCoverage));
-                }
-                if (missing)
-                    AppendMissingNavigationBodyAlternativeEvidence(world, scratch.AddressCandidates, results, sourceGrid, source.VoxelIndex, targetGrid, target.VoxelIndex);
-                results.SortInPlace(default(GridNavigationBodyTraceCellComparer));
-                return CreateNavigationBodyTraceReport(missing ? GridNavigationBodyTraceStatus.IncompletePhysicalCoverage : GridNavigationBodyTraceStatus.Complete,
-                    gridCount, addressCount, results, stamp);
+                return WriteNavigationBodyEvidence(world, sourceGrid, source.VoxelIndex, targetGrid, target.VoxelIndex,
+                    results, scratch, selectByPriority, Math.Min(outputLimit, results.Capacity), addressCount, stamp);
             }
         }
         finally
@@ -183,4 +209,68 @@ public static partial class GridTracer
             world.ExitReadLock();
         }
     }
+
+    private static GridNavigationBodyTraceStatus CollectPlanarBodyAddresses(GridWorld world,
+        ReadOnlySpan<GridPlanarLayer> eligibleLayers, Fixed64 embeddingY, bool selectByPriority, VoxelGrid sourceGrid,
+        in GridCellPrism sourcePrism, in GridCellPrism targetPrism, Vector2d startCenter, Vector2d endCenter,
+        Fixed64 axisLength, Fixed64 radius, Vector2d queryMin, Vector2d queryMax, ReadOnlySpan<GridCellPrism> closure,
+        GridNavigationBodyTraceScratch scratch, int addressCandidateLimit, long remainingWork, out int addressCount)
+    {
+        addressCount = 0;
+        for (int i = 0; i < scratch.CandidateGrids.Count; i++)
+        {
+            VoxelGrid grid = world.ActiveGrids[scratch.CandidateGrids[i]];
+            int layer = selectByPriority ? ClosestEmbeddingLayer(grid, embeddingY) : eligibleLayers[i].LayerIndex;
+            bool compatible = true;
+            if (selectByPriority)
+            {
+                Fixed64 centerY = grid.GetWorldPosition(new VoxelIndex(0, layer, 0)).Y;
+                Fixed64 distance = FixedMath.Max(centerY, embeddingY) - FixedMath.Min(centerY, embeddingY);
+                // Compare to the complementary distance to avoid rounding an odd raw half-height.
+                Fixed64 complement = grid.Topology.Metrics.LayerHeight - distance;
+                if (distance > complement)
+                    continue;
+                compatible = distance < complement && grid.Topology.Kind == GridTopologyKind.RectangularPrism
+                    && grid.Topology.Metrics.CellWidth == sourceGrid.Topology.Metrics.CellWidth
+                    && grid.Topology.Metrics.CellLength == sourceGrid.Topology.Metrics.CellLength;
+            }
+            if (!TryExpandPlanarCandidateBounds(grid, queryMin, queryMax, out Vector2d candidateMin, out Vector2d candidateMax))
+                return GridNavigationBodyTraceStatus.ArithmeticOverflow;
+            if (!TryGetPlanarCandidateRange(grid, candidateMin, candidateMax, out VoxelIndex minimum, out VoxelIndex maximum))
+                continue;
+            for (int x = minimum.x; x <= maximum.x; x++)
+            {
+                for (int z = minimum.z; z <= maximum.z; z++)
+                {
+                    if (addressCount >= addressCandidateLimit || addressCount >= remainingWork)
+                        return remainingWork < addressCandidateLimit
+                            ? GridNavigationBodyTraceStatus.CandidateWorkLimitExceeded : GridNavigationBodyTraceStatus.AddressLimitExceeded;
+                    addressCount++;
+                    VoxelIndex index = new VoxelIndex(x, layer, z);
+                    if (!TryCreatePlanarProofPrism(grid.Topology, grid.GetWorldPosition(index), out GridCellPrism prism))
+                        return GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry;
+                    bool overlaps = HasStrictPlanarBodyOverlap(prism, startCenter, endCenter, axisLength, radius);
+                    bool isClosure = IsNavigationClosurePrism(prism, closure, closure.Length);
+                    if (!compatible && (overlaps || isClosure
+                        || MasksPlanarEndpoint(prism, sourcePrism, startCenter, axisLength, radius)
+                        || MasksPlanarEndpoint(prism, targetPrism, endCenter, axisLength, radius)))
+                        return GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry;
+                    if (!overlaps && !isClosure)
+                        continue;
+                    if (scratch.AddressCandidates.Count == scratch.AddressCandidates.Capacity)
+                        return GridNavigationBodyTraceStatus.AddressLimitExceeded;
+                    scratch.AddressCandidates.Add(new GridNavigationBodyTraceCandidate(grid, index, prism, overlaps, isClosure));
+                }
+            }
+        }
+        return GridNavigationBodyTraceStatus.Complete;
+    }
+
+    private static bool MasksPlanarEndpoint(in GridCellPrism candidate, in GridCellPrism endpoint,
+        Vector2d center, Fixed64 axisLength, Fixed64 radius) =>
+        HasClosedPlanarBodyContact(candidate, center, axisLength, radius)
+        && HaveOverlappingNavigationPrismInteriors(candidate, endpoint);
+
+    private static int ClosestEmbeddingLayer(VoxelGrid grid, Fixed64 embeddingY) =>
+        GridLatticeAxis.ClosestIndex(embeddingY - grid.BoundsMin.Y, grid.Topology.Metrics.LayerHeight, grid.Height);
 }

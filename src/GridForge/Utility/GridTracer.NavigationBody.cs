@@ -397,15 +397,22 @@ public static partial class GridTracer
                                 prism,
                                 closurePrisms,
                                 closureCount);
-                            if (!hasPositiveOverlap && !isClosure)
-                                continue;
-
                             if (selectByPriority && (grid.Topology.Kind != GridTopologyKind.RectangularPrism
                                 || grid.Topology.Metrics != sourceGrid.Topology.Metrics))
                             {
-                                return FailNavigationBodyTrace(results, GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry,
-                                    scratch.CandidateGrids.Count, addressCandidateCount, default);
+                                // A closed endpoint can touch an incompatible mask without entering its interior.
+                                // Only shared volume can hide that endpoint. Face-only neighbors remain distinct.
+                                if (hasPositiveOverlap || isClosure
+                                    || MasksClosedNavigationEndpoint(prism, sourcePrism, startFoot, startTop, horizontalRadius)
+                                    || MasksClosedNavigationEndpoint(prism, targetPrism, endFoot, endTop, horizontalRadius))
+                                {
+                                    return FailNavigationBodyTrace(results, GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry,
+                                        scratch.CandidateGrids.Count, addressCandidateCount, default);
+                                }
+                                continue;
                             }
+                            if (!hasPositiveOverlap && !isClosure)
+                                continue;
 
                             scratch.AddressCandidates.Add(new GridNavigationBodyTraceCandidate(
                                 grid,
@@ -444,68 +451,118 @@ public static partial class GridTracer
                     addressCandidateCount,
                     default);
             }
-            int alternativeEvidenceCount = selectByPriority ? 0 : CountMissingNavigationBodyAlternativeEvidence(
-                scratch.AddressCandidates,
-                sourceGrid,
-                source.VoxelIndex,
-                targetGrid,
-                target.VoxelIndex);
-            if (scratch.UnionMembers.Count > outputLimit
-                || alternativeEvidenceCount > outputLimit - scratch.UnionMembers.Count)
-            {
-                return FailNavigationBodyTrace(
-                    results,
-                    GridNavigationBodyTraceStatus.OutputLimitExceeded,
-                    scratch.CandidateGrids.Count,
-                    addressCandidateCount,
-                    default);
-            }
-
-            bool hasMissingPhysicalCell = false;
-            for (int i = 0; i < scratch.UnionMembers.Count; i++)
-            {
-                GridNavigationBodyTraceCandidate candidate =
-                    scratch.AddressCandidates[scratch.UnionMembers[i]];
-                hasMissingPhysicalCell |= !candidate.IsPhysicallyPresent;
-                results.Add(new GridNavigationBodyTraceCell(
-                    new WorldVoxelIndex(
-                        world.SpawnToken,
-                        candidate.Grid.GridIndex,
-                        candidate.Grid.SpawnToken,
-                        candidate.Index),
-                    candidate.Grid.Configuration.ToGridKey(),
-                    candidate.IsPhysicallyPresent,
-                    candidate.GridLastChangeSequence,
-                    GridNavigationBodyTraceCellRole.RequiredCoverage));
-            }
-
-            if (hasMissingPhysicalCell && !selectByPriority)
-            {
-                AppendMissingNavigationBodyAlternativeEvidence(
-                    world,
-                    scratch.AddressCandidates,
-                    results,
-                    sourceGrid,
-                    source.VoxelIndex,
-                    targetGrid,
-                    target.VoxelIndex);
-            }
-
-            results.SortInPlace(default(GridNavigationBodyTraceCellComparer));
-            return CreateNavigationBodyTraceReport(
-                hasMissingPhysicalCell
-                    ? GridNavigationBodyTraceStatus.IncompletePhysicalCoverage
-                    : GridNavigationBodyTraceStatus.Complete,
-                scratch.CandidateGrids.Count,
-                addressCandidateCount,
-                results,
-                runStamp);
+            return WriteNavigationBodyEvidence(world, sourceGrid, source.VoxelIndex, targetGrid, target.VoxelIndex,
+                results, scratch, selectByPriority, outputLimit, addressCandidateCount, runStamp);
         }
         finally
         {
             world.ExitReadLock();
             scratch.Clear();
         }
+    }
+
+    private static GridNavigationBodyTraceReport WriteNavigationBodyEvidence(GridWorld world,
+        VoxelGrid sourceGrid, VoxelIndex source, VoxelGrid targetGrid, VoxelIndex target,
+        SwiftList<GridNavigationBodyTraceCell> results, GridNavigationBodyTraceScratch scratch,
+        bool selectByPriority, int outputLimit, int addressCandidateCount, GridCoveredAddressRunStamp runStamp)
+    {
+        int alternativeEvidenceCount = selectByPriority ? 0 : CountMissingNavigationBodyAlternativeEvidence(
+            scratch.AddressCandidates,
+            sourceGrid,
+            source,
+            targetGrid,
+            target);
+        if (scratch.UnionMembers.Count > outputLimit
+            || alternativeEvidenceCount > outputLimit - scratch.UnionMembers.Count)
+        {
+            return FailNavigationBodyTrace(
+                results,
+                GridNavigationBodyTraceStatus.OutputLimitExceeded,
+                scratch.CandidateGrids.Count,
+                addressCandidateCount,
+                default);
+        }
+
+        bool hasMissingPhysicalCell = false;
+        for (int i = 0; i < scratch.UnionMembers.Count; i++)
+        {
+            GridNavigationBodyTraceCandidate candidate =
+                scratch.AddressCandidates[scratch.UnionMembers[i]];
+            hasMissingPhysicalCell |= !candidate.IsPhysicallyPresent;
+            results.Add(new GridNavigationBodyTraceCell(
+                new WorldVoxelIndex(
+                    world.SpawnToken,
+                    candidate.Grid.GridIndex,
+                    candidate.Grid.SpawnToken,
+                    candidate.Index),
+                candidate.Grid.Configuration.ToGridKey(),
+                candidate.IsPhysicallyPresent,
+                candidate.GridLastChangeSequence,
+                GridNavigationBodyTraceCellRole.RequiredCoverage));
+        }
+
+        if (hasMissingPhysicalCell && !selectByPriority)
+        {
+            AppendMissingNavigationBodyAlternativeEvidence(
+                world,
+                scratch.AddressCandidates,
+                results,
+                sourceGrid,
+                source,
+                targetGrid,
+                target);
+        }
+
+        results.SortInPlace(default(GridNavigationBodyTraceCellComparer));
+        return CreateNavigationBodyTraceReport(
+            hasMissingPhysicalCell
+                ? GridNavigationBodyTraceStatus.IncompletePhysicalCoverage
+                : GridNavigationBodyTraceStatus.Complete,
+            scratch.CandidateGrids.Count,
+            addressCandidateCount,
+            results,
+            runStamp);
+    }
+
+    private static bool MasksClosedNavigationEndpoint(in GridCellPrism candidate, in GridCellPrism endpoint,
+        Vector3d foot, Fixed64 bodyTop, Fixed64 horizontalRadius) =>
+        HaveOverlappingNavigationPrismInteriors(candidate, endpoint)
+        && HasClosedNavigationBodyPrismContact(candidate, foot, bodyTop, horizontalRadius);
+
+    private static bool HaveOverlappingNavigationPrismInteriors(in GridCellPrism first, in GridCellPrism second)
+    {
+        TopologyVoxelAabb a = first.GetAabb();
+        TopologyVoxelAabb b = second.GetAabb();
+        if (!(Vector3d.Max(a.Min, b.Min) < Vector3d.Min(a.Max, b.Max)))
+            return false;
+        return !HasSeparatingFootprintEdge(first, second) && !HasSeparatingFootprintEdge(second, first);
+    }
+
+    private static bool HasSeparatingFootprintEdge(in GridCellPrism prism, in GridCellPrism other)
+    {
+        // The AABB tests already covered the rectangular axes. Hex edges require exact open
+        // half-plane tests: narrowing an intersection witness can collapse a positive-area sliver.
+        if (prism.TopologyKind == GridTopologyKind.RectangularPrism)
+            return false;
+
+        Vector2d previous = prism.GetFootprintVertex(prism.FootprintVertexCount - 1);
+        for (int edge = 0; edge < prism.FootprintVertexCount; edge++)
+        {
+            Vector2d next = prism.GetFootprintVertex(edge);
+            bool hasInteriorVertex = false;
+            for (int i = 0; i < other.FootprintVertexCount; i++)
+            {
+                if (Vector2d.OrientationSign(previous, next, other.GetFootprintVertex(i)) > 0)
+                {
+                    hasInteriorVertex = true;
+                    break;
+                }
+            }
+            if (!hasInteriorVertex)
+                return true;
+            previous = next;
+        }
+        return false;
     }
 
     private static bool HasClosedNavigationBodyPrismContact(
@@ -1021,8 +1078,8 @@ public static partial class GridTracer
                     winner = candidates[i];
             }
             candidates[count++] = winner;
-            ownsSource |= winner.Prism.Cell == source;
-            ownsTarget |= winner.Prism.Cell == target;
+            ownsSource |= winner.Grid.GridIndex == source.GridIndex && winner.Index == source.VoxelIndex;
+            ownsTarget |= winner.Grid.GridIndex == target.GridIndex && winner.Index == target.VoxelIndex;
             start = end;
         }
         while (candidates.Count > count)

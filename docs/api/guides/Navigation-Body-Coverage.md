@@ -8,6 +8,7 @@ evidence alongside their navigation maps and traversal rules.
 | ------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------- |
 | `TraceNavigationBodyInto(...)`       | Upright 3D cylindrical body over candidate grids             | Scratch may grow; caller budgets still apply             |
 | `TraceEffectiveNavigationBodyInto(...)` | Upright 3D body on priority-selected rectangular cells | Same scratch and work budgets as the 3D body trace |
+| `TraceEffectivePlanarNavigationBodyInto(...)` | Native XZ circle/capsule on priority-selected rectangular footprints at a world Y | Preallocated scratch and output are hard ceilings |
 | `TracePlanarNavigationBodyInto(...)` | Native planar circle/capsule over explicitly selected layers | Existing scratch and output capacities are hard ceilings |
 
 ## Swept Navigation Bodies
@@ -185,6 +186,30 @@ physical presence, committed grid revisions, pinned endpoints, and missing
 `PhysicalAlternativeDependency` OR evidence. A complete negative proof returns
 `IncompletePhysicalCoverage`; aborted proofs leave no partial output. Other
 layers and noneligible grids cannot satisfy missing coverage.
+
+### Priority-selected planar movement
+
+Use `TraceEffectivePlanarNavigationBodyInto` for one planar leg across
+world-owned layers. Pass the embedding Y and exact endpoint identities.
+The query discovers candidate grids from the body bounds, including grids
+without navigation maps. It uses the nearest physical Y layer in each candidate
+grid and ignores layers separated from the embedding plane. A contributing
+horizontal layer face is ambiguous for this query and yields
+`InvalidOrUnrepresentableGeometry`. Use an explicitly selected layer when
+the host owns that choice.
+
+Priority selection composes rectangular cells with matching X/Z dimensions
+across different layer heights. A sparse winning hole emits required missing
+evidence. A hidden endpoint or an incompatible footprint affecting the leg
+invalidates it. A closed endpoint can touch a foreign cell that overlaps its
+declared cell even when the swept interiors miss. Both effective body queries
+check that case. Cells that only share an edge or face can still admit the endpoint.
+
+The grid ceiling counts broad-phase candidates, including candidates later
+discarded by layer and footprint checks. With a tight ceiling the world can
+inspect other resident bounds during discovery. Address/work budgets charge
+hidden candidates. Recheck the world run stamp when retaining the proof across
+overlay mutations. A navigator still needs map data on the winning identities.
 
 ### Pre-size caller storage
 

@@ -46,8 +46,8 @@ Phase 1 implements named registration and priority-first point selection.
 Caller-owned effective line, box and radius queries compose congruent rectangular
 cells. A higher-priority sparse hole masks the lower registration. Blockers and
 Gravitas use resident coverage across layers. Phase 2 now proves upright 3D
-movement across priority-selected bridge cells. Native planar proofs and
-Trailblazer map binding are pending. See the
+and native planar movement across priority-selected bridge cells. Trailblazer
+map binding is pending. See the
 [bridge and live physics fixtures](named-grids-and-priority-lookup-plan.md#phase-2--integrate-effective-coverage-and-real-consumers).
 
 - [Cross-Stack Issue Resolution](issue-tracker.md)

@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-023`.
+- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-024`.
 - Assign an ID at intake and preserve it through closure; never delete or reuse
   IDs. Check Git history before advancing or repairing the counter. Unknown
   historical IDs stay reserved rather than acquiring an inferred cause.
@@ -64,6 +64,29 @@ partially cleaned grid and an untouched suffix. Define exception delivery so
 authoritative state, pool ownership, registrations, spatial queries and the
 published fence agree, including with a throwing sink. Verify synchronous
 callbacks, stamp reservations and retry before closing this issue.
+
+### GF-Issue-023 — Hex and rectangular prisms with positive overlap can report an edge
+
+**Confirmed 2026-11-30.** `GridCellGeometry.GetContact(hex, rectangle)` reports
+`Edge` for a positive-volume intersection. Reproduced on the archived Phase 1
+local Release and ReleaseLean payloads using `GridCellGeometry.TryCreatePrism`
+with these Q32.32 inputs:
+
+- Flat-top hex centered at the origin, radius 2 and layer height 1.
+- Rectangle centered at raw X=8,589,934,590, Y=0, Z=6. Its X and Z widths
+  are both two raw units. Its layer height is 1.
+
+Both prisms were created successfully. The rectangle's lower-left footprint
+corner is raw (8,589,934,589, 5). Testing it against all six counterclockwise
+hex edges with `Vector2d.OrientationSign` gives +1 six times. The corner lies
+strictly inside the hex, and both prisms occupy the same positive Y interval.
+The correct contact kind is `VolumeOverlap`. The manifold builder collects
+narrowed intersection points for its later hull and dimension classification.
+
+**Verify resolution** across both argument orders and both builds. Preserve
+exact classification for a sliver smaller than one raw unit, honest
+representability of its returned witness and area, and true edge/point
+contact on adjacent controls. Audit bounded contact outputs using this owner.
 
 ## Performance Investigation Queue
 
