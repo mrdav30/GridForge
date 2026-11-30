@@ -36,8 +36,8 @@ The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 - [Procedural Grid Generation Hardening](procedural-grid-generation-hardening-plan.md)
   - Small rectangular regions use bounded stack scratch. Provably short
     sparse walks retain their attempted-move counts without allocating a
-    floor. Next, profile sparse registration and prove an axial HexWalker
-    and body-sized passages.
+    floor. Sparse registration now skips sorting for canonical arrays.
+    Next, prove an axial HexWalker and body-sized passages.
     Trailblazer owns the maintained three-sector navigation example.
 - [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
   - Support optional authored names with deterministic derivation and an

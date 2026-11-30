@@ -72,7 +72,12 @@ if (!maskWorld.TryAddGrid(config, mask, out ushort maskGridIndex))
 ```
 
 Configured indices outside the normalized grid dimensions fail grid
-registration. Duplicate configured indices are de-duplicated deterministically.
+registration. The world takes a private copy of an input array and enumerates
+other index sources once. It checks every admitted index against the grid
+dimensions. An array in strictly increasing `VoxelIndex.CompareTo` order,
+as returned by `RectangularWalker.Generate`, lets registration skip sorting
+and duplicate removal. Other orders and duplicate indices are also supported.
+A successful registration is independent of later changes to the caller's array.
 Configured indices are topology-local: rectangular grids read them as
 `(x, y, z)`, while hex-prism grids read them as `(q, layer, r)`.
 

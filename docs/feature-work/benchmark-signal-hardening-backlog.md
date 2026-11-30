@@ -116,6 +116,11 @@ bytes when its fill and budget prove that its random walk must exhaust.
 [Phase 2 measurements](procedural-grid-generation-hardening-plan.md#2-decide-how-to-report-predictable-exhaustion)
 cover the successful and exhausted paths in both package families.
 
+**Registration follow-up.** The 3,120 B above measures generation alone.
+[Phase 3](procedural-grid-generation-hardening-plan.md#3-profile-sparse-registration-with-canonical-input)
+measures what happens when the world registers those arrays, including the
+private copies required to keep caller-owned input independent of the world.
+
 ### GF-Benchmark-013 — Repeated typed voxel partition lookup
 
 - **Discovered:** 2026-10-04 during Gravitas `GRV-Benchmark-023` refinement.

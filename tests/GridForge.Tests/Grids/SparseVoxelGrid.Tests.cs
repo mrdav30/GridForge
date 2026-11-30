@@ -115,35 +115,120 @@ public class SparseVoxelGridTests : IDisposable
         Assert.Equal(configured, actual);
     }
 
-    [Fact]
-    public void SparseGrid_ShouldDeduplicateAndEnumerateConfiguredVoxelsDeterministically()
+    [Theory]
+    [InlineData(new int[] { 0, 1, 2 })]
+    [InlineData(new int[] { 0, 0, 1, 2, 2 })]
+    [InlineData(new int[] { 2, 1, 0 })]
+    [InlineData(new int[] { 2, 0, 2, 1 })]
+    public void SparseGrid_ShouldPublishCanonicalVoxelsAndPreserveCallerInput(int[] inputOrder)
     {
-        GridConfiguration config = CreateSparseConfig(new Vector3d(0, 0, 0), new Vector3d(2, 0, 2));
-        VoxelIndex[] configured =
+        GridConfiguration config = CreateSparseConfig(Vector3d.Zero, new Vector3d(1, 1, 1));
+        VoxelIndex[] canonical =
         {
-            new(2, 0, 2),
-            new(0, 0, 1),
-            new(2, 0, 2),
-            new(1, 0, 0)
+            new VoxelIndex(0, 0, 1), new VoxelIndex(0, 1, 0), new VoxelIndex(1, 0, 0)
         };
+        VoxelIndex[] configured = inputOrder.Select(i => canonical[i]).ToArray();
 
         Assert.True(_world.TryAddGrid(config, configured, out ushort gridIndex));
+        Assert.Equal(inputOrder.Select(i => canonical[i]), configured);
+        Array.Fill(configured, new VoxelIndex(1, 1, 1));
+
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
+        Assert.Equal(canonical.Length, grid.ConfiguredVoxelCount);
+        Assert.Equal(canonical, grid.EnumerateVoxels().Select(voxel => voxel.Index));
+        Assert.False(grid.ContainsVoxel(new VoxelIndex(1, 1, 1)));
+    }
 
-        VoxelIndex[] actual = grid
-            .EnumerateVoxels()
-            .Select(voxel => voxel.Index)
-            .ToArray();
+    [Fact]
+    public void SparseGrid_ShouldPreserveSortRepresentativeForEqualCoordinates()
+    {
+        GridConfiguration config = CreateSparseConfig(Vector3d.Zero, new Vector3d(1, 0, 0));
+        VoxelIndex[] indices = new VoxelIndex[32];
+        indices[1] = new VoxelIndex(1, 0, 0);
+        for (int i = 2; i < indices.Length; i++)
+            indices[i].x = 1;
 
-        Assert.Equal(3, grid.ConfiguredVoxelCount);
-        Assert.Equal(
-            new[]
-            {
-                new VoxelIndex(0, 0, 1),
-                new VoxelIndex(1, 0, 0),
-                new VoxelIndex(2, 0, 2)
-            },
-            actual);
+        // Equal-coordinate inputs can differ in IsAllocated. Use the same runtime's
+        // sort to obtain the existing representative without assuming a stable sort.
+        VoxelIndex[] sorted = (VoxelIndex[])indices.Clone();
+        Array.Sort(sorted, (left, right) => left.CompareTo(right));
+
+        Assert.True(_world.TryAddGrid(config, indices, out ushort gridIndex));
+        VoxelGrid grid = _world.ActiveGrids[gridIndex];
+        Assert.Equal(2, grid.ConfiguredVoxelCount);
+        Assert.True(grid.TryGetVoxel(new VoxelIndex(1, 0, 0), out Voxel voxel));
+        Assert.Equal(sorted[1].IsAllocated, voxel.Index.IsAllocated);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SparseGrid_ShouldEnumerateCallerInputOnce(bool hasCells)
+    {
+        GridConfiguration config = CreateSparseConfig(Vector3d.Zero, new Vector3d(2, 0, 0));
+        int passes = 0;
+        IEnumerable<VoxelIndex> Cells()
+        {
+            Assert.Equal(1, ++passes);
+            if (!hasCells)
+                yield break;
+            yield return new VoxelIndex(2, 0, 0);
+            yield return new VoxelIndex(0, 0, 0);
+            yield return new VoxelIndex(2, 0, 0);
+        }
+
+        Assert.True(_world.TryAddGrid(config, Cells(), out ushort gridIndex));
+        VoxelIndex[] expected = hasCells ? new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(2, 0, 0) } : Array.Empty<VoxelIndex>();
+        Assert.Equal(expected,
+            _world.ActiveGrids[gridIndex].EnumerateVoxels().Select(voxel => voxel.Index));
+    }
+
+    [Fact]
+    public void SparseGrid_ShouldPreserveWorldOnLateInvalidIndexOrEnumerationFailure()
+    {
+        GridConfiguration residentConfig = CreateSparseConfig(Vector3d.Zero, Vector3d.Zero);
+        Assert.True(_world.TryAddGrid(residentConfig, new[] { new VoxelIndex(0, 0, 0) }, out ushort residentSlot));
+        VoxelGrid resident = _world.ActiveGrids[residentSlot];
+        ulong sequence = _world.ChangeSequence;
+        uint version = _world.Version;
+        int added = 0;
+        int committed = 0;
+        _world.OnActiveGridAdded += _ => added++;
+        _world.OnChangeCommitted += _ => committed++;
+
+        GridConfiguration config = CreateSparseConfig(new Vector3d(10, 0, 0), new Vector3d(12, 0, 0));
+        VoxelIndex[] indices = { new VoxelIndex(0, 0, 0), new VoxelIndex(2, 0, 0), new VoxelIndex(3, 0, 0) };
+        Assert.False(_world.TryAddGrid(config, indices, out ushort slot));
+        Assert.Equal(ushort.MaxValue, slot);
+
+        IEnumerable<VoxelIndex> InvalidCells()
+        {
+            yield return indices[0];
+            yield return indices[2];
+            throw new InvalidOperationException("Enumeration continued after the invalid cell.");
+        }
+        Assert.False(_world.TryAddGrid(config, InvalidCells(), out slot));
+        Assert.Equal(ushort.MaxValue, slot);
+
+        InvalidOperationException failure = new InvalidOperationException("Sparse input failed after the first cell.");
+        IEnumerable<VoxelIndex> FailingCells()
+        {
+            yield return new VoxelIndex(0, 0, 0);
+            throw failure;
+        }
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => _world.TryAddGrid(config, FailingCells(), out _)));
+        Assert.Equal(0, added);
+        Assert.Equal(0, committed);
+        Assert.Equal(version, _world.Version);
+        Assert.Equal(sequence, _world.ChangeSequence);
+        Assert.Same(resident, Assert.Single(_world.ActiveGrids));
+        Assert.False(_world.TryGetGrid(new Vector3d(10, 0, 0), out _));
+
+        List<VoxelIndex> valid = new List<VoxelIndex> { indices[0], indices[1] };
+        Assert.True(_world.TryAddGrid(config, valid, out slot));
+        Assert.Equal(valid, _world.ActiveGrids[slot].EnumerateVoxels().Select(voxel => voxel.Index));
+        Assert.Equal(1, added);
+        Assert.Equal(1, committed);
     }
 
     [Theory]
@@ -159,12 +244,18 @@ public class SparseVoxelGridTests : IDisposable
         Assert.Empty(_world.ActiveGrids);
     }
 
-    [Fact]
-    public void SparseGrid_ShouldAllowEmptySparseGridBoundsWithoutMaterializingVoxels()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SparseGrid_ShouldAllowEmptySparseGridBoundsWithoutMaterializingVoxels(bool supplyEmptyArray)
     {
         GridConfiguration config = CreateSparseConfig(new Vector3d(0, 0, 0), new Vector3d(1, 0, 1));
 
-        Assert.True(_world.TryAddGrid(config, out ushort gridIndex));
+        ushort gridIndex;
+        bool added = supplyEmptyArray
+            ? _world.TryAddGrid(config, Array.Empty<VoxelIndex>(), out gridIndex)
+            : _world.TryAddGrid(config, out gridIndex);
+        Assert.True(added);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
 
         Assert.Equal(GridStorageKind.Sparse, grid.StorageKind);

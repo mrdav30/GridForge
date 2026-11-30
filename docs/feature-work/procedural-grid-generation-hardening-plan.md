@@ -2,9 +2,9 @@
 
 **Opened:** 2026-11-29
 
-**Status:** Phases 1 and 2 verified on develop. Phase 3 starts with profiling
-sparse registration for canonical input. The planar hex recipe, body
-clearance and the Trailblazer volume example remain open.
+**Status:** Phases 1–3 verified on develop. Phase 4 starts with a planar
+hex walker and independently generated exits. Body clearance and the
+Trailblazer volume example follow.
 
 The [original generation plan](done/deterministic-procedural-grid-generation-plan.md)
 records the accepted walker, the room comparison and the three-sector climb.
@@ -148,20 +148,95 @@ executable methods per family). DocFX built with warnings treated as errors.
 
 ## 3. Profile sparse registration with canonical input
 
-The walker hands `TryAddGrid` sorted, unique indices. The current
-[registration path](../../src/GridForge/Grids/Managers/GridWorld.cs) validates
-into a list, copies to an array, sorts and compacts. Measure preparation,
-registration and full lifecycle separately with pregenerated input to isolate
-this cost. Include small and large sorted arrays, sorted duplicates, reversed
-arrays and arbitrary single-pass enumerables.
+The walker hands `TryAddGrid` sorted, unique indices. At `1578aafeefa6`
+[registration](../../src/GridForge/Grids/Managers/GridWorld.cs) validated
+every sequence into a `SwiftList`, copied it into a new array, sorted it
+and compacted duplicates. For 96 cells this allocated 3,704 B during
+preparation. For 2,048 cells it allocated 65,656 B.
 
-If the profile warrants a change, detect canonical order on the private data
-being validated for publication. Preserve bounds checks, duplicate handling,
-caller ownership, deterministic ordering and one-pass enumeration of the
-caller input. Exercise empty arrays, a late invalid index, an enumeration
-failure and caller mutation after registration. Verify world state and
-notifications on failure. Keep the current path if the end-to-end benefit is
-inconclusive or the general-input path regresses.
+**Controls.** Generate one 96-cell floor in a 32×32 region and one 2,048-cell
+floor in a 64×64 region (seed 42, X sector 100,000,000, central start, east
+exit, budget 500,000). Register the pregenerated cells in canonical order,
+with every cell duplicated, reversed, shuffled and through a single-pass
+enumerable. Time preparation, public registration and the phase 1 shared
+pair lifecycle separately. Check every materialized coordinate on all four
+local LSF payloads.
+
+**Compatibility controls.** Strictly increasing X/Y/Z order proves both
+ordering and uniqueness. Equal coordinates can carry different
+`VoxelIndex.IsAllocated` values. The existing sort is unstable, so even
+already sorted duplicates take the same sort and compaction path to retain
+the original representative on each runtime. A maintained test exercises
+this distinction with 32 entries. Further checks cover empty arrays, array
+mutation after registration, one-pass enumeration, early termination on an
+invalid index, and an exception after a valid prefix. Failure leaves the
+resident grid, world version, change sequence and notifications intact.
+All 29 focused sparse tests passed against the baseline and candidate.
+[Sparse registration tests](../../tests/GridForge.Tests/Grids/SparseVoxelGrid.Tests.cs)
+
+**Implementation.** The array path reads each caller element into a local
+value, validates it, and writes that value into an exact-size private array.
+It stops reading at the first invalid index. Registration checks the private
+array for strict order before deciding whether to sort and compact it.
+Other enumerables retain the existing validation, collection and sort.
+Bulk-copying before validation was rejected: a bad first index in a
+65,536-element array took about 165–175 µs to reject in that prototype,
+up from about 4–5 µs. Applying the order check to general enumerables also
+added preparation cost on shuffled single-pass input.
+
+**Canonical floors.** On Windows x64 (.NET 10.0.10, i7-9700K, tiering
+disabled), separate processes timed preparation, public registration and
+the complete generated pair. Four fresh processes per family and build
+contributed 124 preparation samples, 252 standalone registrations and 388
+pair lifecycles per row. Preparation used a delegate bound once to the
+production method. Registration timing began with an existing world and a
+pregenerated floor and ended when `TryAddGrid` returned. Removal happened
+outside that timer. Times are p50 / nearest-rank p95 in microseconds.
+
+| Operation | Release baseline → adopted | ReleaseLean baseline → adopted | Managed bytes |
+| --- | ---: | ---: | ---: |
+| Prepare 96 cells | 2.18 / 3.95 → 0.96 / 1.22 | 2.21 / 3.72 → 1.01 / 1.34 | 3,704 → 1,560 |
+| Register 96 cells | 45.35 / 53.3 → 42.70 / 48.0 | 45.20 / 52.4 → 42.45 / 50.6 | 27,496 → 25,352 |
+| Prepare 2,048 cells | 63.11 / 77.30 → 9.78 / 10.18 | 63.38 / 84.20 → 10.19 / 12.25 | 65,656 → 32,792 |
+| Register 2,048 cells | 1,343 / 2,363 → 1,293 / 2,341 | 1,336 / 2,302 → 1,271 / 2,309 | 856,104 → 823,240 |
+| Generate, register, query and unload the two shared-exit floors | 141.05 / 171.7 → 137.30 / 177.9 | 141.50 / 174.7 → 136.60 / 179.5 | 103,656 → 99,368 |
+
+**Adoption decision.** The first shared-pair series showed a higher p95 in
+both families. Reversing process order for another 388 pairs gave p95s of
+173.1 → 171.1 µs in Release and 172.3 → 172.1 µs in Lean. A third series
+ran the generated pair alone, removing the pregenerated control that had
+followed each sample. In four fresh processes per row, each with 96 warmups
+and 389 measured pairs, p50 / p95 was 140.0 / 175.1 → 136.2 / 169.8 µs
+in Release and 140.9 / 176.5 → 134.8 / 167.5 µs in Lean. Fixed-core
+paired comparisons also reduced median cycles for the complete host by
+3.0% and 3.2% respectively. Adopt the array shortcut for the repeatable
+allocation and registration gains. The end-to-end p95 varied by series.
+
+**General inputs.** Reversed and shuffled arrays saved the same snapshot
+allocation as the canonical array while still sorting. For 96 shuffled
+cells the registration median improved slightly, while p95 rose from 41.8
+to 47.1 µs in Release and from 40.6 to 48.6 µs in Lean. Running that shape
+alone for 1,556 registrations per row gave p95s of 50.4 → 50.5 µs and
+51.2 → 48.9 µs respectively. For 2,048 unique
+cells supplied twice in sorted order, public registration used 954,432 →
+888,800 B. Median registration took 1,440 → 1,429 µs in Release and
+1,430 → 1,414 µs in Lean. A shuffled single-pass enumerable retained its
+5,720 B / 98,488 B preparation allocation at 96 / 2,048 cells. Its
+standalone preparation medians rose about 2–3%. In fixed-core comparisons,
+paired cycle ratios for both preparation and public registration overlapped
+the variation between identical baseline binaries. On a 65,536-entry array,
+rejecting a bad first element took about 4 µs at the median in all runs.
+Rejecting a bad final element fell from 399–419 µs to 125–130 µs.
+
+**Verification.** GridForge `1578aafeefa6` plus this change used develop
+revisions FixedMathSharp `8fdf889322f1`, SwiftCollections `4d22e574c8de`
+and Chronicler `0281469ecc40`. The baseline DLLs carried build identity
+`7075cfa0d28d` and their PDBs matched `GridWorld.cs` at `1578aafeefa6`.
+All four Release/ReleaseLean and net10.0/netstandard2.1 payloads reproduced
+the six saved layouts, the 5,120-case walker digest and the ten registration
+fixtures on a .NET 10 host. Both net10.0 suites passed 1,437 tests and
+strict GridForge coverage (9,709 lines, 4,517 branches and 1,201 executable
+methods per family). DocFX built with warnings treated as errors.
 
 ## 4. Prove a planar HexWalker and independently generated exits
 

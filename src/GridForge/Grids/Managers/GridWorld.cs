@@ -1529,6 +1529,9 @@ public sealed partial class GridWorld : IDisposable
         if (configuredVoxels == null)
             return true;
 
+        if (configuredVoxels is VoxelIndex[] source)
+            return TryPrepareConfiguredVoxelArray(source, dimensions, out preparedVoxels);
+
         SwiftList<VoxelIndex> indices = configuredVoxels is ICollection<VoxelIndex> collection
             ? new SwiftList<VoxelIndex>(collection.Count)
             : new SwiftList<VoxelIndex>();
@@ -1536,10 +1539,7 @@ public sealed partial class GridWorld : IDisposable
         foreach (VoxelIndex configuredVoxel in configuredVoxels)
         {
             if (!IsConfiguredVoxelInBounds(configuredVoxel, dimensions))
-            {
-                GridForgeLogger.Channel.Warn($"Sparse voxel index {configuredVoxel} is outside normalized grid dimensions.");
-                return false;
-            }
+                return RejectConfiguredVoxel(configuredVoxel);
 
             indices.Add(configuredVoxel);
         }
@@ -1548,9 +1548,45 @@ public sealed partial class GridWorld : IDisposable
             return true;
 
         preparedVoxels = indices.ToArray();
-        Array.Sort(preparedVoxels, CompareVoxelIndices);
-        CompactPreparedVoxels(ref preparedVoxels);
+        SortAndCompactPreparedVoxels(ref preparedVoxels);
         return true;
+    }
+
+    private static bool TryPrepareConfiguredVoxelArray(
+        VoxelIndex[] source, GridDimensions dimensions, out VoxelIndex[] preparedVoxels)
+    {
+        preparedVoxels = Array.Empty<VoxelIndex>();
+        if (source.Length == 0)
+            return true;
+
+        VoxelIndex[] snapshot = new VoxelIndex[source.Length];
+        for (int i = 0; i < source.Length; i++)
+        {
+            VoxelIndex index = source[i];
+            if (!IsConfiguredVoxelInBounds(index, dimensions))
+                return RejectConfiguredVoxel(index);
+            snapshot[i] = index;
+        }
+
+        // Equal coordinates can carry different IsAllocated flags. Preserve the sort's
+        // choice of representative for duplicates, even when they are already adjacent.
+        for (int i = 1; i < snapshot.Length; i++)
+        {
+            if (snapshot[i - 1].CompareTo(snapshot[i]) >= 0)
+            {
+                SortAndCompactPreparedVoxels(ref snapshot);
+                break;
+            }
+        }
+        preparedVoxels = snapshot;
+        return true;
+    }
+
+    private static bool RejectConfiguredVoxel(VoxelIndex index)
+    {
+        GridForgeLogger.Channel.Warn($"Sparse voxel index {index} is outside normalized grid dimensions.",
+            method: nameof(TryPrepareConfiguredVoxelIndices));
+        return false;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1559,11 +1595,9 @@ public sealed partial class GridWorld : IDisposable
         && (uint)voxelIndex.y < (uint)dimensions.Height
         && (uint)voxelIndex.z < (uint)dimensions.Length;
 
-    private static void CompactPreparedVoxels(ref VoxelIndex[] preparedVoxels)
+    private static void SortAndCompactPreparedVoxels(ref VoxelIndex[] preparedVoxels)
     {
-        if (preparedVoxels.Length < 2)
-            return;
-
+        Array.Sort(preparedVoxels, CompareVoxelIndices);
         int writeIndex = 1;
         VoxelIndex previous = preparedVoxels[0];
         for (int readIndex = 1; readIndex < preparedVoxels.Length; readIndex++)
