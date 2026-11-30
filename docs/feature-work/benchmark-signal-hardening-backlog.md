@@ -16,7 +16,7 @@ from this backlog.
 ## Intake Rules
 
 - Signal IDs use `GF-Benchmark-NNN`. The next available ID is
-  `GF-Benchmark-015`.
+  `GF-Benchmark-017`.
 - Assign an ID at intake and never reuse it, including after a signal closes or
   moves into a feature plan. Check this file's Git history before advancing or
   repairing the counter.
@@ -37,7 +37,7 @@ from this backlog.
 Build the benchmark project before capturing evidence:
 
 ```powershell
-dotnet build tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c Release -f net8.0
+dotnet build tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c Release -f net10.0
 ```
 
 After runtime changes, validate the package paths:
@@ -49,7 +49,58 @@ dotnet test GridForge.slnx --configuration ReleaseLean
 
 ## Active Signals
 
-There are no active signals.
+### GF-Benchmark-015 — One unrepresentable grid expands bounded contact discovery
+
+**Opened 2026-11-30. Investigate first.** On develop at `1c2631c`, the
+bridge and 128 distant ordinary grids took 17 probes and 2.75–2.84 µs per
+complete effective query. Adding one distant singleton of width three raw
+units produced the same two faces in 800 probes and 34.52–35.53 µs. Both
+layouts allocated 0 B after warmup. These are ranges of process medians
+across local Release and ReleaseLean. [Phase 2 measurements](named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
+
+The odd width prevents exact prism construction. The [cursor](../../src/GridForge/Grids/Managers/GridWorld.EffectiveBoundaryContacts.cs)
+then walks slots up to the world's slot high-water mark twice for different
+purposes. It discovers potential pairs involving exceptional grids, then
+checks potential masks at each contact endpoint. For this fixture the code
+accounts for the 800 probes as 263 for exceptional pair discovery, 528 for
+the four endpoint checks and nine for ordinary contact traversal.
+
+First try walking the existing incident rows plus a compact list of exceptional
+slots for each endpoint. Measure pair discovery separately before deciding
+whether to index conservative exceptional pairs at registration. Compare full
+and key-filtered runs, including a world with many vacated slots, a distant
+exception and one close enough to yield `UnsupportedGeometry`. Record probes,
+p50/p95, warmed allocation and the registration/removal and retained-memory
+cost of any new index. Preserve one-probe resumability, third-grid sparse
+masks, stale results on mutation and the ordinary 17-probe control.
+
+Run the [maintained comparison](../../tests/GridForge.Benchmarks/Memory/BoundedBoundaryContactBenchmarks.cs)
+in both configurations. From the repository root, for Release:
+
+```powershell
+dotnet build tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c Release -f net10.0 -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -p:BuildInParallel=false -m:1
+dotnet tests/GridForge.Benchmarks/bin/Release/net10.0/GridForge.Benchmarks.dll bounded-boundary-contact --filter '*'
+```
+
+### GF-Benchmark-016 — Cost of certified mixed-topology contact witnesses
+
+**Opened 2026-11-30. Profile when a consumer exercises mixed seams.** The
+radius-two flat hex at the origin and unit rectangle at (1,0,1) went from
+3.83–4.08 to 4.73–5.04 µs per manifold, with 0 B allocated after warmup.
+The former implementation misclassified the GF-Issue-023 sliver and could
+admit a false portal. Use `1c2631c` as the correctness baseline for candidates.
+[Fixture, sampling protocol and revisions](named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
+
+First measure how many mixed manifolds a representative seam refresh builds
+and their share of total refresh time. If material, profile the edge-pair
+intersection test and the subsequent [certified crossing](../../src/GridForge/Grids/Topology/GridCellGeometry.Crossing.cs).
+Both compute determinant information. Reuse is worth testing if those
+operations dominate. Compare the complete refresh as well as the isolated
+manifold in Release and ReleaseLean. Require identical contact dimensions,
+contained witnesses and portal decisions in both argument orders, including
+true tangencies, sub-quantum slivers and navigable strips. The
+[geometry regressions](../../tests/GridForge.Tests/Grids/GridCellGeometryTests.cs)
+provide those controls.
 
 ## Closed Signals
 
