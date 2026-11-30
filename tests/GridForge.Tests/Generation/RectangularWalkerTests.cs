@@ -52,6 +52,69 @@ public class RectangularWalkerTests
         Assert.Equal(0L, allocated);
     }
 
+    [Theory]
+    [InlineData(65536, 1, 0, 65536, 65534, WalkerExits.East)]
+    // From row 1,024 the exits at 255 and 424 cost 1,369 moves for 770 cells.
+    // One random attempt remains. Reaching 772 cells requires at least two.
+    [InlineData(1, 1025, 1024, 772, 1370, WalkerExits.West | WalkerExits.East)]
+    // From row zero the exits are 959,766,659 and 1,531,825,746. The minimum is 3,107,250,305 moves.
+    [InlineData(1, int.MaxValue, 0, int.MaxValue, 1, WalkerExits.West | WalkerExits.East)]
+    public void GuaranteedSparseExhaustion_ChargesTheBudgetWithoutAllocatingFloorStorage(
+        int width, int length, int startZ, int target, int budget, WalkerExits exits)
+    {
+        VoxelIndex start = new VoxelIndex(0, 0, startZ);
+        RectangularWalker.Generate(42, 0, width, length, start, target, budget, exits, out _, out _);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        WalkerStatus status = RectangularWalker.Generate(42, 0, width, length, start, target, budget,
+            exits, out VoxelIndex[] floor, out int steps);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(WalkerStatus.WorkLimitReached, status);
+        Assert.Equal(budget, steps);
+        Assert.Empty(floor);
+        Assert.Equal(0L, allocated);
+    }
+
+    [Fact]
+    public void FullStripEastExit_CompletesAtItsExactConnectorBudget()
+    {
+        const int width = 65536;
+        Assert.Equal(WalkerStatus.Complete, RectangularWalker.Generate(42, 0, width, 1,
+            default, width, width - 1, WalkerExits.East, out VoxelIndex[] floor, out int steps));
+        Assert.Equal(width - 1, steps);
+        Assert.Equal(Enumerable.Range(0, width).Select(x => new VoxelIndex(x, 0, 0)), floor);
+    }
+
+    [Fact]
+    public void SparseOverlappingConnectors_CompleteAtExactCostAndCanExhaustDuringTheWalk()
+    {
+        VoxelIndex start = new VoxelIndex(0, 0, 1024);
+        const WalkerExits both = WalkerExits.West | WalkerExits.East;
+        Assert.Equal(WalkerStatus.Complete, RectangularWalker.Generate(42, 0, 1, 1025,
+            start, 770, 1369, both, out VoxelIndex[] floor, out int steps));
+        Assert.Equal(1369, steps);
+        Assert.Equal(Enumerable.Range(255, 770).Select(z => new VoxelIndex(0, 0, z)), floor);
+
+        // The two extra proposals meet the lower bound but cannot reach below row 255 from the start.
+        Assert.Equal(WalkerStatus.WorkLimitReached, RectangularWalker.Generate(42, 0, 1, 1025,
+            start, 772, 1371, both, out floor, out steps));
+        Assert.Equal(1371, steps);
+        Assert.Empty(floor);
+    }
+
+    [Theory]
+    [InlineData(-1, WalkerStatus.InvalidSettings)]
+    [InlineData(1, WalkerStatus.ExitDoesNotFit)]
+    public void SparseOverlappingConnectors_ValidateBeforeChargingAnInsufficientBudget(int budget, WalkerStatus expected)
+    {
+        // Both exits need 770 unique cells, one more than the requested floor.
+        Assert.Equal(expected, RectangularWalker.Generate(42, 0, 1, 1025, new VoxelIndex(0, 0, 1024),
+            769, budget, WalkerExits.West | WalkerExits.East, out VoxelIndex[] floor, out int steps));
+        Assert.Empty(floor);
+        Assert.Equal(0, steps);
+    }
+
     private static void AssertReplayAtExactLimit(long sector, int width, int length, VoxelIndex start, int target,
         WalkerExits exits, int expectedSteps, string expectedHash)
     {

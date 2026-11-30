@@ -166,9 +166,16 @@ a one-cell floor at the start. Work limits govern moves.
 
 For regions of up to 1,024 addresses (`width * length`), the walker records
 visits in at most 128 bytes on the stack. It scans the bits in X/Z order to
-produce the caller-owned floor array. Larger regions use a sparse set that
-grows with the number of visited cells. On completion the walker copies and
-sorts those N cells in O(N log N) time.
+produce the caller-owned floor array. For larger regions, the walker first
+counts the required connector moves, including revisits, and adds one move
+for each target cell still missing after the connectors. If the budget falls
+below that minimum, the walker attempts the moves without allocating a floor.
+It returns `WorkLimitReached` after exactly `maxSteps` attempts.
+
+When the budget meets the minimum, the sparse set grows with the number of
+distinct cells visited. Random revisits and boundary rejections can still
+exhaust the budget. On completion the walker copies and sorts the N cells
+in O(N log N) time.
 
 | Status | Output |
 | --- | --- |

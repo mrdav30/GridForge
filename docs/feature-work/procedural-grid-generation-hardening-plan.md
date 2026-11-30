@@ -2,9 +2,9 @@
 
 **Opened:** 2026-11-29
 
-**Status:** Phase 1 verified on develop. Phase 2 starts with the work-count
-contract for predictable exhaustion. Sparse registration, the planar hex
-recipe, body clearance and the Trailblazer volume example remain open.
+**Status:** Phases 1 and 2 verified on develop. Phase 3 starts with profiling
+sparse registration for canonical input. The planar hex recipe, body
+clearance and the Trailblazer volume example remain open.
 
 The [original generation plan](done/deterministic-procedural-grid-generation-plan.md)
 records the accepted walker, the room comparison and the three-sector climb.
@@ -84,23 +84,67 @@ DocFX built with warnings treated as errors.
 
 ## 2. Decide how to report predictable exhaustion
 
-A 65,536×1 strip with an east exit, westernmost start and a full-strip target
-requires 65,535 connector moves. At a limit of 65,534, v1 allocated
-4,194,504 B before returning an empty floor. Its public `steps` result
-counts attempted moves. [RectangularWalker.Generate](../../src/GridForge/Generation/RectangularWalker.cs)
+**Decision.** Keep v1's public `steps` contract. An exhausted request makes
+exactly `maxSteps` attempts, returns `WorkLimitReached` and supplies an empty
+floor. On large domains the walker can prove some failures before allocating
+the visited set. It then runs the same connectors and random walk without
+recording visits. Callers keep the same entry point, recipe version and
+publication rule. [RectangularWalker.Generate](../../src/GridForge/Generation/RectangularWalker.cs)
 
-After validation and the existing `ExitDoesNotFit` check, let `C` be the
-total mandatory connector moves (count revisits), `U` their unique cells
-including the start, and `T` the target. Compute `C + (T - U)` in 64-bit
-arithmetic. A budget below this bound cannot finish. A sufficient budget
-for the bound can still be exhausted by random proposals.
+Invalid settings and corridors whose unique cells exceed the target still
+take precedence and cost zero moves. For a valid sparse request, let `C`
+be the total connector moves including revisits, `U` their unique cells
+including the start, and `T` the target. The minimum is `C + (T - U)`,
+computed in 64-bit arithmetic. Only a **strictly smaller** budget selects
+unrecorded visits. At equality, generation can succeed or run out of moves
+on revisits and boundary rejections. The small-domain bitmap already uses
+zero managed scratch on failure and bypasses this check.
 
-Keep v1's attempted-move contract as the default decision. If preflight
-skips execution, specify a distinguishable outcome and truthful work count
-before exposing it, or retain the current execution. Pin status precedence,
-empty output and no publication. Test the long strip and the existing 1×32
-overlap case where 23 unique cells require 35 connector moves. Compare exact
-limits and one below, including the successful path's cost.
+**Regression evidence.** On the original DLL the warmed allocation assertions
+failed at 4,194,504 B for the one-short 65,536×1 east corridor, 65,664 B for
+the overlapping exits on a 1×1,025 strip, and 288 B for a one-move request
+whose minimum was 3,107,250,305. All three now use zero managed bytes.
+The long corridor completes at exactly 65,535 attempts. In the overlapping
+fixture, 1,369 moves carve 770 unique cells. Raising the target to 772
+requires at least two more moves. A budget of 1,370 selects unrecorded
+visits, while 1,371 admits the walk and still exhausts for seed 42. The
+1×32 control continues to require 35 moves for 23 cells. The world fixture
+checks that an exhausted generation leaves the resident neighbor alone.
+[Walker tests](../../tests/GridForge.Tests/Generation/RectangularWalkerTests.cs)
+and [publication fixture](../../tests/GridForge.Tests/Generation/RectangularWalkerWorldTests.cs).
+
+**Measured costs.** Windows x64, i7-9700K, .NET 10.0.10, tiering disabled.
+Four processes per implementation and family ran nine warmups and 31
+measurements each, alternating implementations and families. The three
+large cases below used individual calls. The 96-cell control used batches
+of 128. Times are nearest-rank p95 per generation in microseconds.
+
+| Seed 42, sector 0 | Release baseline → adopted | ReleaseLean baseline → adopted | Managed bytes per call |
+| --- | ---: | ---: | ---: |
+| 65,536×1 east corridor, one move short | 3,042 → 73.0 | 3,075 → 73.5 | 4,194,504 → 0 |
+| Same corridor, exact budget | 9,051 → 8,812 | 9,221 → 8,768 | 5,243,104 both |
+| 256×256, start (128,0,128), no exits, full target, 65,534 attempts | 4,141 → 520 | 4,148 → 571 | 1,048,752 → 0 |
+| 41×25, start (20,0,12), east exit, target 96, budget 4,096 | 6.09 → 8.35 | 5.36 → 5.81 | 5,736 both |
+
+The viable 96-cell sparse control kept a median near 4.95 µs in both
+families. A fixed-core comparison alternated call and DLL load order and
+included a same-binary control. Across four launches of 41 paired batches,
+median cycles rose 0.60% in Release and 0.33% in Lean, with individual
+launches on both sides of parity. The higher standalone p95 leaves the
+size of any success-path cost unresolved. For the phase 1 shared-exit
+lifecycle, 388 warmed pairs per row gave p95 of 180.2 → 173.3 µs in
+Release and 174.8 → 176.0 µs in Lean, at 103,656 B per pair throughout.
+
+**Verification.** GridForge `7075cfa0d28d` plus this change used
+FixedMathSharp `8fdf889322f1`, SwiftCollections `4d22e574c8de` and
+Chronicler `0281469ecc40` on develop. The saved baseline DLLs carried the
+prior build identity `5b260e94e8ad`. Their PDBs matched the walker source
+at `7075cfa0d28d`. Each candidate loaded the same sibling binaries as its
+control. All four Release/ReleaseLean and net10.0/netstandard2.1 payloads
+matched the six saved layouts, phase 1's 5,120-case digest and the seven
+phase 2 controls on the .NET 10 host. Both net10.0 suites passed 1,429 tests
+and strict GridForge coverage (9,692 lines, 4,507 branches and 1,199
+executable methods per family). DocFX built with warnings treated as errors.
 
 ## 3. Profile sparse registration with canonical input
 

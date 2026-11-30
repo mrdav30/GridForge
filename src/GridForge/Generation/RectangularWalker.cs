@@ -57,7 +57,8 @@ public static class RectangularWalker
         // Both connectors share the start column; their horizontal arms never overlap.
         int firstRow = Math.Min(start.z, Math.Min(west.z, east.z));
         int lastRow = Math.Max(start.z, Math.Max(west.z, east.z));
-        if (lastRow - firstRow + 1 + (east.x - west.x) > targetCells)
+        int corridorCells = lastRow - firstRow + 1 + (east.x - west.x);
+        if (corridorCells > targetCells)
             return WalkerStatus.ExitDoesNotFit;
 
         int area = width * length;
@@ -68,6 +69,17 @@ public static class RectangularWalker
             return GenerateFloor(new BitmapFloor(length), words, worldSeed, sectorX, width, length, origin,
                 west, east, targetCells, maxSteps, ref floor, ref steps);
         }
+
+        // Each connector starts at the origin, so both vertical legs charge any shared moves.
+        // After the connectors, each additional cell needs at least one more attempt.
+        long connectorMoves = (long)Math.Abs(west.z - origin.z) + Math.Abs(east.z - origin.z) + (east.x - west.x);
+        if (connectorMoves + (targetCells - corridorCells) > maxSteps)
+        {
+            UnrecordedVisits visits = default;
+            TryCarve(ref visits, Span<ulong>.Empty, worldSeed, sectorX, width, length, origin,
+                west, east, targetCells, maxSteps, ref steps);
+            return WalkerStatus.WorkLimitReached;
+        }
         return GenerateFloor(new SparseFloor(), Span<ulong>.Empty, worldSeed, sectorX, width, length, origin,
             west, east, targetCells, maxSteps, ref floor, ref steps);
     }
@@ -76,18 +88,26 @@ public static class RectangularWalker
         long sectorX, int width, int length, VoxelIndex origin, VoxelIndex west, VoxelIndex east,
         int targetCells, int maxSteps, ref VoxelIndex[] floor, ref int steps) where TFloor : struct, ICarvedFloor
     {
-        carved.Add(origin, words);
-        if (!CarveExit(ref carved, words, origin, west, maxSteps, ref steps) ||
-            !CarveExit(ref carved, words, origin, east, maxSteps, ref steps))
-            return WalkerStatus.WorkLimitReached;
-
-        DeterministicRandom walker = DeterministicRandom.FromWorldFeature(worldSeed, 1, unchecked((ulong)sectorX));
-        Walk(ref carved, words, origin, width, length, targetCells, maxSteps, ref walker, ref steps);
-        if (carved.Count < targetCells)
+        if (!TryCarve(ref carved, words, worldSeed, sectorX, width, length, origin, west, east,
+            targetCells, maxSteps, ref steps))
             return WalkerStatus.WorkLimitReached;
 
         floor = carved.ToSortedArray(words);
         return WalkerStatus.Complete;
+    }
+
+    private static bool TryCarve<TVisits>(ref TVisits carved, Span<ulong> words, ulong worldSeed,
+        long sectorX, int width, int length, VoxelIndex origin, VoxelIndex west, VoxelIndex east,
+        int targetCells, int maxSteps, ref int steps) where TVisits : struct, IWalkerVisits
+    {
+        carved.Add(origin, words);
+        if (!CarveExit(ref carved, words, origin, west, maxSteps, ref steps) ||
+            !CarveExit(ref carved, words, origin, east, maxSteps, ref steps))
+            return false;
+
+        DeterministicRandom walker = DeterministicRandom.FromWorldFeature(worldSeed, 1, unchecked((ulong)sectorX));
+        Walk(ref carved, words, origin, width, length, targetCells, maxSteps, ref walker, ref steps);
+        return carved.Count == targetCells;
     }
 
     private static bool IsValidDomain(int width, int length, VoxelIndex start, int targetCells)
@@ -103,7 +123,7 @@ public static class RectangularWalker
         && (sectorX != long.MaxValue || (exits & WalkerExits.East) == 0);
 
     private static void Walk<TFloor>(ref TFloor carved, Span<ulong> words, VoxelIndex position, int width, int length,
-        int targetCells, int maxSteps, ref DeterministicRandom walker, ref int steps) where TFloor : struct, ICarvedFloor
+        int targetCells, int maxSteps, ref DeterministicRandom walker, ref int steps) where TFloor : struct, IWalkerVisits
     {
         while (carved.Count < targetCells && steps < maxSteps)
         {
@@ -132,7 +152,7 @@ public static class RectangularWalker
     }
 
     private static bool CarveExit<TFloor>(ref TFloor carved, Span<ulong> words, VoxelIndex position,
-        VoxelIndex exit, int maxSteps, ref int steps) where TFloor : struct, ICarvedFloor
+        VoxelIndex exit, int maxSteps, ref int steps) where TFloor : struct, IWalkerVisits
     {
         while (position.z != exit.z && steps < maxSteps)
         {
@@ -149,13 +169,25 @@ public static class RectangularWalker
         return position == exit;
     }
 
-    // The two value types specialize the visit operation once for the entire walk.
+    // The value types specialize the visit operation once for the entire walk.
     // Passing the stack span separately also supports the netstandard2.1 target.
-    private interface ICarvedFloor
+    private interface IWalkerVisits
     {
         int Count { get; }
         void Add(VoxelIndex cell, Span<ulong> words);
+    }
+
+    private interface ICarvedFloor : IWalkerVisits
+    {
         VoxelIndex[] ToSortedArray(Span<ulong> words);
+    }
+
+    // Completion is provably impossible. Count stays below the positive target while
+    // the ordinary traversal still charges connector moves and draws random proposals.
+    private readonly struct UnrecordedVisits : IWalkerVisits
+    {
+        public int Count => 0;
+        public void Add(VoxelIndex cell, Span<ulong> words) { }
     }
 
     private readonly struct SparseFloor : ICarvedFloor

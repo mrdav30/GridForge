@@ -49,6 +49,27 @@ dotnet test GridForge.slnx --configuration ReleaseLean
 
 ## Active Signals
 
+There are no active signals.
+
+## Closed Signals
+
+| Signal                                                                                                               | Status                                       | Priority | Tracking                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| [GF-Benchmark-014 — Rectangular walker scratch allocation](#gf-benchmark-014--rectangular-walker-scratch-allocation) | Closed locally | Medium | Bounded small-region scratch and allocation-free attempts on provably impossible sparse walks |
+| [GF-Benchmark-013 — Repeated typed voxel partition lookup](#gf-benchmark-013--repeated-typed-voxel-partition-lookup) | Closed locally; committed `3f34f8b`          | Medium   | Matched lookup benefit; containing-frame controls stable, no frame speedup claimed                                         |
+| GF-Benchmark-012 — Repeated scan and cell-geometry work                                                              | Closed locally; runtime candidates withdrawn | Medium   | Matched full-frame improvement gates fail; exact behavior tests retained                                                   |
+| GF-Benchmark-011 — Radius scans compute already-rejected distance components                                         | Closed locally; runtime candidate withdrawn  | Medium   | Full-frame tail gate failed; retained exact arithmetic tests                                                               |
+| GF-Benchmark-010 — Interior body sweeps still test every wall                                                        | Closed locally; runtime candidate withdrawn  | Medium   | Mixed containing-frame results; Trailblazer `TRB-Benchmark-005` remains active                                             |
+| GF-Benchmark-009 — Rectangular contacts use general polygon containment                                              | Closed locally                               | Medium   | Reuse existing rectangle predicate; Trailblazer `TRB-Benchmark-005` remains active for full-frame budgets                  |
+| GF-Benchmark-008 — Rectangular candidate probes calculate unused coordinates                                         | Closed locally                               | Medium   | Axis-only arithmetic; Trailblazer `TRB-Benchmark-005` remains active for full-frame budgets                                |
+| GF-Benchmark-007 — Ordered trace sorting repeatedly copies full interval payloads                                    | Closed locally                               | Medium   | Smaller heap-sort data movement; Trailblazer `TRB-Benchmark-005` remains active, with short/long protocol results retained |
+| GF-Benchmark-006 — Rectangular traces enumerate and solve unnecessary geometry                                       | Closed locally                               | High     | Exact candidate pruning/slab intervals; Trailblazer `TRB-Benchmark-005` remains active for full-frame budgets              |
+| GF-Benchmark-005 — Strictly separated edges still enter exact interval solving                                       | Closed locally; runtime candidate withdrawn  | High     | Mixed measured benefit; Trailblazer `TRB-Benchmark-005` remains active                                                     |
+| GF-Benchmark-004 — Disjoint segment candidates reach expensive planar intersection                                   | Closed locally                               | High     | Trailblazer `TRB-Benchmark-005` remains active for remaining guided-frame costs                                            |
+| GF-Benchmark-003 — Debug cursor/contact allocation guards fail                                                       | Closed locally                               | Medium   | SwiftDictionary value-key boxing fixed and verified downstream                                                             |
+| GF-Benchmark-002 — Disjoint swept-body prisms reach expensive exact overlap                                          | Closed locally                               | High     | Trailblazer `TRB-Benchmark-003`                                                                                            |
+| GF-Benchmark-001 — Top-level grid indexing scales with covered hash-cell volume                                      | Closed                                       | High     | [`Two-Tier Grid Spatial Index`](done/2026-08-03-two-tier-grid-spatial-index-plan.md)                                       |
+
 ### GF-Benchmark-014 — Rectangular walker scratch allocation
 
 On 2026-11-29 the [version 1 walker](../../src/GridForge/Generation/RectangularWalker.cs)
@@ -77,40 +98,23 @@ Generation allocated only the 3,120 B output in both bitmap runs. Each family
 also compared the bitmap with v1 on 4,096 inputs covering budgets, exit flags,
 fill targets, strips, and both sides of the size cutoff.
 
-One large-domain failure exposes a different source of scratch growth.
+One large-domain failure exposed a different source of scratch growth.
 `Generate(42, 0, 65536, 1, new VoxelIndex(0,0,0), 65536, 65534, WalkerExits.East, ...)`
 allocated 4,194,504 B before returning an empty floor. The mandatory corridor
-alone requires 65,535 moves. A preflight could detect guaranteed exhaustion
-after the existing corridor-fill check. The public `steps` result currently
-counts attempted moves. Settle its meaning for skipped work before adopting
-an early return.
+alone requires 65,535 moves. The public `steps` result counts attempted
+moves.
 
 **Small-region result.** The production bitmap uses 3,120 B of managed
 allocation per shared-exit pair, all in the two output arrays. The
 [implementation measurements and replay controls](procedural-grid-generation-hardening-plan.md#1-reduce-scratch-allocation-for-small-rectangular-regions)
 cover both sides of the cutoff and the complete sparse-world lifecycle.
 
-**Remaining signal.** The large-strip failure above still allocates scratch
-as it attempts moves. [Phase 2](procedural-grid-generation-hardening-plan.md#2-decide-how-to-report-predictable-exhaustion)
-owns the work-count decision and exact-limit comparison for that case.
-
-## Closed Signals
-
-| Signal                                                                                                               | Status                                       | Priority | Tracking                                                                                                                   |
-| -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| [GF-Benchmark-013 — Repeated typed voxel partition lookup](#gf-benchmark-013--repeated-typed-voxel-partition-lookup) | Closed locally; committed `3f34f8b`          | Medium   | Matched lookup benefit; containing-frame controls stable, no frame speedup claimed                                         |
-| GF-Benchmark-012 — Repeated scan and cell-geometry work                                                              | Closed locally; runtime candidates withdrawn | Medium   | Matched full-frame improvement gates fail; exact behavior tests retained                                                   |
-| GF-Benchmark-011 — Radius scans compute already-rejected distance components                                         | Closed locally; runtime candidate withdrawn  | Medium   | Full-frame tail gate failed; retained exact arithmetic tests                                                               |
-| GF-Benchmark-010 — Interior body sweeps still test every wall                                                        | Closed locally; runtime candidate withdrawn  | Medium   | Mixed containing-frame results; Trailblazer `TRB-Benchmark-005` remains active                                             |
-| GF-Benchmark-009 — Rectangular contacts use general polygon containment                                              | Closed locally                               | Medium   | Reuse existing rectangle predicate; Trailblazer `TRB-Benchmark-005` remains active for full-frame budgets                  |
-| GF-Benchmark-008 — Rectangular candidate probes calculate unused coordinates                                         | Closed locally                               | Medium   | Axis-only arithmetic; Trailblazer `TRB-Benchmark-005` remains active for full-frame budgets                                |
-| GF-Benchmark-007 — Ordered trace sorting repeatedly copies full interval payloads                                    | Closed locally                               | Medium   | Smaller heap-sort data movement; Trailblazer `TRB-Benchmark-005` remains active, with short/long protocol results retained |
-| GF-Benchmark-006 — Rectangular traces enumerate and solve unnecessary geometry                                       | Closed locally                               | High     | Exact candidate pruning/slab intervals; Trailblazer `TRB-Benchmark-005` remains active for full-frame budgets              |
-| GF-Benchmark-005 — Strictly separated edges still enter exact interval solving                                       | Closed locally; runtime candidate withdrawn  | High     | Mixed measured benefit; Trailblazer `TRB-Benchmark-005` remains active                                                     |
-| GF-Benchmark-004 — Disjoint segment candidates reach expensive planar intersection                                   | Closed locally                               | High     | Trailblazer `TRB-Benchmark-005` remains active for remaining guided-frame costs                                            |
-| GF-Benchmark-003 — Debug cursor/contact allocation guards fail                                                       | Closed locally                               | Medium   | SwiftDictionary value-key boxing fixed and verified downstream                                                             |
-| GF-Benchmark-002 — Disjoint swept-body prisms reach expensive exact overlap                                          | Closed locally                               | High     | Trailblazer `TRB-Benchmark-003`                                                                                            |
-| GF-Benchmark-001 — Top-level grid indexing scales with covered hash-cell volume                                      | Closed                                       | High     | [`Two-Tier Grid Spatial Index`](done/2026-08-03-two-tier-grid-spatial-index-plan.md)                                       |
+**Large-region result.** The same one-short strip now uses zero managed
+bytes and still makes 65,534 attempts. With one additional move it returns
+all 65,536 cells. A 256×256 region with no exits also uses zero managed
+bytes when its fill and budget prove that its random walk must exhaust.
+[Phase 2 measurements](procedural-grid-generation-hardening-plan.md#2-decide-how-to-report-predictable-exhaustion)
+cover the successful and exhausted paths in both package families.
 
 ### GF-Benchmark-013 — Repeated typed voxel partition lookup
 
