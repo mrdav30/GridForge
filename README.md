@@ -26,7 +26,7 @@ diagnostic geometry—without tying the core runtime to a game engine.
 - **Dense or sparse storage.** Model solid voxel volumes or large address spaces
   where only selected cells exist. Generate connected floors with matching
   exits for independently streamed regions using the [seeded rectangular and hex walkers](https://mrdav30.github.io/GridForge/guides/Sparse-Grid-Storage.html#generate-connected-floor-with-shared-exits).
-- **Named grid layers.** Register terrain and overlays on the same lattice, select by priority, or address a resident layer by name. [Overlapping grids](https://mrdav30.github.io/GridForge/guides/World-Changes-and-Composition.html#named-grids-and-overlap)
+- **Named grid layers.** Register terrain and overlays on the same lattice, select by priority, enumerate contacts between visible cells, or address a resident layer by name. [Overlapping grids](https://mrdav30.github.io/GridForge/guides/World-Changes-and-Composition.html#named-grids-and-overlap)
 - **Queries and state built in.** Trace lines and bounds, scan nearby occupants,
   observe bounded exact segment intervals, completed rectangular slabs, and
   native planar circle/capsule coverage on explicitly selected layers, stack

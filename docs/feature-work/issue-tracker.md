@@ -65,29 +65,6 @@ authoritative state, pool ownership, registrations, spatial queries and the
 published fence agree, including with a throwing sink. Verify synchronous
 callbacks, stamp reservations and retry before closing this issue.
 
-### GF-Issue-023 — Hex and rectangular prisms with positive overlap can report an edge
-
-**Confirmed 2026-11-30.** `GridCellGeometry.GetContact(hex, rectangle)` reports
-`Edge` for a positive-volume intersection. Reproduced on the archived Phase 1
-local Release and ReleaseLean payloads using `GridCellGeometry.TryCreatePrism`
-with these Q32.32 inputs:
-
-- Flat-top hex centered at the origin, radius 2 and layer height 1.
-- Rectangle centered at raw X=8,589,934,590, Y=0, Z=6. Its X and Z widths
-  are both two raw units. Its layer height is 1.
-
-Both prisms were created successfully. The rectangle's lower-left footprint
-corner is raw (8,589,934,589, 5). Testing it against all six counterclockwise
-hex edges with `Vector2d.OrientationSign` gives +1 six times. The corner lies
-strictly inside the hex, and both prisms occupy the same positive Y interval.
-The correct contact kind is `VolumeOverlap`. The manifold builder collects
-narrowed intersection points for its later hull and dimension classification.
-
-**Verify resolution** across both argument orders and both builds. Preserve
-exact classification for a sliver smaller than one raw unit, honest
-representability of its returned witness and area, and true edge/point
-contact on adjacent controls. Audit bounded contact outputs using this owner.
-
 ## Performance Investigation Queue
 
 Performance issues should stay in the benchmark plan unless they become a
@@ -104,6 +81,7 @@ identified explicitly below.
 
 | Issue                                                                                                                                                                                                                                                | Resolved/closed | Outcome                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                    |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="gf-issue-023"></a><a id="gf-issue-023--hex-and-rectangular-prisms-with-positive-overlap-can-report-an-edge"></a>GF-Issue-023 | 2026-11-30 | Exact footprint interior tests distinguish a sub-quantum overlap from a true tangent in both argument orders. | [Manifold and bounded-cursor reproductions](named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts) |
 | <a id="gf-issue-021"></a><a id="gf-issue-021--a-retiring-change-publisher-can-erase-its-successors-thread-identity"></a>GF-Issue-021 | 2026-11-29 | A publisher retires under the queue lock. Its successor rejects reentrant maintenance, and queued stamps finish delivery even if a diagnostic sink throws. | [Controlled handoff and regressions](done/world-observation-lifetimes-plan.md#gf-issue-021) |
 | <a id="gf-issue-020--closest-grid-can-select-the-farther-of-two-distant-grids"></a>GF-Issue-020 | 2026-11-28 | Closest queries order bounds and physical centers across the full coordinate range. Sparse traversal retains genuine ties. | [Reproducer and verification](done/grid-coordinate-ranges-and-sectors-plan.md#horizontal-hex-projection-and-gf-issue-020) |
 | <a id="gf-issue-019"></a>GF-Issue-019 | 2026-11-28 | Reentrant replacement of a grid or sparse voxel no longer delivers its predecessor's occupant or obstacle event to a new local subscriber. | [Reproduction and lifetime checks](done/world-observation-lifetimes-plan.md#gf-issue-019) |

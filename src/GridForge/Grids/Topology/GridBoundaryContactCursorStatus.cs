@@ -19,5 +19,8 @@ public enum GridBoundaryContactCursorStatus : byte
     More = 1,
 
     /// <summary>All bound spatial pairs and topology addresses were examined.</summary>
-    Complete = 2
+    Complete = 2,
+
+    /// <summary>Effective whole-cell composition could not be proved. Discard all contacts from this run.</summary>
+    UnsupportedGeometry = 3
 }

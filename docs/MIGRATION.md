@@ -15,6 +15,14 @@ generation for each binding. `GridEventInfo` carries a managed name reference
 for registration lifecycle changes; rebuild consumers that assume unmanaged
 event storage. See [named grids and overlap](api/guides/World-Changes-and-Composition.md#named-grids-and-overlap).
 
+For priority-aware physical seams, reuse a `GridEffectiveBoundaryContactCursor`
+and begin it with `BeginEffectiveBoundaryContacts`. Commit its contacts only
+after `Complete`. The existing `BeginBoundaryContacts` still enumerates
+resident topology addresses, including sparse holes. For horizontal faces,
+check `IsPositiveAreaFace` before compiling a portal. A positive intersection
+can be too small to supply a fixed-point polygon or area.
+See [bounded contacts](api/guides/World-Changes-and-Composition.md#bounded-boundary-contacts).
+
 ## Migrating From GridForge v9 To v10
 
 This section covers upgrades from the v9 release line, including v9.1, to v10.

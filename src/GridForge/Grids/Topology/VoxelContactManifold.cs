@@ -5,14 +5,11 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System.Diagnostics;
 using FixedMathSharp;
 using GridForge.Spatial;
 
 namespace GridForge.Grids.Topology;
-
-
-
-
 
 /// <summary>
 /// Describes exact point, edge, face, or volume contact between two cell prisms.
@@ -55,16 +52,16 @@ public readonly struct VoxelContactManifold
     /// <value>The second endpoint of a vertical face's exact XZ contact segment.</value>
     public Vector2d HorizontalSegmentEnd { get; }
 
-    /// <summary>The exact overlap polygon for a horizontal face or volume overlap.</summary>
-    /// <value>The exact overlap polygon for a horizontal face or volume overlap.</value>
+    /// <summary>The convex hull of retained fixed-point witnesses inside both footprints. It is empty when the witnesses cannot span a polygon.</summary>
+    /// <value>The convex hull of retained fixed-point witnesses inside both footprints. It is empty when the witnesses cannot span a polygon.</value>
     public GridConvexPolygon2d HorizontalPolygon { get; }
 
-    /// <summary>The face area, or horizontal overlap area for a volume overlap.</summary>
-    /// <value>The face area, or horizontal overlap area for a volume overlap.</value>
+    /// <summary>The fixed-point area of the face witness, or of the footprint witness for a volume overlap.</summary>
+    /// <value>The fixed-point area of the face witness, or of the footprint witness for a volume overlap.</value>
     public Fixed64 CheckedArea { get; }
 
-    /// <summary>Whether <see cref="CheckedArea"/> is representable without saturation.</summary>
-    /// <value>Whether <see cref="P:GridForge.Grids.Topology.VoxelContactManifold.CheckedArea" /> is representable without saturation.</value>
+    /// <summary>Whether <see cref="CheckedArea"/> is representable without saturation or loss of a positive-area witness.</summary>
+    /// <value>Whether <see cref="P:GridForge.Grids.Topology.VoxelContactManifold.CheckedArea" /> is representable without saturation or loss of a positive-area witness.</value>
     public bool IsAreaRepresentable { get; }
 
     /// <summary>Whether this manifold can be considered as an automatic portal before agent clearance checks.</summary>
@@ -77,7 +74,7 @@ public readonly struct VoxelContactManifold
     /// <summary>The exact width of a vertical face contact segment.</summary>
     /// <value>The exact width of a vertical face contact segment.</value>
     public Fixed64 VerticalFaceWidth => FaceKind == VoxelContactFaceKind.Vertical
-        ? Vector2d.Distance(HorizontalSegmentStart, HorizontalSegmentEnd)
+        ? GetVerticalFaceWidth(HorizontalSegmentStart, HorizontalSegmentEnd)
         : Fixed64.Zero;
 
     /// <summary>The exact height of a vertical face contact interval.</summary>
@@ -85,6 +82,14 @@ public readonly struct VoxelContactManifold
     public Fixed64 VerticalFaceHeight => FaceKind == VoxelContactFaceKind.Vertical
         ? VerticalMax - VerticalMin
         : Fixed64.Zero;
+
+    internal static Fixed64 GetVerticalFaceWidth(Vector2d start, Vector2d end)
+    {
+        // A common segment cannot exceed either cell's representable edge length.
+        bool representable = Vector2d.TryGetDistance(start, end, out Fixed64 width);
+        Debug.Assert(representable);
+        return width;
+    }
 
     internal VoxelContactManifold(
         WorldVoxelIndex source,

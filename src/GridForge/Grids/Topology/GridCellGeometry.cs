@@ -225,7 +225,7 @@ public static partial class GridCellGeometry
     /// </summary>
     /// <param name="source">The source cell identity or exact prism.</param>
     /// <param name="target">The target cell identity or exact prism.</param>
-    /// <returns>The exact contact classification and witness geometry. Consult IsAreaRepresentable before using the narrowed area.</returns>
+    /// <returns>The exact contact classification and fixed-point witness geometry. Consult IsAreaRepresentable before using the witness area.</returns>
     public static VoxelContactManifold GetContact(
         in GridCellPrism source,
         in GridCellPrism target)
@@ -237,23 +237,22 @@ public static partial class GridCellGeometry
             return CreateSeparated(source.Cell, target.Cell, sourceToTarget);
 
         Span<Vector2d> intersection = stackalloc Vector2d[GridConvexPolygon2d.MaxVertexCount];
-        int intersectionCount = BuildFootprintIntersection(source, target, intersection);
-        if (intersectionCount == 0)
-            return CreateSeparated(source.Cell, target.Cell, sourceToTarget);
-
+        int intersectionCount = BuildFootprintIntersection(source, target, intersection, out bool hasFootprintInterior);
         bool hasVerticalSpan = verticalMax > verticalMin;
-        if (intersectionCount >= 3
-            && FixedConvex2dRelations.IsStrictlyConvex(intersection[..intersectionCount])
-            && FixedConvex2dRelations.TryGetAreaAndCentroid(
-                intersection[..intersectionCount],
-                out Fixed64 overlapArea,
-                out _))
+        if (hasFootprintInterior)
         {
-            // A strictly convex hull proves positive exact area even when the
-            // narrowed Fixed64 area underflows to zero.
-            bool areaRepresentable = overlapArea > Fixed64.Zero
-                && overlapArea != Fixed64.MaxValue;
-            GridConvexPolygon2d polygon = new GridConvexPolygon2d(intersection[..intersectionCount]);
+            Fixed64 overlapArea = Fixed64.Zero;
+            GridConvexPolygon2d polygon = default;
+            if (intersectionCount >= 3)
+            {
+                // BuildConvexHull drops collinear vertices. Three or more vertices therefore
+                // have positive area even when that area rounds to zero in Fixed64.
+                ReadOnlySpan<Vector2d> hull = intersection[..intersectionCount];
+                FixedConvex2dRelations.TryGetAreaAndCentroid(hull, out overlapArea, out _);
+                polygon = new GridConvexPolygon2d(hull);
+            }
+
+            bool areaRepresentable = overlapArea > Fixed64.Zero && overlapArea != Fixed64.MaxValue;
             return new VoxelContactManifold(
                 source.Cell,
                 target.Cell,
@@ -269,17 +268,20 @@ public static partial class GridCellGeometry
                 areaRepresentable);
         }
 
+        if (intersectionCount == 0)
+            return CreateSeparated(source.Cell, target.Cell, sourceToTarget);
+
         GetSegmentExtents(intersection[..intersectionCount], out Vector2d segmentStart, out Vector2d segmentEnd);
         bool hasHorizontalSpan = segmentStart != segmentEnd;
         if (hasHorizontalSpan && hasVerticalSpan)
         {
-            Fixed64 width = Vector2d.Distance(segmentStart, segmentEnd);
+            Fixed64 width = VoxelContactManifold.GetVerticalFaceWidth(segmentStart, segmentEnd);
             Fixed64 height = verticalMax - verticalMin;
             bool areaRepresentable = Fixed64.TryMultiplyAdd(
                 width,
                 height,
                 Fixed64.Zero,
-                out Fixed64 faceArea);
+                out Fixed64 faceArea) && faceArea > Fixed64.Zero;
             return new VoxelContactManifold(
                 source.Cell,
                 target.Cell,
@@ -432,11 +434,93 @@ public static partial class GridCellGeometry
         }
     }
 
+    internal static bool HaveOverlappingPrismInteriors(in GridCellPrism first, in GridCellPrism second) =>
+        FixedMath.Max(first.VerticalMin, second.VerticalMin) < FixedMath.Min(first.VerticalMax, second.VerticalMax)
+        && HaveOverlappingFootprintInteriors(first, second);
+
+    private static bool HaveOverlappingFootprintInteriors(in GridCellPrism first, in GridCellPrism second)
+    {
+        TopologyVoxelAabb a = first.GetAabb();
+        TopologyVoxelAabb b = second.GetAabb();
+        return FixedMath.Max(a.Min.X, b.Min.X) < FixedMath.Min(a.Max.X, b.Max.X)
+            && FixedMath.Max(a.Min.Z, b.Min.Z) < FixedMath.Min(a.Max.Z, b.Max.Z)
+            && !HasSeparatingFootprintEdge(first, second)
+            && !HasSeparatingFootprintEdge(second, first);
+    }
+
+    private static bool HasSeparatingFootprintEdge(in GridCellPrism prism, in GridCellPrism other)
+    {
+        // The AABB tests already covered the rectangular axes. Hex edges require exact open
+        // half-plane tests: narrowing an intersection witness can collapse a positive-area sliver.
+        if (prism.TopologyKind == GridTopologyKind.RectangularPrism)
+            return false;
+
+        Vector2d previous = prism.GetFootprintVertex(prism.FootprintVertexCount - 1);
+        for (int edge = 0; edge < prism.FootprintVertexCount; edge++)
+        {
+            Vector2d next = prism.GetFootprintVertex(edge);
+            bool hasInteriorVertex = false;
+            for (int i = 0; i < other.FootprintVertexCount; i++)
+            {
+                if (Vector2d.OrientationSign(previous, next, other.GetFootprintVertex(i)) > 0)
+                {
+                    hasInteriorVertex = true;
+                    break;
+                }
+            }
+            if (!hasInteriorVertex)
+                return true;
+            previous = next;
+        }
+        return false;
+    }
+
+    private static int BuildRectangleIntersection(in GridCellPrism source, in GridCellPrism target,
+        Span<Vector2d> intersection)
+    {
+        Vector2d sourceMin = source.GetFootprintVertex(0);
+        Vector2d targetMin = target.GetFootprintVertex(0);
+        Vector2d sourceMax = source.GetFootprintVertex(2);
+        Vector2d targetMax = target.GetFootprintVertex(2);
+        Vector2d min = new Vector2d(FixedMath.Max(sourceMin.X, targetMin.X), FixedMath.Max(sourceMin.Y, targetMin.Y));
+        Vector2d max = new Vector2d(FixedMath.Min(sourceMax.X, targetMax.X), FixedMath.Min(sourceMax.Y, targetMax.Y));
+        if (min.X > max.X || min.Y > max.Y)
+            return 0;
+
+        intersection[0] = min;
+        if (min == max)
+            return 1;
+        if (min.X == max.X || min.Y == max.Y)
+        {
+            intersection[1] = max;
+            return 2;
+        }
+
+        intersection[1] = new Vector2d(max.X, min.Y);
+        intersection[2] = max;
+        intersection[3] = new Vector2d(min.X, max.Y);
+        return 4;
+    }
+
     private static int BuildFootprintIntersection(
         in GridCellPrism source,
         in GridCellPrism target,
-        Span<Vector2d> intersection)
+        Span<Vector2d> intersection,
+        out bool hasFootprintInterior)
     {
+        // Default prisms must retain the generic empty-footprint validation.
+        bool sourceRectangular = source.TopologyKind == GridTopologyKind.RectangularPrism
+            && source.FootprintVertexCount == 4;
+        bool targetRectangular = target.TopologyKind == GridTopologyKind.RectangularPrism
+            && target.FootprintVertexCount == 4;
+        if (sourceRectangular && targetRectangular)
+        {
+            int count = BuildRectangleIntersection(source, target, intersection);
+            hasFootprintInterior = count == 4;
+            return count;
+        }
+
+        hasFootprintInterior = HaveOverlappingFootprintInteriors(source, target);
         Span<Vector2d> sourceVertices = stackalloc Vector2d[6];
         Span<Vector2d> targetVertices = stackalloc Vector2d[6];
         source.CopyFootprintTo(sourceVertices);
@@ -453,11 +537,6 @@ public static partial class GridCellGeometry
             targetOffsets[i] = targetFootprint[i] - targetOrigin;
         ReadOnlySpan<Vector2d> resolvedSourceOffsets = sourceOffsets[..sourceFootprint.Length];
         ReadOnlySpan<Vector2d> resolvedTargetOffsets = targetOffsets[..targetFootprint.Length];
-        // Default prisms must retain the generic empty-footprint validation.
-        bool sourceRectangular = source.TopologyKind == GridTopologyKind.RectangularPrism
-            && source.FootprintVertexCount == 4;
-        bool targetRectangular = target.TopologyKind == GridTopologyKind.RectangularPrism
-            && target.FootprintVertexCount == 4;
         Span<Vector2d> candidates = stackalloc Vector2d[MaximumIntersectionCandidateCount];
         int candidateCount = 0;
 
@@ -479,22 +558,25 @@ public static partial class GridCellGeometry
                 AddUnique(candidates, ref candidateCount, vertex);
         }
 
-        for (int sourceEdge = 0; sourceEdge < sourceFootprint.Length; sourceEdge++)
+        // For a point or a shared boundary segment the endpoints are original vertices.
+        // Interpolating the same endpoints along the opposing edge can introduce spurious width.
+        if (hasFootprintInterior)
         {
-            FixedSegment2d sourceSegment = new FixedSegment2d(
-                sourceFootprint[sourceEdge],
-                sourceFootprint[(sourceEdge + 1) % sourceFootprint.Length]);
-            for (int targetEdge = 0; targetEdge < targetFootprint.Length; targetEdge++)
+            for (int sourceEdge = 0; sourceEdge < sourceFootprint.Length; sourceEdge++)
             {
-                FixedSegment2d targetSegment = new FixedSegment2d(
-                    targetFootprint[targetEdge],
-                    targetFootprint[(targetEdge + 1) % targetFootprint.Length]);
-                if (sourceSegment.TryGetUniqueIntersection(targetSegment, out Fixed64 parameter))
+                FixedSegment2d sourceSegment = new FixedSegment2d(
+                    sourceFootprint[sourceEdge],
+                    sourceFootprint[(sourceEdge + 1) % sourceFootprint.Length]);
+                for (int targetEdge = 0; targetEdge < targetFootprint.Length; targetEdge++)
                 {
-                    AddUnique(
-                        candidates,
-                        ref candidateCount,
-                        Vector2d.Lerp(sourceSegment.Start, sourceSegment.End, parameter));
+                    FixedSegment2d targetSegment = new FixedSegment2d(
+                        targetFootprint[targetEdge],
+                        targetFootprint[(targetEdge + 1) % targetFootprint.Length]);
+                    if (!sourceSegment.TryGetUniqueIntersection(targetSegment, out Fixed64 parameter))
+                        continue;
+
+                    if (TryGetContainedCrossing(source, target, sourceSegment, targetSegment, parameter, out Vector2d witness))
+                        AddUnique(candidates, ref candidateCount, witness);
                 }
             }
         }

@@ -616,7 +616,18 @@ public sealed partial class GridWorld : IDisposable
     /// <param name="cursor">The caller-owned cursor to reset and bind.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="cursor"/> is null.</exception>
     /// <exception cref="System.InvalidOperationException">The world is inactive or the calling thread owns committed-change publication for this world.</exception>
-    public void BeginBoundaryContacts(GridBoundaryContactCursor cursor)
+    public void BeginBoundaryContacts(GridBoundaryContactCursor cursor) =>
+        BeginBoundaryContacts(cursor, effective: false);
+
+    /// <summary>Begins a bounded query for contacts between materialized cells visible under grid priority.</summary>
+    /// <param name="cursor">The reusable caller-owned cursor.</param>
+    /// <remarks>Coincident rectangular cells resolve by priority and live slot. An incompatible interior
+    /// overlap or a potentially contacting unrepresentable prism invalidates the run as
+    /// <see cref="GridBoundaryContactCursorStatus.UnsupportedGeometry"/>.</remarks>
+    public void BeginEffectiveBoundaryContacts(GridEffectiveBoundaryContactCursor cursor) =>
+        BeginBoundaryContacts(cursor, effective: true);
+
+    private void BeginBoundaryContacts(GridBoundaryContactCursor cursor, bool effective)
     {
         ChronicleGuard.ThrowIfNull(cursor, nameof(cursor));
         ThrowIfNavigationMaintenanceUnavailable();
@@ -625,6 +636,7 @@ public sealed partial class GridWorld : IDisposable
         try
         {
             cursor.Begin(SpawnToken, Version, _changeSequence);
+            ConfigureBoundaryContactScope(cursor, effective);
         }
         finally
         {
@@ -642,7 +654,17 @@ public sealed partial class GridWorld : IDisposable
     /// <exception cref="System.InvalidOperationException">The world is inactive or the calling thread owns committed-change publication for this world.</exception>
     public bool TryBeginBoundaryContacts(
         GridConfigurationKey configurationKey,
-        GridBoundaryContactCursor cursor)
+        GridBoundaryContactCursor cursor) =>
+        TryBeginBoundaryContacts(configurationKey, cursor, effective: false);
+
+    /// <summary>Begins a bounded effective contact query for pairs incident to one uniquely resolved grid.</summary>
+    /// <param name="configurationKey">The normalized configuration key to bind.</param>
+    /// <param name="cursor">The caller-owned cursor. All residents participate in visibility.</param>
+    /// <returns>True if the key identifies one active grid.</returns>
+    public bool TryBeginEffectiveBoundaryContacts(GridConfigurationKey configurationKey, GridEffectiveBoundaryContactCursor cursor) =>
+        TryBeginBoundaryContacts(configurationKey, cursor, effective: true);
+
+    private bool TryBeginBoundaryContacts(GridConfigurationKey configurationKey, GridBoundaryContactCursor cursor, bool effective)
     {
         ChronicleGuard.ThrowIfNull(cursor, nameof(cursor));
         ThrowIfNavigationMaintenanceUnavailable();
@@ -664,6 +686,7 @@ public sealed partial class GridWorld : IDisposable
                 gridIndex,
                 grid.SpawnToken,
                 grid.LastChangeSequence);
+            ConfigureBoundaryContactScope(cursor, effective);
             return true;
         }
         finally
@@ -676,8 +699,8 @@ public sealed partial class GridWorld : IDisposable
     /// Advances a bounded exact boundary-contact query under one short navigation-maintenance snapshot.
     /// </summary>
     /// <param name="cursor">The caller-owned cursor previously begun through this world.</param>
-    /// <param name="results">Caller-owned destination. This call overwrites only the reported output prefix; the tail is unchanged. Discard earlier run results when the cursor becomes stale.</param>
-    /// <param name="candidateProbeLimit">The maximum pair, source-address, and target probes for this chunk.</param>
+    /// <param name="results">Caller-owned destination. This call overwrites only the reported output prefix; the tail is unchanged. Discard the entire run if it becomes stale or reports unsupported geometry.</param>
+    /// <param name="candidateProbeLimit">The maximum pair, address, and effective visibility probes for this chunk.</param>
     /// <param name="outputLimit">The maximum contacts to write during this chunk.</param>
     /// <param name="candidateProbesConsumed">The exact number of candidate probes consumed by this chunk.</param>
     /// <param name="outputCount">The number of contacts written to <paramref name="results"/>.</param>
@@ -686,6 +709,8 @@ public sealed partial class GridWorld : IDisposable
     /// A <see cref="GridBoundaryContactCursorStatus.Stale"/> result writes no contacts and resets the
     /// cursor ordinal. The caller must discard every contact returned since the preceding begin.
     /// Completed cursors remain bound and are revalidated on every later call, including zero-budget calls.
+    /// Effective runs report unsupported geometry on an advance that writes zero contacts. Any previously
+    /// reported prefix is tentative until completion.
     /// </remarks>
     /// <exception cref="System.ArgumentNullException"><paramref name="cursor"/> is null.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">A work/output limit is negative or outputLimit exceeds the destination span length.</exception>
@@ -719,15 +744,16 @@ public sealed partial class GridWorld : IDisposable
     /// Advances a bounded exact boundary-contact query and emits durable grid identities with each contact.
     /// </summary>
     /// <param name="cursor">The caller-owned cursor previously begun through this world.</param>
-    /// <param name="results">Caller-owned destination. This call overwrites only the reported output prefix; the tail is unchanged. Discard earlier run results when the cursor becomes stale.</param>
-    /// <param name="candidateProbeLimit">The maximum pair, source-address, and target probes for this chunk.</param>
+    /// <param name="results">Caller-owned destination. This call overwrites only the reported output prefix; the tail is unchanged. Discard the entire run if it becomes stale or reports unsupported geometry.</param>
+    /// <param name="candidateProbeLimit">The maximum pair, address, and effective visibility probes for this chunk.</param>
     /// <param name="outputLimit">The maximum contacts to write during this chunk.</param>
     /// <param name="candidateProbesConsumed">The exact number of candidate probes consumed by this chunk.</param>
     /// <param name="outputCount">The number of contacts written to <paramref name="results"/>.</param>
     /// <returns>The resulting cursor state.</returns>
     /// <remarks>
     /// Every emitted identity belongs to <see cref="GridBoundaryContactCursor.RunStamp"/>.
-    /// A stale result writes no contacts and resets that stamp to its default value.
+    /// A stale result writes no contacts and resets that stamp to its default value. Unsupported geometry
+    /// in an effective run writes zero contacts and invalidates all previously reported contacts.
     /// </remarks>
     /// <exception cref="System.ArgumentNullException"><paramref name="cursor"/> is null.</exception>
     /// <exception cref="System.ArgumentOutOfRangeException">A work/output limit is negative or outputLimit exceeds the destination span length.</exception>
@@ -804,8 +830,33 @@ public sealed partial class GridWorld : IDisposable
         if (!IsBoundaryContactCursorCurrent(cursor))
             return cursor.MarkStale();
 
+        GridEffectiveBoundaryContactCursor? effective = cursor as GridEffectiveBoundaryContactCursor;
+        if (effective is { Effective: false })
+            effective = null;
         while (cursor.CurrentStatus == GridBoundaryContactCursorStatus.More)
         {
+            if (effective != null)
+            {
+                if (effective.UnsupportedGeometry)
+                {
+                    // Report the terminal state on a clean output prefix, even after a zero-budget resume.
+                    if (outputCount == 0)
+                        cursor.CurrentStatus = GridBoundaryContactCursorStatus.UnsupportedGeometry;
+                    return cursor.CurrentStatus;
+                }
+                if (effective.CheckExceptionalPairs || effective.MaskEndpoint != 0)
+                {
+                    if (candidateProbesConsumed == candidateProbeLimit)
+                        return GridBoundaryContactCursorStatus.More;
+                    ConsumeBoundaryContactProbe(cursor, ref candidateProbesConsumed);
+                    if (effective.CheckExceptionalPairs)
+                        ProbeExceptionalBoundaryContactPair(effective);
+                    else
+                        ProbeBoundaryContactMask(effective);
+                    continue;
+                }
+            }
+
             if (cursor.HasPendingContact)
             {
                 if (outputCount == outputLimit)
@@ -950,7 +1001,7 @@ public sealed partial class GridWorld : IDisposable
                     if (candidateProbesConsumed == candidateProbeLimit)
                         return GridBoundaryContactCursorStatus.More;
 
-                    ProbeBoundaryContactTarget(cursor, ref candidateProbesConsumed);
+                    ProbeBoundaryContactTarget(cursor, effective, ref candidateProbesConsumed);
                     continue;
             }
         }
@@ -1107,6 +1158,7 @@ public sealed partial class GridWorld : IDisposable
 
     private void ProbeBoundaryContactTarget(
         GridBoundaryContactCursor cursor,
+        GridEffectiveBoundaryContactCursor? effective,
         ref int candidateProbesConsumed)
     {
         VoxelGrid targetGrid = ActiveGrids[cursor.TargetGridIndex];
@@ -1127,11 +1179,26 @@ public sealed partial class GridWorld : IDisposable
         Debug.Assert(createdTargetPrism);
 
         VoxelContactManifold contact = GridCellGeometry.GetContact(cursor.SourcePrism, targetPrism);
-        if (contact.Kind != VoxelContactKind.Separated)
+        if (contact.Kind == VoxelContactKind.Separated)
+            return;
+
+        if (effective != null)
         {
-            cursor.PendingContact = contact;
-            cursor.HasPendingContact = true;
+            VoxelGrid source = ActiveGrids[cursor.SourceGridIndex];
+            if (contact.Kind == VoxelContactKind.VolumeOverlap)
+            {
+                // A coincident whole cell has one owner and cannot form a cross-grid contact.
+                effective.UnsupportedGeometry = !ShareRectangularLattice(source, targetGrid);
+                return;
+            }
+            if (!source.TryGetVoxel(contact.Source.VoxelIndex, out _) || !targetGrid.TryGetVoxel(targetIndex, out _))
+                return;
+            effective.MaskTargetPrism = targetPrism;
+            effective.MaskEndpoint = 1;
+            effective.MaskOrdinal = 0;
         }
+        cursor.PendingContact = contact;
+        cursor.HasPendingContact = true;
     }
 
     private static bool AdvanceBoundaryContactAddress(

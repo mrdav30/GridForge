@@ -2741,6 +2741,246 @@ public sealed class GridCellGeometryTests : IDisposable
         Assert.Equal(0, allocated);
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public void SubQuantumHexSliver_ShouldKeepExactDimensionAndFailClosedOnWitness(int y, bool reverse)
+    {
+        GridCellPrism hex = CreateOfflinePrism(GridTopologyKind.HexPrism,
+            GridTopologyMetrics.Hex(new Fixed64(2), Fixed64.One, HexOrientation.FlatTop), Vector3d.Zero);
+        GridTopologyMetrics metrics = GridTopologyMetrics.Rectangular(
+            Fixed64.FromRaw(2), Fixed64.One, Fixed64.FromRaw(2));
+        GridCellPrism rectangle = CreateOfflinePrism(GridTopologyKind.RectangularPrism, metrics,
+            new Vector3d(Fixed64.FromRaw(8_589_934_590L), new Fixed64(y), Fixed64.FromRaw(6)));
+
+        // This corner is strictly inside every counterclockwise hex edge. The two crossings
+        // on its adjacent edges lie less than one coordinate quantum away.
+        Vector2d corner = rectangle.GetFootprintVertex(0);
+        for (int i = 0; i < hex.FootprintVertexCount; i++)
+            Assert.Equal(1, Vector2d.OrientationSign(hex.GetFootprintVertex(i),
+                hex.GetFootprintVertex((i + 1) % hex.FootprintVertexCount), corner));
+
+        GridCellPrism source = reverse ? rectangle : hex;
+        GridCellPrism target = reverse ? hex : rectangle;
+        Assert.Equal(y == 0, GridCellGeometry.HaveOverlappingPrismInteriors(source, target));
+        VoxelContactManifold contact = GridCellGeometry.GetContact(source, target);
+        Assert.Equal(y == 0 ? VoxelContactKind.VolumeOverlap : VoxelContactKind.Face, contact.Kind);
+        Assert.Equal(y == 0 ? VoxelContactFaceKind.None : VoxelContactFaceKind.Horizontal, contact.FaceKind);
+        Assert.Equal(rectangle.VerticalMin, contact.VerticalMin);
+        Assert.Equal(hex.VerticalMax, contact.VerticalMax);
+        Assert.Equal(0, contact.HorizontalPolygon.VertexCount);
+        Assert.Equal(Fixed64.Zero, contact.CheckedArea);
+        Assert.False(contact.IsAreaRepresentable);
+        Assert.False(contact.IsPositiveAreaFace);
+        Assert.False(GridCellGeometry.TryCreateNavigationPortal(source, target, out _));
+
+        // Move the rectangle's near X face to the rightmost hex vertex, then one quantum beyond.
+        foreach (int gap in new[] { 0, 1 })
+        {
+            GridCellPrism control = CreateOfflinePrism(GridTopologyKind.RectangularPrism, metrics,
+                new Vector3d(Fixed64.FromRaw(8_589_934_593L + gap), new Fixed64(y), Fixed64.Zero));
+            VoxelContactManifold boundary = reverse
+                ? GridCellGeometry.GetContact(control, hex) : GridCellGeometry.GetContact(hex, control);
+            Assert.Equal(gap == 1 ? VoxelContactKind.Separated :
+                y == 0 ? VoxelContactKind.Edge : VoxelContactKind.Point, boundary.Kind);
+            if (gap == 0)
+            {
+                Assert.Equal(new Vector2d(2, 0), boundary.HorizontalSegmentStart);
+                Assert.Equal(boundary.HorizontalSegmentStart, boundary.HorizontalSegmentEnd);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    public void HexEdgeTangency_ShouldKeepExactRectangleCornerAsOnlyWitness(int y, bool reverse)
+    {
+        GridCellPrism hex = CreateOfflinePrism(GridTopologyKind.HexPrism,
+            GridTopologyMetrics.Hex(new Fixed64(12), Fixed64.One, HexOrientation.FlatTop), Vector3d.Zero);
+        GridCellPrism rectangle = CreateOfflinePrism(GridTopologyKind.RectangularPrism,
+            GridTopologyMetrics.Rectangular(Fixed64.One),
+            new Vector3d(Fixed64.FromRaw(45_097_156_608L), new Fixed64(y), Fixed64.FromRaw(17_025_686_796L)));
+
+        // The corner lies one third of the way along the hex edge. Rounding that parameter
+        // before interpolating along the hex would introduce a second, spurious endpoint.
+        Vector2d corner = rectangle.GetFootprintVertex(0);
+        Assert.Equal(0, Vector2d.OrientationSign(hex.GetFootprintVertex(3), hex.GetFootprintVertex(4), corner));
+        VoxelContactManifold contact = reverse
+            ? GridCellGeometry.GetContact(rectangle, hex) : GridCellGeometry.GetContact(hex, rectangle);
+        Assert.Equal(y == 0 ? VoxelContactKind.Edge : VoxelContactKind.Point, contact.Kind);
+        Assert.Equal(corner, contact.HorizontalSegmentStart);
+        Assert.Equal(corner, contact.HorizontalSegmentEnd);
+        Assert.False(contact.IsPositiveAreaFace);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SubQuantumHexSliver_LargeHexCannotInflateThePortalArea(bool reverse)
+    {
+        GridCellPrism hex = CreateOfflinePrism(GridTopologyKind.HexPrism,
+            GridTopologyMetrics.Hex(new Fixed64(600_000_000), Fixed64.One, HexOrientation.FlatTop), Vector3d.Zero);
+        GridCellPrism square = CreateOfflinePrism(GridTopologyKind.RectangularPrism,
+            GridTopologyMetrics.Rectangular(Fixed64.One),
+            new Vector3d(Fixed64.FromRaw(1_932_735_285_197_483_548L), Fixed64.One,
+                Fixed64.FromRaw(1_115_865_238_507_291_169L)));
+        Vector2d corner = square.GetFootprintVertex(0);
+        Vector2d edgeStart = hex.GetFootprintVertex(3);
+        Vector2d edgeEnd = hex.GetFootprintVertex(4);
+        // Both crossings are within 1,024 coordinate quanta of the corner. Even the containing
+        // 1,024 x 1,024 raw square has area far below half of one Q32.32 area quantum.
+        Assert.True(Vector2d.OrientationSign(edgeStart, edgeEnd, corner) > 0);
+        Assert.True(Vector2d.OrientationSign(edgeStart, edgeEnd, corner + new Vector2d(Fixed64.FromRaw(1024), Fixed64.Zero)) < 0);
+        Assert.True(Vector2d.OrientationSign(edgeStart, edgeEnd, corner + new Vector2d(Fixed64.Zero, Fixed64.FromRaw(1024))) < 0);
+
+        GridCellPrism source = reverse ? square : hex;
+        GridCellPrism target = reverse ? hex : square;
+        VoxelContactManifold contact = GridCellGeometry.GetContact(source, target);
+        Assert.Equal(VoxelContactKind.Face, contact.Kind);
+        Assert.Equal(VoxelContactFaceKind.Horizontal, contact.FaceKind);
+        Assert.Equal(Fixed64.Zero, contact.CheckedArea);
+        Assert.False(contact.IsAreaRepresentable);
+        Assert.False(GridCellGeometry.TryCreateNavigationPortal(source, target, out _));
+        for (int i = 0; i < contact.HorizontalPolygon.VertexCount; i++)
+        {
+            Vector2d vertex = contact.HorizontalPolygon.GetVertex(i);
+            Assert.True(hex.Contains(new Vector3d(vertex.X, hex.Center.Y, vertex.Y)));
+            Assert.True(square.Contains(new Vector3d(vertex.X, square.Center.Y, vertex.Y)));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LongPerpendicularRectangles_ShouldRetainExactCrossingPolygon(bool reverse)
+    {
+        GridCellPrism horizontal = CreateOfflinePrism(GridTopologyKind.RectangularPrism,
+            GridTopologyMetrics.Rectangular(new Fixed64(900_000_000), Fixed64.One, new Fixed64(2)), Vector3d.Zero);
+        GridCellPrism vertical = CreateOfflinePrism(GridTopologyKind.RectangularPrism,
+            GridTopologyMetrics.Rectangular(new Fixed64(2), Fixed64.One, new Fixed64(900_000_000)), Vector3d.Up);
+        VoxelContactManifold contact = reverse
+            ? GridCellGeometry.GetContact(vertical, horizontal) : GridCellGeometry.GetContact(horizontal, vertical);
+        Assert.Equal(VoxelContactKind.Face, contact.Kind);
+        Assert.True(contact.IsPositiveAreaFace);
+        Assert.Equal(new Fixed64(4), contact.CheckedArea);
+        Assert.Equal(4, contact.HorizontalPolygon.VertexCount);
+        Assert.Equal(new Vector2d(-1, -1), contact.HorizontalPolygon.GetVertex(0));
+        Assert.Equal(new Vector2d(1, -1), contact.HorizontalPolygon.GetVertex(1));
+        Assert.Equal(new Vector2d(1, 1), contact.HorizontalPolygon.GetVertex(2));
+        Assert.Equal(new Vector2d(-1, 1), contact.HorizontalPolygon.GetVertex(3));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void CrossingHexStrips_ShouldRetainNavigableInteriorInBothOrders(bool secondHex, bool reverse)
+    {
+        GridTopologyMetrics metrics = GridTopologyMetrics.Hex(new Fixed64(2), Fixed64.One, HexOrientation.FlatTop);
+        GridCellPrism hex = CreateOfflinePrism(GridTopologyKind.HexPrism, metrics, Vector3d.Zero);
+        GridCellPrism upper = secondHex
+            ? CreateOfflinePrism(GridTopologyKind.HexPrism, metrics,
+                new Vector3d(Fixed64.FromFraction(1, 16), Fixed64.One, Fixed64.FromFraction(55, 16)))
+            : CreateOfflinePrism(GridTopologyKind.RectangularPrism,
+                GridTopologyMetrics.Rectangular(new Fixed64(9), Fixed64.One, Fixed64.FromFraction(1, 8)),
+                new Vector3d(Fixed64.Zero, Fixed64.One, Fixed64.FromFraction(1, 16)));
+        GridCellPrism source = reverse ? upper : hex;
+        GridCellPrism target = reverse ? hex : upper;
+        VoxelContactManifold contact = GridCellGeometry.GetContact(source, target);
+
+        Assert.Equal(VoxelContactKind.Face, contact.Kind);
+        Assert.Equal(VoxelContactFaceKind.Horizontal, contact.FaceKind);
+        Assert.True(contact.IsPositiveAreaFace);
+        Assert.True(contact.CheckedArea > Fixed64.FromFraction(secondHex ? 1 : 9, 20));
+        Assert.True(GridCellGeometry.TryCreateNavigationPortal(source, target, out GridNavigationPortal portal));
+        Assert.True(portal.MaximumHorizontalRadius > Fixed64.Zero);
+        for (int i = 0; i < contact.HorizontalPolygon.VertexCount; i++)
+        {
+            Vector2d vertex = contact.HorizontalPolygon.GetVertex(i);
+            Assert.True(source.Contains(new Vector3d(vertex.X, contact.VerticalMin, vertex.Y)));
+            Assert.True(target.Contains(new Vector3d(vertex.X, contact.VerticalMin, vertex.Y)));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SlopingHexEdges_ShouldRetainTheDiamondPortal(bool reverse)
+    {
+        GridTopologyMetrics metrics = GridTopologyMetrics.Hex(new Fixed64(2), Fixed64.One, HexOrientation.FlatTop);
+        GridCellPrism left = CreateOfflinePrism(GridTopologyKind.HexPrism, metrics, Vector3d.Zero);
+        GridCellPrism right = CreateOfflinePrism(GridTopologyKind.HexPrism, metrics,
+            new Vector3d(Fixed64.FromFraction(15, 4), Fixed64.One, Fixed64.Zero));
+        VoxelContactManifold contact = reverse
+            ? GridCellGeometry.GetContact(right, left) : GridCellGeometry.GetContact(left, right);
+        Assert.True(contact.IsPositiveAreaFace);
+        Assert.Equal(4, contact.HorizontalPolygon.VertexCount);
+        Assert.True(contact.CheckedArea > Fixed64.FromFraction(1, 20));
+        Assert.True(GridCellGeometry.TryCreateNavigationPortal(left, right, out GridNavigationPortal portal));
+        Assert.True(portal.MaximumHorizontalRadius > Fixed64.Zero);
+    }
+
+    [Fact]
+    public void CrossingHexes_ShouldKeepSharedCollinearEndpointsOnce()
+    {
+        GridTopologyMetrics metrics = GridTopologyMetrics.Hex(new Fixed64(2), Fixed64.One, HexOrientation.FlatTop);
+        GridCellPrism first = CreateOfflinePrism(GridTopologyKind.HexPrism, metrics, Vector3d.Zero);
+        GridCellPrism second = CreateOfflinePrism(GridTopologyKind.HexPrism, metrics, new Vector3d(2, 0, 0));
+        VoxelContactManifold contact = GridCellGeometry.GetContact(first, second);
+        Assert.Equal(VoxelContactKind.VolumeOverlap, contact.Kind);
+        Assert.Equal(4, contact.HorizontalPolygon.VertexCount);
+        Assert.Equal(new Vector2d(0, 0), contact.HorizontalPolygon.GetVertex(0));
+        Assert.Equal(first.GetFootprintVertex(2), contact.HorizontalPolygon.GetVertex(1));
+        Assert.Equal(first.GetFootprintVertex(3), contact.HorizontalPolygon.GetVertex(2));
+        Assert.Equal(first.GetFootprintVertex(4), contact.HorizontalPolygon.GetVertex(3));
+    }
+
+    [Fact]
+    public void CrossingHexes_ShouldOmitUnwitnessableTipFromTinyOverlap()
+    {
+        GridCellPrism first = CreateOfflinePrism(GridTopologyKind.HexPrism,
+            GridTopologyMetrics.Hex(Fixed64.FromRaw(28), Fixed64.One, HexOrientation.FlatTop), Vector3d.Zero);
+        GridCellPrism second = CreateOfflinePrism(GridTopologyKind.HexPrism,
+            GridTopologyMetrics.Hex(Fixed64.FromRaw(30), Fixed64.One, HexOrientation.FlatTop),
+            new Vector3d(Fixed64.FromRaw(9), Fixed64.Zero, Fixed64.FromRaw(-15)));
+        // The left crossing is raw (-7287/362, -2442/181). None of its four surrounding
+        // lattice points lies in both hexes, so the retained hull starts at the next vertex.
+        VoxelContactManifold contact = GridCellGeometry.GetContact(first, second);
+        Assert.Equal(VoxelContactKind.VolumeOverlap, contact.Kind);
+        Assert.Equal(5, contact.HorizontalPolygon.VertexCount);
+        Assert.Equal(new Vector2d(Fixed64.FromRaw(-14), Fixed64.FromRaw(-24)), contact.HorizontalPolygon.GetVertex(0));
+        Assert.False(contact.IsAreaRepresentable);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TinyVerticalFace_ShouldPreserveItsWidthAndCheckAreaAtTheRequestedHeight(bool fullHeight)
+    {
+        Fixed64 width = Fixed64.FromRaw(2);
+        Fixed64 height = fullHeight ? Fixed64.One : width;
+        GridTopologyMetrics metrics = GridTopologyMetrics.Rectangular(width, height, width);
+        GridCellPrism source = CreateOfflinePrism(GridTopologyKind.RectangularPrism, metrics, Vector3d.Zero);
+        GridCellPrism target = CreateOfflinePrism(GridTopologyKind.RectangularPrism, metrics,
+            new Vector3d(width, Fixed64.Zero, Fixed64.Zero));
+        VoxelContactManifold contact = GridCellGeometry.GetContact(source, target);
+
+        Assert.Equal(VoxelContactKind.Face, contact.Kind);
+        Assert.Equal(VoxelContactFaceKind.Vertical, contact.FaceKind);
+        Assert.Equal(width, contact.VerticalFaceWidth);
+        Assert.Equal(height, contact.VerticalFaceHeight);
+        Assert.Equal(fullHeight ? width : Fixed64.Zero, contact.CheckedArea);
+        Assert.Equal(fullHeight, contact.IsAreaRepresentable);
+        Assert.Equal(fullHeight, contact.IsPositiveAreaFace);
+        Assert.Equal(fullHeight, GridCellGeometry.TryCreateNavigationPortal(source, target, out _));
+    }
+
     [Fact]
     public void UnderflowedPositiveArea_ShouldRemainFaceButFailAutomaticPortalCheck()
     {

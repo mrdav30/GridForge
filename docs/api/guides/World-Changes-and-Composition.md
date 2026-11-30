@@ -35,9 +35,10 @@ requires a unique matching grid. With coincident grids use
 | Sample a position using the topology's normal bounds and projection | `TryGetGrid`, `TryGetGridAndVoxel` |
 | Sample a line or collect conservative bounds once per visible cell | `GridTracer.TraceEffectiveLineInto`, `GetEffectiveCoveredVoxelsInto` |
 | Scan occupants by radius on visible registered cell addresses | `GridScanManager.ScanEffectiveRadiusInto` |
+| Enumerate physical contacts between visible cells | `BeginEffectiveBoundaryContacts` and `AdvanceBoundaryContacts` |
 | Collect independent resident layers for a blocker, body or diagnostic | `GridTracer.Resident` for line and voxel bounds coverage; existing unqualified tracer and radius APIs retain their resident results |
 
-Effective coverage supports coincident rectangular cells on a shared lattice.
+Sampled effective traces and scans support coincident rectangular cells on a shared lattice.
 For incompatible cells it accepts provably disjoint physical envelopes and
 face-only contact. When the conservative query envelope can include unsupported
 overlap it throws `NotSupportedException` before delivering results. Different
@@ -159,6 +160,28 @@ fetches remain separately probe-debited, independent of unrelated pair count.
 Its value-only `GridBoundaryContact` output captures both canonical
 configuration keys, and `GridBoundaryContactRunStamp` identifies the committed
 world revision shared by a multi-cursor batch.
+
+For a world seam between **visible physical cells**, begin with
+`BeginEffectiveBoundaryContacts(new GridEffectiveBoundaryContactCursor())`.
+Retain the cursor and pass it to the same advance overloads. A bank on each
+side of a sparse gap can produce two face contacts with a materialized bridge.
+If a higher-priority sparse hole covers the bridge, both contacts disappear.
+An incident query with `TryBeginEffectiveBoundaryContacts(key, cursor)` still
+tests other resident grids for masks. A missing or ambiguous key fails to bind.
+
+Each additional visibility check consumes candidate work. Congruent rectangular
+cells use descending priority then ascending live slot. For different lattices,
+an exact face, edge or point between cells with disjoint interiors remains
+eligible. Positive interior overlap that would require clipping a cell returns
+`UnsupportedGeometry`. A grid whose prism cannot be constructed uses a
+conservative envelope check. A possible contact there also fails closed.
+When all grids have representable envelopes, the cursor checks the endpoints'
+incident rows. Otherwise it also visits allocated and vacant slots up to the
+world's slot high-water mark, charging each visit. A distant exceptional grid
+can therefore increase the work to complete a run.
+Keep a run's output provisional until it completes. Discard the entire run on
+`UnsupportedGeometry` or `Stale`, including contacts emitted in earlier
+chunks. Independent physics bodies continue to use resident partitions.
 
 ## Bounded address-space traversal
 

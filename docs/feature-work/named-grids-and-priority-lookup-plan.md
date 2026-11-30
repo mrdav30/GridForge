@@ -611,8 +611,8 @@ but the body only touches that bank at the end of its radius. Strict swept
 overlap alone admitted the hidden endpoint in the original upright proof.
 Both dimensional paths now check closed contact against the endpoint and
 positive interior intersection of the two cells. The narrow rectangular/hex
-case uses exact orientation signs. An independent contact-manifold defect
-found while verifying that case is tracked as
+case uses exact orientation signs. The independent contact-manifold defect
+found while verifying that case was recorded as
 [GF-Issue-023](issue-tracker.md#gf-issue-023--hex-and-rectangular-prisms-with-positive-overlap-can-report-an-edge).
 
 Planar validation used GridForge changes over `bc5fa26aff1a`, Trailblazer
@@ -641,10 +641,102 @@ and the previous pinned single-grid p95 reached 323.2 us. The measured
 GridForge DLL SHA-256 prefixes were `9F047677E9DA/E862999DFC00` before the
 change and `EA58F4F8634B/A4340BD47BA7` after it (Release/Lean).
 
-- [ ] Audit remaining unqualified tracer and scan callers before adopting effective
-      defaults. Extend priority selection to bounded contacts. Automatic composed proofs must honor opaque
-      sparse holes and masking grids that lack semantic metadata. Preserve
-      budgets and exact endpoint rules.
+#### GF-Issue-023 and bounded contacts
+
+On local develop at `12b9fa6`, put a flat-top hex of radius 2 at the origin.
+Give the rectangle X and Z widths of two raw Q32.32 units and center it at
+raw X=8,589,934,590 and Z=6. Give both cells a unit layer height. All six
+hex edge orientation tests put the rectangle's lower-left vertex strictly
+inside the hex. The resident cursor completed with one contact in five probes
+in either registration order. At Y=0 it reported an edge instead of volume
+overlap. At Y=1 it reported a point instead of a horizontal face.
+
+The manifold and the movement proofs now share an exact strict footprint
+intersection test. A collapsed fixed-point hull can still have a positive
+mathematical area. Contact kind records its dimension, while the witness and
+area fields tell a caller whether it can use the area. A second regression
+places a unit rectangle exactly one third of the way down a sloping radius-12
+hex edge. Interpolating the shared corner along that edge previously inflated
+a true tangent into a face in one argument order. The boundary-only path now
+uses the original contained vertices. See the [geometry tests](../../tests/GridForge.Tests/Grids/GridCellGeometryTests.cs)
+and [bounded integration tests](../../tests/GridForge.Tests/Grids/GridBoundaryContactIntegrationTests.cs).
+
+The radius-600,000,000 stacked hex fixture exposed a second witness error.
+Interpolating a rounded intersection parameter on its long edge put a vertex
+outside the rectangle. The original hex-first call accepted an automatic
+portal across a footprint whose true area was below one raw area quantum.
+The manifold now certifies horizontal area using a hull inside both prisms.
+It computes crossings in physical coordinates and checks neighboring lattice
+points against both footprints. A 9-by-1/8 rectangular strip, two offset hex
+strips and a diamond formed by sloping hex edges retain navigable horizontal
+faces in both argument orders. Perpendicular 900-million-unit rectangular
+strips use their exact coordinate bounds and retain their 2-by-2 square.
+A vertical face two raw units wide retains that width. With a unit height
+its area is two raw units. With a two-raw-unit height its area underflows
+and the portal check rejects it.
+
+The effective cursor tests physical cells on both sides of the bank/bridge
+seam and includes third-party masks even for a key-filtered run. A hidden
+cell and an opaque sparse hole both suppress the contact. Incompatible cells
+with positive interior overlap require clipping and return `UnsupportedGeometry`;
+a caller discards tentative chunks. A key filter requires uniquely registered
+geometry. Trailblazer still binds its resident seam cache by geometry key.
+Automatic named-map binding and retained route invalidation remain phase 2 work.
+
+- [x] Extend bounded contact discovery to priority-selected physical cells.
+      Exercise both bridge registration orders, third-grid sparse masks,
+      removal and one-probe incident traversal. Keep resident topology contacts
+      available to consumers that maintain authored seams.
+
+**Measured cost.** A dense unit row at X=0..2 and a priority-five singleton
+at X=1 produce three resident contacts (two faces and one coincident volume).
+The effective run emits just the two faces. Each advance allowed 16 candidate
+probes and four outputs. The hole case uses an empty sparse singleton. The
+distance control adds 128 disjoint unit grids at X=100+4i. The final row adds
+one more grid at X=900 with an odd three-raw-unit cell width. It cannot supply
+an exact contact envelope, so its conservative checks visit slots individually.
+The [maintained benchmark](../../tests/GridForge.Benchmarks/Memory/BoundedBoundaryContactBenchmarks.cs)
+covers the two 128-grid layouts under the `bounded-boundary-contact` alias.
+
+| Layout | Previous resident median | Current resident median | Effective median | Effective probes |
+| --- | ---: | ---: | ---: | ---: |
+| Bridge | 5.05–5.52 µs | 2.38–2.41 µs | 2.73–2.86 µs | 17 |
+| Empty sparse overlay | 4.98–5.23 µs | 2.39–2.44 µs | 2.41–2.45 µs | 9 |
+| Bridge and 128 distant grids | 5.10–5.37 µs | 2.37–2.48 µs | 2.75–2.84 µs | 17 |
+| Same scene and one distant odd-width grid | 5.01–6.58 µs | 2.39–2.48 µs | 34.52–35.53 µs | 800 |
+
+Each resident run consumed nine probes. All timed queries allocated 0 B
+after warmup. Four paired Windows net10.0 launches (Release, Lean, Lean,
+Release) used tiering disabled, 512 warmups and 33 batches of 64 completed
+queries per case. The table shows ranges of process medians. The highest
+effective p95 was 6.31 µs on the bridge and 44.89 µs with the exceptional grid.
+
+Certifying mixed crossings has a cost. An isolated radius-two flat hex at the
+origin and a unit rectangle at (1,0,1) went from 3.83–4.08 to 4.73–5.04 µs
+per manifold. The original GF-Issue-023 sliver went from 2.26–2.33 µs for
+the incorrect edge to 3.56–3.66 µs for the correct volume. On the rectangular
+fixture, direct clipping against opposing coordinate bounds removed the edge
+intersection loop.
+
+**Verification.** GridForge `12b9fa6360d9` plus this patch used local develop
+Chronicler `0281469ecc40`, FixedMathSharp `8fdf889322f1`, SwiftCollections
+`4d22e574c8de` and Trailblazer `9aa968156cf7`. The serial solution builds
+used `UseLocalLsfStack=true` and global `DisableTransitiveProjectReferences=true`.
+Both target frameworks built. Release and ReleaseLean each passed 1,607 tests
+and the full coverage gate (10,225 lines, 4,909 branches, 1,289 executable
+methods). Debug passed 1,604 tests. The focused Trailblazer automatic-seam
+suites each passed 59 tests, including resident cursor allocation accounting.
+The benchmark and consumer loaded the verified GridForge binaries. SHA-256
+prefixes were `EA58F4F8634B/A4340BD47BA7` before and
+`192669904A4E/C720BA254025` after (Release/Lean).
+The Release DocFX build completed with warnings treated as errors.
+
+#### Remaining phase 2 work
+
+- [ ] Audit remaining unqualified tracer and scan callers before adopting
+      effective defaults. Automatic composed proofs must honor opaque sparse
+      holes and masking grids that lack semantic metadata. Preserve budgets
+      and exact endpoint rules.
 - [ ] Prove a bridge over a sparse gap. Keep both banks walkable on the lower
       grid, leave the middle address absent, then publish a higher-priority
       walkable bridge cell at that address. World tracing should find the bridge.

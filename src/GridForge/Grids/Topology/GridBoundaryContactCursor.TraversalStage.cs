@@ -7,7 +7,8 @@
 
 namespace GridForge.Grids.Topology;
 
-public sealed partial class GridBoundaryContactCursor
+/// <content>Identifies the pair or cell address that the next probe will examine.</content>
+public partial class GridBoundaryContactCursor
 {
     internal enum TraversalStage : byte
     {

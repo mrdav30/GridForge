@@ -10,21 +10,17 @@ using GridForge.Spatial;
 
 namespace GridForge.Grids.Topology;
 
-
-
 /// <summary>
 /// Stores caller-owned scalar progress for a bounded exact boundary-contact query.
 /// </summary>
 /// <remarks>
-/// Create and reuse one instance, begin it through <see cref="GridWorld.BeginBoundaryContacts"/>,
+/// Create and reuse one instance, begin it through <see cref="GridWorld.BeginBoundaryContacts(GridBoundaryContactCursor)"/>,
 /// and advance it through a <c>GridWorld.AdvanceBoundaryContacts(...)</c> overload. The cursor retains no
-/// live grid or voxel reference. If it becomes <see cref="GridBoundaryContactCursorStatus.Stale"/>,
-/// discard every contact returned since the last begin and restart the cursor.
+/// live grid or voxel reference. Discard all results from the run on
+/// <see cref="GridBoundaryContactCursorStatus.Stale"/> or <see cref="GridBoundaryContactCursorStatus.UnsupportedGeometry"/>.
 /// </remarks>
-public sealed partial class GridBoundaryContactCursor
+public partial class GridBoundaryContactCursor
 {
-
-
     internal long WorldSpawnToken;
     internal uint WorldVersion;
     internal ulong WorldChangeSequence;
@@ -70,8 +66,8 @@ public sealed partial class GridBoundaryContactCursor
     /// <value>The current query state.</value>
     public GridBoundaryContactCursorStatus Status => CurrentStatus;
 
-    /// <summary>The cumulative number of canonical pair, source-address, and target probes.</summary>
-    /// <value>The cumulative number of canonical pair, source-address, and target probes.</value>
+    /// <summary>The cumulative number of pair, address, and effective visibility probes.</summary>
+    /// <value>The cumulative number of pair, address, and effective visibility probes.</value>
     public ulong CandidateOrdinal { get; internal set; }
 
     /// <summary>The exact committed world revision bound by this cursor.</summary>

@@ -147,6 +147,12 @@ matched evidence, build once and run the compiled `Release/net10.0` benchmark
 DLL with the same aliases and filters, changing only `--artifacts` between the
 baseline, after, and confirmation roots.
 
+The `bounded-boundary-contact` alias drains resident and effective cursors over
+a three-cell bank, its bridge and 128 distant grids. It also measures the same
+scene with a distant grid whose width cannot be bisected in Q32.32. Setup
+checks the three resident contacts and the two visible bridge faces before
+timing. Each advance allows 16 candidate probes and four output contacts.
+
 The `grid-planar-interval` alias isolates exact planar interval solving on
 rectangular, pointy-top hex and flat-top hex cell footprints. Each layout has a
 crossing, a closed vertex touch and a one-raw-unit strict miss; setup verifies

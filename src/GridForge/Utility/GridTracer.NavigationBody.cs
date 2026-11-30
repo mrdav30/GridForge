@@ -526,44 +526,8 @@ public static partial class GridTracer
 
     private static bool MasksClosedNavigationEndpoint(in GridCellPrism candidate, in GridCellPrism endpoint,
         Vector3d foot, Fixed64 bodyTop, Fixed64 horizontalRadius) =>
-        HaveOverlappingNavigationPrismInteriors(candidate, endpoint)
+        GridCellGeometry.HaveOverlappingPrismInteriors(candidate, endpoint)
         && HasClosedNavigationBodyPrismContact(candidate, foot, bodyTop, horizontalRadius);
-
-    private static bool HaveOverlappingNavigationPrismInteriors(in GridCellPrism first, in GridCellPrism second)
-    {
-        TopologyVoxelAabb a = first.GetAabb();
-        TopologyVoxelAabb b = second.GetAabb();
-        if (!(Vector3d.Max(a.Min, b.Min) < Vector3d.Min(a.Max, b.Max)))
-            return false;
-        return !HasSeparatingFootprintEdge(first, second) && !HasSeparatingFootprintEdge(second, first);
-    }
-
-    private static bool HasSeparatingFootprintEdge(in GridCellPrism prism, in GridCellPrism other)
-    {
-        // The AABB tests already covered the rectangular axes. Hex edges require exact open
-        // half-plane tests: narrowing an intersection witness can collapse a positive-area sliver.
-        if (prism.TopologyKind == GridTopologyKind.RectangularPrism)
-            return false;
-
-        Vector2d previous = prism.GetFootprintVertex(prism.FootprintVertexCount - 1);
-        for (int edge = 0; edge < prism.FootprintVertexCount; edge++)
-        {
-            Vector2d next = prism.GetFootprintVertex(edge);
-            bool hasInteriorVertex = false;
-            for (int i = 0; i < other.FootprintVertexCount; i++)
-            {
-                if (Vector2d.OrientationSign(previous, next, other.GetFootprintVertex(i)) > 0)
-                {
-                    hasInteriorVertex = true;
-                    break;
-                }
-            }
-            if (!hasInteriorVertex)
-                return true;
-            previous = next;
-        }
-        return false;
-    }
 
     private static bool HasClosedNavigationBodyPrismContact(
         in GridCellPrism prism,

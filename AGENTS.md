@@ -181,6 +181,10 @@ The runtime is built around explicit world ownership:
   live slot before checking presence. Effective sampled traces and radius
   scans mask whole congruent rectangular cells, including sparse holes.
   Blockers and independent physics bodies require resident coverage.
+- Bounded resident contacts include topology addresses throughout sparse grids.
+  Effective contacts require two visible physical cells. Keep visibility probes
+  resumable and charge them against the candidate budget. Trailblazer accounts
+  for the resident cursor allocation separately from effective query state.
 - `VoxelGrid` owns one grid's snapped bounds, dimensions, topology instance,
   dense or sparse physical voxel storage, scan-cell overlay, active scan-cell
   set, neighbor relationships, obstacle count, occupancy summary, and grid

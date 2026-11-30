@@ -269,7 +269,7 @@ public static partial class GridTracer
     private static bool MasksPlanarEndpoint(in GridCellPrism candidate, in GridCellPrism endpoint,
         Vector2d center, Fixed64 axisLength, Fixed64 radius) =>
         HasClosedPlanarBodyContact(candidate, center, axisLength, radius)
-        && HaveOverlappingNavigationPrismInteriors(candidate, endpoint);
+        && GridCellGeometry.HaveOverlappingPrismInteriors(candidate, endpoint);
 
     private static int ClosestEmbeddingLayer(VoxelGrid grid, Fixed64 embeddingY) =>
         GridLatticeAxis.ClosestIndex(embeddingY - grid.BoundsMin.Y, grid.Topology.Metrics.LayerHeight, grid.Height);
