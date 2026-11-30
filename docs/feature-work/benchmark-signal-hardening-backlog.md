@@ -106,22 +106,22 @@ moves.
 
 **Small-region result.** The production bitmap uses 3,120 B of managed
 allocation per shared-exit pair, all in the two output arrays. The
-[implementation measurements and replay controls](procedural-grid-generation-hardening-plan.md#1-reduce-scratch-allocation-for-small-rectangular-regions)
+[implementation measurements and replay controls](done/procedural-grid-generation-hardening-plan.md#1-reduce-scratch-allocation-for-small-rectangular-regions)
 cover both sides of the cutoff and the complete sparse-world lifecycle.
 
 **Large-region result.** The same one-short strip now uses zero managed
 bytes and still makes 65,534 attempts. With one additional move it returns
 all 65,536 cells. A 256×256 region with no exits also uses zero managed
 bytes when its fill and budget prove that its random walk must exhaust.
-[Phase 2 measurements](procedural-grid-generation-hardening-plan.md#2-decide-how-to-report-predictable-exhaustion)
+[Phase 2 measurements](done/procedural-grid-generation-hardening-plan.md#2-decide-how-to-report-predictable-exhaustion)
 cover the successful and exhausted paths in both package families.
 
 **Registration follow-up.** The 3,120 B above measures generation alone.
-[Phase 3](procedural-grid-generation-hardening-plan.md#3-profile-sparse-registration-with-canonical-input)
+[Phase 3](done/procedural-grid-generation-hardening-plan.md#3-profile-sparse-registration-with-canonical-input)
 measures what happens when the world registers those arrays, including the
 private copies required to keep caller-owned input independent of the world.
 
-**Hex follow-up.** The [Phase 4 measurements](procedural-grid-generation-hardening-plan.md#4-prove-a-planar-hexwalker-and-independently-generated-exits)
+**Hex follow-up.** The [Phase 4 measurements](done/procedural-grid-generation-hardening-plan.md#4-prove-a-planar-hexwalker-and-independently-generated-exits)
 exercise the same storage cutoff with six-direction traversal. Two 96-cell
 hex floors used 3,120 B on 32×32 domains and 11,472 B on 41×25 domains.
 The rectangular pair retained its 99,368 B full-lifecycle allocation.

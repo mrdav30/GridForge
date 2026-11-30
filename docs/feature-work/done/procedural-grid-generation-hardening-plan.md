@@ -2,23 +2,23 @@
 
 **Opened:** 2026-11-29
 
-**Status:** Phases 1–5 verified on develop. The walkers provide repeatable
-sector exits. A host can reserve physical space for a specified body and
-verify posture-dependent routes with the existing GridForge tracer. The
-remaining phase is the runnable navigation example in Trailblazer.
+**Completed:** 2026-11-29 (GridForge). Phases 1–5 verified the rectangular
+and hex walkers, sparse registration and body-sized passages. Phase 6
+handed the verified volume fixture to Trailblazer. Its runnable example,
+regression and sparse navigation fix are pending in that repository.
 
-The [original generation plan](done/deterministic-procedural-grid-generation-plan.md)
+The [original generation plan](deterministic-procedural-grid-generation-plan.md)
 records the accepted walker, the room comparison and the three-sector climb.
 Its hashes, move counts and sparse-world route are the controls for this work.
 
 ## 1. Reduce scratch allocation for small rectangular regions
 
-The [original allocation signal](benchmark-signal-hardening-backlog.md#gf-benchmark-014--rectangular-walker-scratch-allocation)
+The [original allocation signal](../benchmark-signal-hardening-backlog.md#gf-benchmark-014--rectangular-walker-scratch-allocation)
 identified the visited set and final sort as the main cost of generating a
 small floor. The prototype also raised the Lean lifecycle p95 from 211.5 to
 217.4 µs, so adoption requires checking the complete host workload.
 
-**Replay controls.** The [maintained cutoff tests](../../tests/GridForge.Tests/Generation/RectangularWalkerTests.cs)
+**Replay controls.** The [maintained cutoff tests](../../../tests/GridForge.Tests/Generation/RectangularWalkerTests.cs)
 start at the last address of 31×33, 32×32 and 25×41 regions, request both
 exits and fill all but one cell. The baseline completed in 20,709, 20,627
 and 16,900 moves respectively. Each test checks every cell against the saved
@@ -90,7 +90,7 @@ exactly `maxSteps` attempts, returns `WorkLimitReached` and supplies an empty
 floor. On large domains the walker can prove some failures before allocating
 the visited set. It then runs the same connectors and random walk without
 recording visits. Callers keep the same entry point, recipe version and
-publication rule. [RectangularWalker.Generate](../../src/GridForge/Generation/RectangularWalker.cs)
+publication rule. [RectangularWalker.Generate](../../../src/GridForge/Generation/RectangularWalker.cs)
 
 Invalid settings and corridors whose unique cells exceed the target still
 take precedence and cost zero moves. For a valid sparse request, let `C`
@@ -111,8 +111,8 @@ requires at least two more moves. A budget of 1,370 selects unrecorded
 visits, while 1,371 admits the walk and still exhausts for seed 42. The
 1×32 control continues to require 35 moves for 23 cells. The world fixture
 checks that an exhausted generation leaves the resident neighbor alone.
-[Walker tests](../../tests/GridForge.Tests/Generation/RectangularWalkerTests.cs)
-and [publication fixture](../../tests/GridForge.Tests/Generation/RectangularWalkerWorldTests.cs).
+[Walker tests](../../../tests/GridForge.Tests/Generation/RectangularWalkerTests.cs)
+and [publication fixture](../../../tests/GridForge.Tests/Generation/RectangularWalkerWorldTests.cs).
 
 **Measured costs.** Windows x64, i7-9700K, .NET 10.0.10, tiering disabled.
 Four processes per implementation and family ran nine warmups and 31
@@ -150,7 +150,7 @@ executable methods per family). DocFX built with warnings treated as errors.
 ## 3. Profile sparse registration with canonical input
 
 The walker hands `TryAddGrid` sorted, unique indices. At `1578aafeefa6`
-[registration](../../src/GridForge/Grids/Managers/GridWorld.cs) validated
+[registration](../../../src/GridForge/Grids/Managers/GridWorld.cs) validated
 every sequence into a `SwiftList`, copied it into a new array, sorted it
 and compacted duplicates. For 96 cells this allocated 3,704 B during
 preparation. For 2,048 cells it allocated 65,656 B.
@@ -173,7 +173,7 @@ mutation after registration, one-pass enumeration, early termination on an
 invalid index, and an exception after a valid prefix. Failure leaves the
 resident grid, world version, change sequence and notifications intact.
 All 29 focused sparse tests passed against the baseline and candidate.
-[Sparse registration tests](../../tests/GridForge.Tests/Grids/SparseVoxelGrid.Tests.cs)
+[Sparse registration tests](../../../tests/GridForge.Tests/Grids/SparseVoxelGrid.Tests.cs)
 
 **Implementation.** The array path reads each caller element into a local
 value, validates it, and writes that value into an exact-size private array.
@@ -241,7 +241,7 @@ methods per family). DocFX built with warnings treated as errors.
 
 ## 4. Prove a planar HexWalker and independently generated exits
 
-**Decision.** Adopt [HexWalker v1](../../src/GridForge/Generation/HexWalker.cs)
+**Decision.** Adopt [HexWalker v1](../../../src/GridForge/Generation/HexWalker.cs)
 for bounded axial Q×R regions on layer zero. A generated address is
 `VoxelIndex(q, 0, r)`. Pointy-top and flat-top grids project the same floor
 through their existing hex topology. The host selects the required edges and
@@ -267,7 +267,7 @@ Revisits and out-of-bounds proposals also spend an attempt. Completion
 returns exactly the requested number of distinct cells in Q, then R order.
 Invalid input (including an unrepresentable outward neighbor) and
 oversized corridors return empty at zero work. Exhaustion returns empty
-at the exact budget. The [recipe tests](../../tests/GridForge.Tests/Generation/HexWalkerTests.cs)
+at the exact budget. The [recipe tests](../../../tests/GridForge.Tests/Generation/HexWalkerTests.cs)
 pin the rejected-word boundary, coincident corner exits, signed limits,
 caller-owned arrays and the scratch-free predictable failure on a huge strip.
 
@@ -284,7 +284,7 @@ integers (Q, 0, R), with no count prefix.
 | R+ | (−17,−9) | (1,8) | 70 | `527DCB8583586FA3C6843BA3016DDB349E0F2A3AB1223664F4B6C370AF39EDAF` |
 | R− | (−17,−8) | (1,0) | 90 | `E03CF856A8894E12A866062D474EA43E0B02CFCBBD98A35B367BF3906808780E` |
 
-The [world tests](../../tests/GridForge.Tests/Generation/HexWalkerWorldTests.cs)
+The [world tests](../../../tests/GridForge.Tests/Generation/HexWalkerWorldTests.cs)
 check both orientations and registration orders. Each opening resolves its
 neighbor reciprocally and all 48 cells are reachable from the lower interior.
 After unloading the neighbor, regeneration one move short leaves only the
@@ -371,12 +371,12 @@ GridForge already exposes the two operations the host needs: register the
 sorted physical addresses and certify each body sweep across the resulting
 world. The host chooses whether a route must work standing, may require a
 crouch, or needs space to change shape in motion. See the
-[generation rule](../api/guides/Sparse-Grid-Storage.md#size-a-generated-passage-for-its-occupants)
-and [posture checks](../api/guides/Navigation-Body-Coverage.md#crouching-rolling-and-changing-size).
+[generation rule](../../api/guides/Sparse-Grid-Storage.md#size-a-generated-passage-for-its-occupants)
+and [posture checks](../../api/guides/Navigation-Body-Coverage.md#crouching-rolling-and-changing-size).
 
 **Reproduce the rectangular fixture.** Use the seed, sectors, face order,
 24-cell floor repeated over three layers, and 54 cardinal moves from the
-[three-sector climb](done/deterministic-procedural-grid-generation-plan.md#reproduce-the-physical-fixture).
+[three-sector climb](deterministic-procedural-grid-generation-plan.md#reproduce-the-physical-fixture).
 The three sparse 16×7×16 regions use unit prisms. At each waypoint, take
 X and Z bounds of ±radius and Y bounds from the specified foot offset to
 that offset plus height. For bounds `(lo, hi)` relative to the waypoint
@@ -415,7 +415,7 @@ and after middle-sector regeneration. The old handle failed lookup.
 | Use crouched headroom across the northern seam | At foot Y=4¼, height 1¼ just fits under Y=5½. One raw unit taller requires the absent middle local (13,6,15). |
 | Remove all nine middle-sector cells on the northern face | A six-neighbor search disconnects the two interiors while both remain present. |
 
-**Body-size ranges.** In the [maintained low-passage regression](../../tests/GridForge.Tests/Utility/GridNavigationBodyTraceTests.cs),
+**Body-size ranges.** In the [maintained low-passage regression](../../../tests/GridForge.Tests/Utility/GridNavigationBodyTraceTests.cs),
 a cylinder can stand in either end room and travel crouched in both directions.
 At the same foot position the tunnel admits radius 5/16 and height ¾
 simultaneously. Increasing either by one fixed-point raw unit names a
@@ -427,7 +427,7 @@ height fits throughout. A host can certify an interval of nested shapes with
 its largest envelope on a common foot path. For other changes, the swept
 shape depends on the sequence, pivot and path.
 
-![Cylinder radius versus height at the entry bay. Lowering before widening stays in the clear region. A simultaneous linear resize enters the missing upper flank.](figures/fixed-foot-posture-clearance.png)
+![Cylinder radius versus height at the entry bay. Lowering before widening stays in the clear region. A simultaneous linear resize enters the missing upper flank.](../figures/fixed-foot-posture-clearance.png)
 
 **Hex control.** Two aligned 8×5×8 sparse regions used unit hex radius and
 layer height. An eight-step route crossed a Q or R seam, turned and changed
@@ -468,42 +468,46 @@ GridForge coverage of 9,783 lines, 4,567 branches and 1,215 executable
 methods. DocFX built with warnings treated as errors. To run the maintained posture case, use the Phase 4 local-stack
 test command with `--filter FullyQualifiedName~LowPassage`.
 
-## 6. Maintain the runnable volume example in Trailblazer
+## 6. Handoff to Trailblazer
 
-The archived climb has settings, counts and hashes. Its executable host
-recipe currently lives in ignored artifacts. Deliver one tracked,
-engine-neutral example and regression in the
-[Trailblazer generated-grid navigation-map plan](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/generated-grid-navigation-map-plan.md).
-From a clean checkout, one documented command should generate the three
-regions, verify the recorded cells, register them, publish a spatial map per
-region, wait for materialization and guide a unit through the climb. Exercise
-Gas/Fly and Liquid/Swim, A* and Flow, and stale-guide reacquisition after
-unload and regeneration. For a posture-dependent passage, keep the accepted
-foot fixed, use Trailblazer's existing
-[profile replacement](https://github.com/mrdav30/Trailblazer/blob/develop/docs/api/guides/Navigator.md#runtime-profile-replacement) between frames,
-and verify entry, traversal and return to standing under the active profile.
-Keep the recipe in one place so the example and the regression exercise
-the same host code.
+The [Trailblazer generated-grid navigation-map plan](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/generated-grid-navigation-map-plan.md)
+owns the runnable example and regression. Use one host recipe for both. A
+clean checkout can reconstruct the fixture from the
+[sector keys and physical recipe](deterministic-procedural-grid-generation-plan.md#reproduce-the-physical-fixture)
+and the [body and budget rules](#5-guarantee-body-sized-openings-and-approaches).
 
-TRB-Issue-162 is the known blocker for sparse Flow in that consumer. GridForge
-can verify physical clearance independently. Gravitas partition membership and
-the separate parallel-ray defect GRV-Issue-160 are documented in the archived
-handoff. Neither requires a generator-specific physics adapter.
+**Starting fixture.** Place the three unit-cell grids at local XZ origins
+(0,0), (16,0) and (16,16), with centers at Y=0 through Y=6.
+The standing layout has 123, 303 and 231 physical cells respectively.
+The reference route crosses the X seam from (15,1,10) to (16,1,10), climbs
+to Y=5, crosses the Z seam from (29,5,15) to (29,5,16), and descends.
+Both endpoint centers are at Y=1. For the radius-¾, height-1½ body, the
+start and goal feet are (8,¼,8) and (24,¼,24). GridForge verified 54 cardinal
+moves each way. Trailblazer should verify accepted motion, both seam crossings
+and the climb for each algorithm, allowing each guide to select a legal route.
 
-## Verification and closeout
+**First downstream check.** Regress
+[TRB-Issue-162](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/issue-tracker.md#trb-issue-162---an-absent-sparse-coverage-cell-makes-volume-search-report-stale)
+through public guide acquisition. On the settled 27-cell smoke fixture A*
+succeeded and Flow returned `Stale`. On the separate nine-cell minimal
+reproducer both searches returned `Stale`. The consumer needs to distinguish
+a current missing cell from a stale grid generation and retain the dependency
+when the missing cell later appears.
 
-Use develop with `UseLocalLsfStack=true`, global
-`DisableTransitiveProjectReferences=true` and serial sibling builds
-(`BuildInParallel=false`, `-m:1`) for restore, build and test. The planning
-baseline is GridForge `cb3422bed117`, FixedMathSharp `8fdf889322f1`,
-SwiftCollections `4d22e574c8de`, Chronicler `0281469ecc40` and Trailblazer
-`85c123a32212`. Record the actual revisions and loaded assemblies on each
-implementation run.
+**Consumer acceptance.** Publish one materialized spatial map per registered
+sector and drive the Navigator on the all-Gas/Fly and all-Liquid/Swim variants.
+Cover A* and Flow in both directions, reversed registration order, and fresh
+acquisition after middle-sector unload and regeneration. For a low passage,
+check the body at its accepted foot during profile replacement between frames.
+Then check the newly centered volume anchors and the sweeps between them.
+The passing fixed-foot crouch trace in Phase 5 and the shorter profile's
+navigation anchors use different foot elevations.
 
-For adopted runtime work, build netstandard2.1 and net10.0 in Release and
-ReleaseLean, replay the fixtures on all four payloads and run the full net10.0
-suites and strict line, branch and executable-method coverage gates. Use the
-same hosts and inputs for performance comparisons, retain adverse samples,
-and record adopt/defer decisions with each phase. Update the guides and
-GF-Benchmark-014 at closeout. Coordinate the downstream CI pin after an
-accepted provider change lands.
+**Source handoff.** On local `develop`, GridForge `5fb33a124e31` and Trailblazer
+`85c123a32212` resolved the sibling projects in Release and ReleaseLean with
+`UseLocalLsfStack=true`, global `DisableTransitiveProjectReferences=true`,
+`BuildInParallel=false` and `-m:1`. The shared sources were FixedMathSharp
+`8fdf889322f1`, SwiftCollections `4d22e574c8de` and Chronicler `0281469ecc40`.
+Record the revisions used by the runnable example and update the Trailblazer
+develop CI GridForge pin after the required provider commit is available
+upstream.

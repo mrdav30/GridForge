@@ -33,14 +33,6 @@ plans instead of burying it in notes.
 The following plans are selected for design and bounded investigation.
 The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 
-- [Procedural Grid Generation Hardening](procedural-grid-generation-hardening-plan.md)
-  - Small rectangular regions use bounded stack scratch. Provably short
-    sparse walks retain their attempted-move counts without allocating a
-    floor. Sparse registration now skips sorting for canonical arrays.
-    The axial hex walker connects independently generated interiors across
-    Q and R seams in both orientations. The three-sector climb now has
-    measured clearance for standing, crouched and rolled profiles. Trailblazer
-    owns the remaining runnable navigation example and profile changes.
 - [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
   - Support optional authored names with deterministic derivation and an
     auxiliary name-to-slot lookup; internal identities and spatial lookup stay
@@ -89,6 +81,13 @@ completed evaluations archived rather than treating unselected phases as pending
 implementation.
 
 ## Recently Completed
+
+- [Procedural Grid Generation Hardening](done/procedural-grid-generation-hardening-plan.md)
+  - The rectangular and hex walkers produce repeatable sector exits.
+    Canonical sparse arrays skip sorting. The standing, crouched and rolled
+    profiles crossed the three-sector climb in both directions. The
+    [Phase 6 handoff](done/procedural-grid-generation-hardening-plan.md#6-handoff-to-trailblazer)
+    gives Trailblazer the physical fixture and navigation acceptance checks.
 
 - [Deterministic Procedural Grid Generation](done/deterministic-procedural-grid-generation-plan.md)
   - The bounded walker produces replayable sparse floor and shared X exits.
@@ -198,17 +197,14 @@ selected migrations or promises to add another backend.
    visibility/scope contract through world coverage, navigation, physics and
    tools. Preserve explicit grid access and resident state; do not declare
    completion from only a point-query priority sort.
-3. Carry the verified three-sector climb into Trailblazer's generated-map
-   example. Preserve the rectangular and axial v1 replay fixtures and the
-   physical clearance checks for posture changes.
-4. Use the bounded region as the streamed-world consumer. Prove durable
+3. Use the bounded region as the streamed-world consumer. Prove durable
    addressing, seam queries and continuation when the active frame changes.
    Check affected physics, navigation and adapter owners before broadening.
-5. Validate accepted changes for both target frameworks and Standard/Lean
+4. Validate accepted changes for both target frameworks and Standard/Lean
    variants, preserve strict full-coverage and relevant consumer gates, and
    record exact source graphs and results. Coordinate affected CI source pins
    after accepted upstream work lands; preserve existing CI policy.
-6. Close and archive completed plans, including explicit no-change/defer
+5. Close and archive completed plans, including explicit no-change/defer
    decisions. Keep trackers for reproduced defects and measured signals, and
    update current guides/XML for adopted behavior. Release validation remains
    separately scoped and uses the released dependency chain before consumers.
