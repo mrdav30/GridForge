@@ -68,11 +68,12 @@ the existing GridForge and Gravitas APIs. Revisit the selection handoff when
 GridForge-Unity takes the DLLs from the next GridForge release. A future
 Gravitas-aware Unity host can add the collider counts to that selection.
 
-The [named-grid plan](named-grids-and-priority-lookup-plan.md) uses the
-three-grid, shared-cell example as its first proof. Exact partial-cell
-composition and the relationship between named navigation and physical query
-scope require Phase 0 contracts before broader coverage can be claimed. A
-point-only implementation is not completion of its effective-world requirement.
+The [named-grid plan](named-grids-and-priority-lookup-plan.md#phase-0--settle-and-prove-the-contract)
+proved three aligned layers with host selection and measured current GridForge,
+navigation and physics costs. The first implementation slice adds immutable
+named registrations and composes coincident rectangular cells. Legacy address
+sampling keeps its projection; physical motion uses exact prisms. Partial-cell
+composition remains gated on a consumer that can represent clipped geometry.
 
 Richer partition geometry/inspection and additional procedural algorithms remain
 inside their owning plans' explicit expansion gates. Promote further broad work

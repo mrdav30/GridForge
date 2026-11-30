@@ -4,18 +4,12 @@
 
 ## Purpose And Status
 
-**Status: planned; user-facing selection rules agreed, implementation not
-started.** Add named immutable grid configurations and deterministic overlap
-precedence. This includes a coherent effective world view for automatic queries;
-a point-only priority sort is an intermediate slice, not completion of the
-requested feature. The [live exit fixture](done/grid-coordinate-ranges-and-sectors-plan.md#overlap-at-the-live-exit)
-exercises the agreed priority rule for two aligned cells through host-selected
-layers. Core automatic queries still use their existing selection rules.
-
-The source audit used GridForge `ea52599521f3b86a80d6c3c5d1f2dacb36fc6c82`.
-Refresh affected providers and consumers before implementation. Keep design
-decisions and phase evidence here; confirmed defects belong in their owning
-tracker rather than being inferred from a proposed behavior change.
+**Phase 0 complete on local develop, 2026-11-30. Phase 1 is next.**
+The current library still selects containing grids by live slot and rejects a
+second registration with the same geometry key. The [phase 0 evidence](#phase-0--settle-and-prove-the-contract)
+separates those measured behaviors from the selected contracts for implementation.
+The [live exit fixture](done/grid-coordinate-ranges-and-sectors-plan.md#overlap-at-the-live-exit)
+is the streamed integration case.
 
 ## Agreed Contract
 
@@ -112,83 +106,84 @@ if equal-priority content must also preserve its winner across load orders.
 
 ## Immutable Configuration, Names And Replacement
 
-The public API shape remains to be chosen: Name/Priority can be represented in
-an immutable definition extending the present configuration or an explicit
-registration definition. Either choice must honor the agreed authored values; do
-not hide a mutable metadata layer behind configuration syntax.
+Use a separate immutable registration definition containing the existing
+`GridConfiguration`, an optional requested Name and a signed 32-bit Priority
+(default zero). Existing grid-add signatures adapt bare configurations to null
+Name and zero Priority. Give the definition entry point a distinct signature
+that preserves inference for existing calls such as `TryAddGrid(default, out slot)`.
+Normalization validates geometry first. An all-zero struct is invalid in memory.
+An explicit empty or whitespace-only name is invalid at admission. Preserve
+all characters of other names, including leading/trailing spaces, with ordinal
+case-sensitive comparison.
 
 ### Optional Name Index And Derivation
 
-Use a world-owned `SwiftDictionary<string, ushort>` mapping resolved Name to the
-existing grid slot. The grid can expose its resolved Name; no reverse dictionary
-or bidirectional framework is required. Resolve a public name lookup once, then
-use the existing numeric slot/generation path. Ordinary spatial lookup, voxel
-identity, tickets and trace payloads must not become string joins. Keep removal,
-failed admission, reset and pooled reuse coherent with the name index.
+Derive a missing name once at admission. Version 1 is the literal prefix
+`gf1/` followed by these slash-separated invariant decimal integers, in order:
 
-Generate an omitted Name after normalization, only at registration/definition
-creation. Choose the exact unnamed-definition identity fields before
-implementation, including Priority. Current GridConfigurationKey includes
-normalized bounds/topology/metrics but excludes storage, scan size and sparse
-contents; explicitly decide which additional fields distinguish unnamed
-registrations. Do not scan large sparse payloads merely to label a grid without
-a demonstrated need. Callers can supply a Name when they need distinct
-registrations beyond the selected unnamed-definition identity.
+1. Snapped min X, Y, Z and max X, Y, Z, each signed Fixed64 raw value.
+2. Numeric topology kind, then the four stored metric raw values in the
+   order radius, width, layer height, length, then numeric hex orientation.
+3. Signed priority.
 
-Prefer a versioned, unambiguous canonical encoding of exact values: fixed-order
-raw fixed-point components and invariant integer fields. Do not derive identity
-from `GetHashCode`, default floating/string formatting, runtime allocation
-tokens, reusable slots, clock time or order-dependent suffixes. A compact digest
-requires comparison against the full definition and explicit collision handling;
-a hash alone is not a uniqueness proof. Name generation/storage cost is cold
-registration work and belongs in retained-byte measurements, not each query.
+Use the exact normalized key fields, including otherwise unused stored metric
+fields that participate in equality. Exclude scan size, storage kind and sparse
+contents, preserving today's geometry-only duplicate behavior for unnamed
+priority-zero registrations. Hosts can explicitly name two such definitions.
+Unit rectangular centers from (0,0,0) to (2,0,0) at priority zero produce
+`gf1/0/0/0/8589934592/0/0/0/0/4294967296/4294967296/4294967296/1/0`.
+Keep v1 readable when introducing a future format. Persist an explicit authored
+name for bindings that must survive geometry, priority or chart changes.
 
-The same unnamed normalized definition generates the same Name and is rejected
-as a duplicate while active. Changing Priority changes the derived definition
-and Name. Explicit/generated Name collisions also reject deterministically;
-there is no automatic retry suffix. Define naming-version persistence and
-reconstruction before promising that generated Names remain stable across future
-format revisions. Reusing any Name never revives an old runtime handle.
+Resolve names through one world-owned ordinal name-to-slot index. Candidate
+ranking, resident tickets and trace payloads remain numeric. Publish the
+registration's immutable resolved name and priority with lifecycle snapshots
+so a removal observer never needs to read a rerented grid. Install/remove the
+name index with the slot, geometry membership and committed stamp under the
+world's existing mutation locks. Clear it on reset/deactivation and clear
+grid metadata on pool return.
 
-This index is a public convenience route, not a replacement for internal world
-ownership. Named lookup and direct grid inspection reuse existing grid-local
-APIs; avoid redundant convenience wrappers without a real caller.
+| Registration operation | Required observable result |
+| --- | --- |
+| Active world has capacity and a valid definition collides with an active resolved name, including explicit/generated collision | Return false and the incumbent slot, following today's geometry-duplicate convention. Preserve the incumbent, version and change sequence. A false return never establishes a new binding. |
+| Invalid name, geometry or sparse input | Return false and `ushort.MaxValue`; perform validation before duplicate lookup. After input validation an inactive or full world returns the sentinel before duplicate resolution. Stamp exhaustion retains its existing throwing behavior for an otherwise admissible add. |
+| Different name, same geometry | Admit as a distinct resident generation. Add-first replacement publishes the add, then the explicit remove. Between events priority and live slot decide visibility. Failed add leaves the old registration in place. |
+| Reuse the same name | Remove first. Failed re-add leaves a visible gap. A successful re-add gets a fresh generation even if it reuses the slot. Occupants, partitions and tokens stay with their original registrations. |
 
-The following replacement behavior is explicit:
+The failure rows describe precommit rejection. A diagnostic sink can throw
+after the mutation has committed and the queue has drained. Reconcile the
+actual generation/event before retrying an exceptional add or removal.
 
-- Add-new/remove-old may coexist when the replacement has a different resolved
-  Name, explicit or generated, even when geometry matches. Both publication
-  steps are observable; the priority/slot rule applies between them. No atomic
-  replacement is implied.
-- The same Name cannot coexist. To reuse it, remove the old registration first;
-  failure and the observable gap follow ordinary lifecycle rules. An atomic
-  same-name replacement API is not selected.
-- The new configuration can win immediately, or the old one can keep winning
-  until removed, depending on their priorities and slots. There is no automatic
-  transfer of old occupants, partitions, blocker tokens or user objects.
-- In the differently named add-first workflow, failed admission must leave the
-  old registration active and must not publish a partial replacement. In the
-  same-name remove-first workflow, failed re-add leaves an observable gap; it
-  does not automatically restore the old registration or its runtime identity.
-  Define duplicate Name versus invalid configuration outputs before
-  implementation; never silently return a different named grid as success.
+`GridConfigurationKey` continues to describe geometry. A durable named map
+binds by resolved name **and expected geometry**. Resolve once to the owning
+world token, grid slot and spawn token; validate those for the lifetime of a
+cursor or ticket. Keep legacy geometry-only binding successful only when exactly
+one active registration matches. Zero or multiple matches fail without picking
+a layer. Reflect that rule in the public `BoundsTracker` unique-key view;
+phase 1 must maintain membership across 1→2→3→2→1→0 and document the count's
+meaning. Resolve a supplied exact generation directly by slot and validate its
+world context, spawn token, geometry and applicable revision. Extend the current
+geometry-only ordering of eligible generations with the numeric slot for equal
+keys, and reject repeated/stale generations. Apply the same tie-break to
+`GridWorld.BoundedGridOrder`: its sorted list currently treats equal geometry
+as equal entries during add/remove. Keep a world token with a retained
+generation. The current covered-address generation alone carries no world
+token. Trailblazer's map tables, baseline capture, cursor validation and committed-event routing must follow the same
+distinction before consumers can bind coincident grids independently.
 
-Geometry equality remains necessary for congruence and exact coverage, even if
-it no longer uniquely identifies a world registration. Audit BoundsTracker,
-covered-address generation binding, configuration filters and Trailblazer's
-one-key/one-map tables. Merely removing the duplicate-key check is insufficient.
-Keep hot binding identities numeric; the existing one-geometry-key/one-grid
-assumption still needs a deliberate multiplicity/binding change, but that does
-not require strings in geometric keys or every trace record. Review equality,
-hashing, canonical ordering, reference retention and downstream wire formats.
+### Configuration wire contract
 
-Current GridConfiguration is a readonly value-only MemoryPackable struct. Adding
-a string makes it managed and can change generated MemoryPack behavior; its
-current XML distinguishes unmanaged restoration from JSON construction. Specify
-JSON, Standard MemoryPack, Lean JSON, default construction, old-record
-acceptance or rejection, normalization and event snapshot semantics
-deliberately. Configuration serialization is not a live-world snapshot or
-permission to restore runtime allocation identities.
+Keep bare `GridConfiguration` and its unmanaged MemoryPack layout intact.
+Read legacy records through their original typed reader, then wrap as unnamed
+priority zero. JSON (both variants) invokes the existing normalizing constructor.
+Standard MemoryPack restores raw fields. A serialized default therefore restores
+as a valid origin grid via JSON and an invalid zero configuration via MemoryPack.
+A new versioned definition carries schema version 1, geometry, requested name
+and priority; missing name/priority in v1 mean null/zero. Use typed JSON or
+Standard MemoryPack with an explicit caller-selected schema. Reject unknown
+versions or invalid definitions before registration. Lean uses JSON. Never
+guess the binary format from its first byte. Serialize authored data only.
+Rebuild the derived name and live identities on registration.
 
 ## Selection Ownership And Cost
 
@@ -228,101 +223,197 @@ problem, and worst-case overlap can still include every registered grid.
 
 ## Effective Query Scope And Geometry Gates
 
-| Surface                                                       | Required contract                                                                                                                                                                                                                          |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Unqualified point grid/voxel lookup                           | Highest priority, then lowest slot; selected-grid holes remain absence. Paired 2D/3D APIs agree; failure may retain the selected outGrid and null voxel.                                                                                   |
-| Named-grid/direct identity lookup                             | Resolve only the requested resident registration; stale identity never retargets by Name. Explicit access does not by itself decide automatic collision participation.                                                                     |
-| World lines, bounds, contacts, radius scans and body coverage | Respect effective priority regions, exact boundaries, documented ordering and bounded work; do not expose a second lower representation in a masked region.                                                                                |
-| Explicitly bound navigation/grid queries                      | Preserve binding and never silently switch the Navigator or map to another grid. Settle whether the operation uses a pinned-grid view or validates against the effective world; physics and navigation must use a coherent declared scope. |
-| Diagnostics                                                   | Distinguish raw/all-grid inspection from effective-world picking/output. Hidden data must remain debuggable.                                                                                                                               |
-| Persistent world blockers and occupancy mutations             | Define target scope and reconciliation explicitly; query visibility must not silently delete or transfer resident state.                                                                                                                   |
+Use the same numeric comparison within each query's documented spatial domain.
+Keep the domain stable as grids load and unload.
 
-Start the first proof with the user's three-grid/three-shared-cell example and
-aligned rectangular cell layouts. This is a representative test scene, not an
-unannounced rejection of all existing mixed topology or a claim that arbitrary
-partial overlaps are solved.
+| Caller | Selection and ownership |
+| --- | --- |
+| Existing 2D/3D position aliases | Rank grids admitted by the existing topology point test. Rectangular grids use inclusive center bounds and floor from their minimum. Project once in the winner. A hole returns false, the selected grid and a null voxel. Closest remains a resident distance query. |
+| Existing sampled world lines and conservative voxel bounds | Preserve their native address-discovery and boundary rules. For each discovered address, resolve the owner of its physical cell independently of which resident supplied the candidate. Emit each effective identity once in documented order. Handle sparse masking even when the upper grid contributed no physical candidate. |
+| Exact physical intervals, contacts, body and physical picking | Use exact cell prisms, including their outer half-cell. Discover mask owners before looking for configured voxels, maps or semantic eligibility. For coincident prisms rank once per cell. Preserve distinct adjacent cells touched under closed endpoint/contact rules and strict interior sweeps. For a requested single physical pick at a shared face use priority, lower slot, then ascending local address to break the remaining tie. |
+| Effective radius scan | Apply the existing radius predicate and keep only registrations on winning cell addresses. Occupants registered at several visible addresses retain the documented multiplicity. Check individual addresses within a scan cell. |
+| Named lookup, raw diagnostics, persistent blockers | A name selects a resident registration. Tools can inspect every resident layer; an effective physical pick uses the physical contract above. Maintain blocker tokens on all covered resident voxels, including hidden ones. Reveal requires no synthetic removal, replay or transfer. |
+| Navigation and occupancy | A map-bound movement pins the selected generation for semantics, physical clearance and occupancy. Remove through the actual old ticket/identity. Automatic movement uses effective physical owners across the whole footprint; an unmapped owner or a hole denies clearance. Revalidate on overlay add/remove even for a stationary unit. Keep leases/cursors world-fenced across visibility changes. |
+| Physics | Independent bodies keep resident partition membership and their full shapes. Grid-authored terrain in a composed scene must have geometry confined to visible whole cells. At a seam, split/rebuild terrain at a host phase barrier or reject a spanning terrain shape. A pinned route through hidden terrain needs matching physics isolation/filtering; otherwise deny that move. |
 
-Before broader coverage implementation, define the ownership domain and seam
-convention. Current registered bounds describe centers, while exact cell prisms
-extend half a cell around centers and tracers expand candidate bounds. Bounds,
-cell centers and complete cell geometry are not interchangeable masks.
+For example, on a unit floor with centers X=0..2 and a higher singleton at
+X=1, a legacy point sample at X=0.75 resolves the lower address 0. The physical
+prism at the same position belongs to overlay cell 1. X=−0.25 misses the
+center bounds and lies inside the first prism. Movement and physical picks use
+the physical domain throughout. Adding an overlay must never change the floor
+projection rule itself. In the ordinary unit row, a zero-length native line at
+X=0.75 yields cell 0, and a zero-size native box yields cells 0 and 1. Only prism 1
+contains the point. Filtering those candidate lists cannot turn them into an
+exact physical intersection. A new single-result physical pick needs a caller.
 
-If a higher grid covers only part of a lower cell, dropping the lower cell by
-its center can lose exposed geometry; retaining the full cell can keep hidden
-geometry. Different metrics or rectangular/hex overlap may require clipped
-intervals/regions or explicit support limits. Do not implement global precedence
-with a whole-cell or whole-scan-cell center filter. Select the representation,
-admission or incomplete-result policy before claiming support for those cases.
-Keep repeated fragments/output and all mask discovery within hard work limits.
+An explicitly authorized navigation seam may span its source and destination
+generations. Prove the swept footprint against those selected layers; move
+the occupancy ticket when the accepted center crosses. Reject a gap or an
+unrelated overlapping map offered as an alternative.
+
+**Initial physical support.** Compose coincident whole rectangular prisms on
+the same lattice, with equal metrics on all three axes. Allow nonoverlapping
+interiors and the existing boundary conventions for touching cells. Preserve
+unmasked native geometry, including hex grids. In an affected composed query,
+positive-volume overlap requiring a partial cell, differing metrics or
+overlapping hex geometry is unsupported in the first slice. Discover this even
+for an empty sparse mask. Admit resident grids and preserve pinned/raw access.
+A status-bearing physical query must report unsupported composition; capacity
+exhaustion must report incomplete. For existing automatic APIs with no failure
+channel, preflight and throw `NotSupportedException` before the first yield
+or visitor callback. Leave clear-and-fill outputs empty and append destinations
+at their original count on unsupported input. Never convert an incomplete proof into clearance
+or a partial output into a successful trace. Reopen clipped composition when a
+real terrain consumer needs fragments and can bound their discovery, exact
+intersection, ordering, output and invalidation.
 
 ## State, Publication And Consumer Safety
 
-Adding/removing a higher grid changes effective visibility even if the lower
-grid's version and last sequence remain unchanged, or the upper grid is entirely
-sparse. Reuse the existing world mutation/publication owner where possible.
-Define effective-view invalidation for retained results; a proof stamped only
-against unchanged lower B cannot ignore a new masking A. Do not invent another
-counter framework before auditing existing run/change stamps.
-
-Preserve existing synchronization and borrowed-storage contracts. A new
-selection loop does not itself permit concurrent mutation, and blindly adding
-nested world locks can violate existing lock ordering or recursion rules. A
-captured operation must finish against its declared frozen view or report
-stale/incomplete. Budget mask discovery even when a higher mask has no eligible
-navigation map. Filtering to selected semantic maps before finding mask owners
-must not accidentally restore lower geometry in an automatic world view.
-
-Retain actual registration identities for removal and reconciliation. A
-stationary Navigator or collider can be affected by overlay add/remove; skipping
-all work because its position is unchanged is not a complete update policy.
-Re-resolving an old coordinate does not reliably identify its former owner.
-Named explicit navigation remains pinned unless the host selects a transition;
-phase 0 must settle how its physical query scope matches that binding.
-
-For scans, decide whether effective visibility follows the registered voxel,
-current occupant position or visible registration portions. Preserve documented
-registration multiplicity; do not deduplicate every occupant by Guid to conceal
-incorrect ownership. For persistent blockers, choose all-resident maintenance
-versus effective-only application plus reveal reconciliation. Hiding a voxel
-must not silently clear its obstacle state or orphan a token.
-
-Gravitas owns collider behavior. A collider crossing a visibility seam can be
-found through an exposed partition and then tested as a whole shape in a masked
-region. Changing partition membership or filtering collider centers is not a
-complete physics composition policy. Define actual grid-authored geometry
-ownership versus independent dynamic bodies, then verify rays, overlaps, sweeps,
-contacts and CCD in 2D, 3D and mixed paths. Do not delete a host-owned body
-merely because one partition becomes hidden, or claim geometric masking from
-broad-phase candidate changes alone.
+Preserve world read → committed-change lock order and existing publication
+outside mutation locks. Hold the declared view or report stale/incomplete.
+A new upper mask can invalidate a retained proof while the lower grid's last
+change sequence stays fixed. Use the current world generation/change fences.
+Bound discovery of all potential mask owners, including ineligible maps and
+empty layers, before charging/outputting effective cells. Continue to expose
+ordered resident mutations for host reconciliation. No second revision counter
+or per-cell winner cache is selected.
 
 ## Implementation Phases
 
 ### Phase 0 — Settle And Prove The Contract
 
-- [ ] Refresh the source/consumer ledger and freeze ordinary and overlapping
-      baselines. Define optional Name/default construction and canonical
-      derivation, priority defaults, replacement failure outputs, binding
-      identity and configuration wire behavior.
-- [ ] Document automatic versus explicitly named/map-bound query scopes,
-      physical/navigation coherence, ownership domain/seams and supported
-      initial geometry. Treat these as preimplementation decisions, not hidden
-      behavior chosen by traversal order.
-- [ ] Prove expected outcomes for three aligned grids and three shared cells:
-      priorities, equal-priority slots, sparse holes, blocked/full winners,
-      named access, shared-geometry replacement and overlay removal/reveal.
-- [ ] Add independent partial-cell, differing-metric, hex and seam-spanning
-      collider counterexamples. Select exact support or explicit admission/
-      incomplete behavior; do not promise general clipping without an owner and
-      useful consumer. Record dispositions and reopening criteria.
-- [ ] Measure candidate discovery, complete queries and containing consumer
-      frames before tuning. Set budgets/thresholds from those baselines; do not
-      assume duplicate suppression makes the complete workload faster.
+**Completed 2026-11-30.** Disposable probes exercised the current entry points, a host priority policy
+and an isolated same-geometry registration prototype. Native support begins in phase 1.
+
+- [x] Froze the definition, v1 naming and wire examples, failure outputs and binding rules above.
+- [x] Separated address sampling, physical coverage, resident mutation and pinned navigation.
+- [x] Exercised three aligned layers, ties, opaque holes, blocked/full winners, explicit access, replacement and reveal.
+- [x] Exercised partial-cell, differing-metric, hex and whole-collider counterexamples.
+- [x] Measured candidate discovery, complete queries and consumer frames; set comparison gates below.
+
+#### Reproduction and source baseline
+
+GridForge `b59d4fb2f3aa`, FixedMathSharp `8fdf889322f1`, SwiftCollections
+`4d22e574c8de`, Chronicler `0281469ecc40`, Trailblazer `b13c35dec257` and
+Gravitas `41221ca1b9c5` were on develop. Gravitas ran the `b100bc9cd221`
+payload; only its issue tracker changed to HEAD. The Unity adapter source
+audit used main `9d26685bac29` (configuration saver and diagnostic visitor);
+no Unity build was part of this baseline. GridForge tests passed in Release and
+ReleaseLean (1,486 each), with 100% reported line, branch and executable-method
+coverage (1,220 methods per variant). Build the solution per variant and run the net10.0
+test project with `-p:UseLocalLsfStack=true`,
+`-p:DisableTransitiveProjectReferences=true`, `-p:BuildInParallel=false` and `-m:1`. Windows x64, SDK 10.0.302. The measured
+GridForge SHA-256 prefixes in Release/Lean were `109D4E1E967D/A51ED259DD77`
+for core and physics, `53DD8C69/AF137B62` for the separate navigation build.
+Trailblazer loaded `E178E179/A09EFFB2` and Gravitas `FDBF7567/EA4EE698`.
+
+1. **Aligned scene.** In one world create unit rectangular rows with inclusive
+   X ranges A=[−2,4], B=[−1,3], C=[0,2], all at Y=Z=0. Different outer bounds
+   let the current runtime admit three identical interior cell prisms. Assign
+   priorities in ascending order, repeat in reverse registration order, then
+   repeat with all priorities equal. Also exercise signed min/max. At centers
+   0, 1 and 2 the host policy selected C/C/C, or C/absence/C with C sparse and
+   its middle cell missing. A stayed directly accessible. Blocking C0 or
+   filling C2 with 255 occupants left C selected. Removing C revealed B/B/B.
+   Equal priorities followed the lowest live slot. The full line, bounds and
+   radius queries each returned nine resident entries. Checking their actual
+   identities against the host policy produced three effective entries, or two
+   with the hole. This whole-cell oracle applies only to congruent cells.
+2. **Same geometry and wire.** On the unmodified world a matching geometry key
+   returned false and the incumbent slot even with different storage and scan
+   settings. Invalid configuration returned the sentinel. A separate ordinal
+   host registry used identical configurations in isolated real worlds to
+   exercise `A`, `a`, ` A `, generated-name collisions, failed add-first and
+   failed remove-first replacement. A second, disposable source build admitted
+   A/B/C with the **same normalized key in one world**. It indexed names at
+   admission, maintained unique geometry membership on add/remove and ordered
+   the bounded grid list by geometry then slot. Counts 1→2→3→2→1→0 exposed
+   a geometry-only binding only at 1. A duplicate and a failed remove-first
+   re-add left the sequence unchanged. Reusing A's slot rejected its old voxel
+   handle. The committed callbacks saw the expected index membership at every
+   stamp from 1 through 7, and reset cleared both indexes. Both release variants passed. This cold reference used a resident
+   scan to recompute uniqueness. Phase 1 must implement and measure the real
+   registration path. The v1 canonical example above survived outward snapping,
+   storage/scan changes and an Arabic culture setting. The typed prototype
+   round-tripped the envelope via JSON in both builds and MemoryPack in Standard.
+   The bare Standard unit-row fixture was 104 bytes, SHA-256
+   `1072C92650B4431646656C313D7663061FCBA133509CD71A6C3541357D6BA88C`.
+3. **Independent geometry witnesses.** A width-two cell centered at zero and
+   a unit overlay centered at one both contain X=0.75 although the lower
+   center is outside the overlay. With both widths centered at zero, only the
+   wide cell contains X=0.75 although its center is masked. For a pointy unit
+   hex inside a width-two square, both contain XZ=(0,0.75), only the square
+   contains (0.75,0.75). These are exact prism containment checks.
+4. **Navigation.** Register an unmapped sparse X=1..2 overlay first with a hole
+   at 1 above the mapped dense X=0..2 floor. World point lookup at 1 found
+   the overlay and no voxel. A floor-bound radius-¼ Navigator2D reached 2
+   with immediate A* and returned to 0 with scheduled A* in four frames,
+   keeping the lower occupant ticket at the crossing. Adding an overlay
+   invalidated an acquired guide while the floor's last-change sequence stayed
+   at 1; removing it did not revive the lease. Audit `NavigationPlanarWork`
+   layer discovery, graph key/event routing and the 3D occupancy tracker's
+   stationary fast path before integrating automatic selection.
+5. **Physics.** Give the lower grid centers X=−4..4 but materialize only
+   X≤0. Leave the upper X=1..3 entirely sparse. A ray from X=3 to −2 found
+   an origin-centered radius-1.5 circle and sphere through lower partitions
+   and hit X=1.5 inside the upper domain. Filtering partitions or body centers
+   cannot clip the surface. Preserve this test for terrain participation before
+   extending the claim to overlaps, sweeps, contacts, mixed paths or CCD.
+
+#### Cost baseline and phase 1 gates
+
+Windows .NET 10, tiering disabled. The table gives ranges of process medians
+in ns/op over four launches (Release, Lean, Lean, Release), 3,000 warm calls,
+41 batches of 256 calls per operation. The line and box span X=0..2. The
+radius-one scan is centered at X=1, with one registration per grid/shared cell.
+All twelve cases allocated **0 B/op** warmed.
+
+| Current GridForge operation | One grid | Three overlapping grids |
+| --- | ---: | ---: |
+| Point candidates | 27–33 | 42–48 |
+| Bounds candidates | 84–90 | 102–112 |
+| Complete address point | 86–94 | 102–109 |
+| Three-cell line | 652–693 | 1,884–1,960 |
+| Three-cell bounds | 265–281 | 713–783 |
+| Radius scan | 419–432 | 1,187–1,228 |
+
+The broad phase returned one versus three candidates. Three-layer line, box
+and scan currently emit nine entries. Future measurements must count inspected
+candidates and emitted winners separately.
+
+| Real containing frame | Ordinary / overlap median µs per frame | Warm bytes per frame |
+| --- | --- | ---: |
+| Trailblazer Release | 2.17–2.63 / 2.20–2.22 | 32 / 32 |
+| Trailblazer Lean | 2.26–2.53 / 2.31–2.57 | 32 / 32 |
+| Gravitas Release | 12.78 / 15.06 | 0 / 0 |
+| Gravitas Lean | 13.42 / 16.01 | 0 / 0 |
+
+Navigation measured manual motion X=2↔1 at 4 Hz through simulate, prepare,
+accept, commit/occupancy and late simulate. Acquisition was checked separately.
+Two reversed-order launches per variant used 256 warm frames and 33 batches of
+64. Physics measured an awake circle moving X=0↔0.25 over dense rows (Z=−2..2)
+at 4 Hz through impulse, simulate, late simulate and a verified raycast. It had
+25/35 resident partition references. Each variant used 256 warm frames and
+41 alternating batches of 128 per layout. These medians describe batch means.
+
+Keep the ordinary warm allocation baselines above. Require correct owner,
+absence, reveal, event identities, bounded work and at most one effective
+representation per coincident cell before comparing time. Repeat paired runs
+on the same inputs; investigate a reproducible ordinary-path median increase
+over 10% outside control dispersion, or any additional warm allocation.
+This threshold triggers investigation and does not authorize a regression.
+Repeat the full frame when changing a consumer. The core nine-result baseline
+alone cannot establish a speedup for a three-result composed query.
 
 ### Phase 1 — One Named Configuration And Composed Core Slice
 
 - [ ] Implement immutable definitions, unique Name admission/routing and
       unambiguous registration/binding identity. Verify add/remove/reset/pool
       reuse and failed replacement without publishing stale Names or priorities.
+- [ ] Route persistent blockers and Gravitas partition registration **and candidate
+      discovery** (including mixed queries) through explicit all-resident coverage
+      before switching their shared tracer defaults. Keep composed paths separate
+      until those callers are verified.
 - [ ] Prove one shared winner authority through point aliases and the selected
       aligned line/bounds/scan paths. Preserve explicit resident access and
       distinct closest-query semantics unless deliberately revised.
