@@ -96,7 +96,7 @@ Generate and validate the complete layout before tearing down an existing grid.
 The first consumer can register adjacent grids with distinct normalized bounds
 today. Replacing an existing grid with the same normalized key requires removal
 first. Failure to re-add leaves a gap and the old runtime handle stays stale.
-Adopt the [named-grid replacement rules](../named-grids-and-priority-lookup-plan.md)
+Adopt the [named-grid replacement rules](named-grids-and-priority-lookup-plan.md)
 when implemented. Name and Priority remain independent of generation inputs.
 Record failure behavior through registration and host callbacks before promising
 atomic replacement.

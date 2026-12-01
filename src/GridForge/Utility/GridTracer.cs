@@ -221,7 +221,7 @@ public static partial class GridTracer
     }
 
     /// <summary>
-    /// Retrieves all grid voxels covered by the given bounding area in the supplied world.
+    /// Retrieves the visible physical voxels covered by the given bounding area in the supplied world.
     /// </summary>
     /// <remarks>
     /// Each result lends a pooled voxel list until enumeration completes or is
@@ -246,7 +246,7 @@ public static partial class GridTracer
     }
 
     /// <summary>
-    /// Retrieves all grid voxels covered by the given XZ-plane bounding area on the supplied world Y layer.
+    /// Retrieves the visible physical voxels covered by the given XZ-plane bounding area on the supplied world Y layer.
     /// </summary>
     /// <param name="world">The world whose grids should be queried.</param>
     /// <param name="boundsMin">The 2D minimum corner whose X component maps to world X and Y component maps to world Z.</param>
@@ -267,7 +267,7 @@ public static partial class GridTracer
     }
 
     /// <summary>
-    /// Retrieves all grid voxels covered by the given XZ-plane area on the supplied world Y layer.
+    /// Retrieves the visible physical voxels covered by the given XZ-plane area on the supplied world Y layer.
     /// </summary>
     /// <param name="world">The world whose grids should be queried.</param>
     /// <param name="area">The 2D area whose X component maps to world X and Y component maps to world Z.</param>
@@ -384,6 +384,21 @@ public static partial class GridTracer
                 AddCoveredGridVoxels(grid, queryMin, queryMax, results, scratch.VoxelRedundancy);
                 continue;
             }
+
+            if (grid.BoundsMin == grid.BoundsMax)
+            {
+                if (world.ResolveCellOwner(grid, grid.BoundsMin, owners) == grid)
+                    AddCoveredGridVoxels(grid, queryMin, queryMax, results, scratch.VoxelRedundancy);
+                continue;
+            }
+
+            // Congruent rectangular masks end on lattice centers. Containing both
+            // clipped corners therefore includes all outward-snapped source centers.
+            // On an exterior axis the corners can cross, bracketing the source edge.
+            Vector3d lower = Vector3d.Max(grid.BoundsMin, queryMin);
+            VoxelGrid cornerOwner = world.ResolveCellOwner(grid, lower, owners);
+            if (cornerOwner != grid && cornerOwner.IsInBounds(Vector3d.Min(grid.BoundsMax, queryMax)))
+                continue;
 
             SwiftList<Voxel> resident = scratch.ResidentVoxels;
             AddCoveredGridVoxels(grid, queryMin, queryMax, resident, scratch.VoxelRedundancy);

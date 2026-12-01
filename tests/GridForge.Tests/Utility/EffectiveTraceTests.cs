@@ -17,6 +17,41 @@ namespace GridForge.Grids.Tests;
 public sealed class EffectiveTraceTests
 {
     [Fact]
+    public void SeparateSparseMasksAtOppositeCornersLeaveTheMiddleVisible()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        Vector3d end = Vector3d.Right * 2;
+        VoxelGrid floor = Register(world, new GridConfiguration(Vector3d.Zero, end), "floor", 0);
+        Register(world, new GridConfiguration(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse), "left", 1);
+        Register(world, new GridConfiguration(end, end, storageKind: GridStorageKind.Sparse), "right", 2);
+
+        var cells = new SwiftList<Voxel>();
+        GridTracer.GetCoveredVoxelsInto(world, Vector3d.Zero, end, cells, new GridTraceScratch());
+        Voxel middle = Assert.Single(cells);
+        Assert.Equal(floor.GridIndex, middle.GridIndex);
+        Assert.Equal(Vector3d.Right, middle.WorldPosition);
+    }
+
+    [Fact]
+    public void BoundsJustOutsideSourceStillSampleThePartiallyMaskedEdge()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        Vector3d end = new Vector3d(2, 0, 2);
+        VoxelGrid floor = Register(world, new GridConfiguration(Vector3d.Zero, end), "floor", 0);
+        Register(world, new GridConfiguration(end, end, storageKind: GridStorageKind.Sparse), "mask", 1);
+
+        // The entire raw box is east of the floor. Outward snapping still samples
+        // its last X column, where only the voxel at Z=2 is masked.
+        Vector3d first = new Vector3d(Fixed64.FromFraction(9, 4), Fixed64.Zero, Fixed64.FromFraction(1, 4));
+        Vector3d last = new Vector3d(Fixed64.FromFraction(5, 2), Fixed64.Zero, Fixed64.FromFraction(7, 4));
+        var cells = new SwiftList<Voxel>();
+        GridTracer.GetCoveredVoxelsInto(world, last, first, cells, new GridTraceScratch());
+
+        Assert.Equal(new[] { new Vector3d(2, 0, 0), new Vector3d(2, 0, 1) }, cells.Select(v => v.WorldPosition));
+        Assert.All(cells, v => Assert.Equal(floor.GridIndex, v.GridIndex));
+    }
+
+    [Fact]
     public void BridgeOverSparseGap_ContributesTheMissingCellUntilRemoved()
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();

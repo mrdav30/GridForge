@@ -4,15 +4,15 @@
 
 ## Purpose And Status
 
-**Phase 2 complete on local develop, 2026-11-30.** The
+**Completed on local develop, 2026-12-01.** The
 [phase 0 evidence](#phase-0--settle-and-prove-the-contract) records the original
 slot-first, geometry-unique baseline. The
 [first production slice](#phase-1--one-named-configuration-and-composed-core-slice)
 adds named registrations, priority-first point queries and explicit effective
 line, bounds and radius queries. Phase 2 makes those ordinary world queries
 priority-aware and proves the distinction between composed navigation and
-resident physics. Phase 3 covers the broader performance and release validation.
-The [live exit fixture](done/grid-coordinate-ranges-and-sectors-plan.md#overlap-at-the-live-exit)
+resident physics. The [phase 3 closeout](#phase-3--validate-and-close) records the measured lifecycle, native sector crossing and downstream validation.
+The [live exit fixture](grid-coordinate-ranges-and-sectors-plan.md#overlap-at-the-live-exit)
 is the streamed integration case.
 
 ## Agreed Contract
@@ -77,7 +77,7 @@ physics body as voxel geometry.
 
 ### Streamed seam acceptance case
 
-Use the [sector handoff fixture](done/grid-coordinate-ranges-and-sectors-plan.md#phase-2--prove-a-streamed-large-world)
+Use the [sector handoff fixture](grid-coordinate-ranges-and-sectors-plan.md#phase-2--prove-a-streamed-large-world)
 once aligned overlap works. The base regions meet at a shared exit. Add a named
 overlay with higher Priority covering the two facing exit cells. Sector address
 ownership identifies where to load content. Automatic queries in resident
@@ -102,10 +102,10 @@ This inventory records the phase 0 baseline. See the phase 1 results below for t
 
 | Owner                                                                                                                                                                                                                                                              | Current behavior                                                                           | Planning consequence                                                                                                                             |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [GridWorld](../../src/GridForge/Grids/Managers/GridWorld.cs) and [GridSpatialIndex](../../src/GridForge/Grids/Managers/GridSpatialIndex.cs)                                                                                                                        | Point candidates sort by slot; registration binds one normalized geometry key to one grid. | Add an auxiliary name-to-slot index and numeric priority selection; resolve geometry-binding multiplicity without converting hot paths to names. |
-| [GridConfiguration](../../src/GridForge/Configuration/GridConfiguration.cs), [GridConfigurationKey](../../src/GridForge/Configuration/GridConfigurationKey.cs) and [NormalizedGridConfiguration](../../src/GridForge/Configuration/NormalizedGridConfiguration.cs) | Value-only configuration and geometry key; normalization reconstructs configuration.       | Preserve all authored fields and separate geometry/congruence from named registration identity.                                                  |
-| [GridTracer](../../src/GridForge/Utility/GridTracer.cs), [GridScanManager](../../src/GridForge/Grids/Managers/GridScanManager.cs), [Blocker](../../src/GridForge/Blockers/Blocker.cs)                                                                              | Traverse independent grids/voxel buckets and expose existing multiplicity.                 | Define effective coverage and mutation scope; do not infer that sorting grid candidates composes shapes.                                         |
-| [Navigation body coverage](../api/guides/Navigation-Body-Coverage.md)                                                                                                                                                                                              | Exact pinned generations, congruent-prism alternatives, bounded work and reusable proofs.  | A higher sparse hole cannot be filled by a hidden lower OR alternative in an automatic composed proof.                                           |
+| [GridWorld](../../../src/GridForge/Grids/Managers/GridWorld.cs) and [GridSpatialIndex](../../../src/GridForge/Grids/Managers/GridSpatialIndex.cs)                                                                                                                        | Point candidates sort by slot; registration binds one normalized geometry key to one grid. | Add an auxiliary name-to-slot index and numeric priority selection; resolve geometry-binding multiplicity without converting hot paths to names. |
+| [GridConfiguration](../../../src/GridForge/Configuration/GridConfiguration.cs), [GridConfigurationKey](../../../src/GridForge/Configuration/GridConfigurationKey.cs) and [NormalizedGridConfiguration](../../../src/GridForge/Configuration/NormalizedGridConfiguration.cs) | Value-only configuration and geometry key; normalization reconstructs configuration.       | Preserve all authored fields and separate geometry/congruence from named registration identity.                                                  |
+| [GridTracer](../../../src/GridForge/Utility/GridTracer.cs), [GridScanManager](../../../src/GridForge/Grids/Managers/GridScanManager.cs), [Blocker](../../../src/GridForge/Blockers/Blocker.cs)                                                                              | Traverse independent grids/voxel buckets and expose existing multiplicity.                 | Define effective coverage and mutation scope; do not infer that sorting grid candidates composes shapes.                                         |
+| [Navigation body coverage](../../api/guides/Navigation-Body-Coverage.md)                                                                                                                                                                                              | Exact pinned generations, congruent-prism alternatives, bounded work and reusable proofs.  | A higher sparse hole cannot be filled by a hidden lower OR alternative in an automatic composed proof.                                           |
 | Trailblazer Navigator occupancy and map/graph binding                                                                                                                                                                                                              | Position resolution is separately composed; graph keys bind one geometry to one map.       | Preserve caller-specific prism checks, actual registered identities and explicit map scope; migrate binding identity deliberately.               |
 | Gravitas partitions and ray/overlap/sweep/contact/CCD paths                                                                                                                                                                                                        | Broad-phase membership covers grids; narrow phase tests complete collider geometry.        | Prove actual consumer behavior; voxel/partition filtering alone is not proof of masked collider geometry.                                        |
 | GridForge-Unity diagnostics/picking                                                                                                                                                                                                                                | Raw diagnostic traversal and picking have independent ordering.                            | Keep hidden-state inspection and add clearly specified effective selection rather than accidentally changing one picker.                         |
@@ -445,7 +445,7 @@ alone cannot establish a speedup for a three-result composed query.
   occupant's registered address for visibility, then its current position for
   the radius. Incompatible overlapping cell geometry can raise
   `NotSupportedException` before output. Native sampling and endpoint rules
-  still apply. See the [query guide](../api/guides/World-Changes-and-Composition.md).
+  still apply. See the [query guide](../../api/guides/World-Changes-and-Composition.md).
 - The existing unqualified multi-cell families retain resident behavior during
   migration. Persistent blockers and Gravitas partition membership and candidate
   discovery explicitly request resident coverage. Trailblazer's bounded change
@@ -456,7 +456,7 @@ alone cannot establish a speedup for a three-result composed query.
   the query in a world containing a large grid. Interrupted reset cleanup also
   preserves the new registration indexes. An existing spatial-index failure
   when a diagnostic sink throws during teardown is tracked as
-  [GF-Issue-022](issue-tracker.md#gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown).
+  [GF-Issue-022](../issue-tracker.md#gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown).
 
 #### Cost and verification
 
@@ -567,7 +567,7 @@ Removing the bridge staled its identity and exposed the lower sparse gap.
 A stationary radius-5/8 body also detected an opaque missing flank while its
 center was over a valid cell. One fewer unit of candidate work rejected the
 proof and cleared its output. The API is documented in
-[Navigation Body Coverage](../api/guides/Navigation-Body-Coverage.md#priority-selected-upright-sweeps).
+[Navigation Body Coverage](../../api/guides/Navigation-Body-Coverage.md#priority-selected-upright-sweeps).
 
 A warmed two-cell step measured 0 B/call for both selection modes. On
 Windows net10.0 with tiering disabled, four launches (Release, Lean, Lean,
@@ -615,7 +615,7 @@ Both dimensional paths now check closed contact against the endpoint and
 positive interior intersection of the two cells. The narrow rectangular/hex
 case uses exact orientation signs. The independent contact-manifold defect
 found while verifying that case was recorded as
-[GF-Issue-023](issue-tracker.md#gf-issue-023--hex-and-rectangular-prisms-with-positive-overlap-can-report-an-edge).
+[GF-Issue-023](../issue-tracker.md#gf-issue-023--hex-and-rectangular-prisms-with-positive-overlap-can-report-an-edge).
 
 Planar validation used GridForge changes over `bc5fa26aff1a`, Trailblazer
 `9aa968156cf7` and the same lower-library source flags and revisions as the
@@ -660,8 +660,8 @@ area fields tell a caller whether it can use the area. A second regression
 places a unit rectangle exactly one third of the way down a sloping radius-12
 hex edge. Interpolating the shared corner along that edge previously inflated
 a true tangent into a face in one argument order. The boundary-only path now
-uses the original contained vertices. See the [geometry tests](../../tests/GridForge.Tests/Grids/GridCellGeometryTests.cs)
-and [bounded integration tests](../../tests/GridForge.Tests/Grids/GridBoundaryContactIntegrationTests.cs).
+uses the original contained vertices. See the [geometry tests](../../../tests/GridForge.Tests/Grids/GridCellGeometryTests.cs)
+and [bounded integration tests](../../../tests/GridForge.Tests/Grids/GridBoundaryContactIntegrationTests.cs).
 
 The radius-600,000,000 stacked hex fixture exposed a second witness error.
 Interpolating a rounded intersection parameter on its long edge put a vertex
@@ -697,7 +697,7 @@ probes and four outputs. The hole case uses an empty sparse singleton. The
 distance control adds 128 disjoint unit grids at X=100+4i. The final row adds
 one more grid at X=900 with an odd three-raw-unit cell width. It cannot supply
 an exact contact envelope, so its conservative checks visit slots individually.
-The [maintained benchmark](../../tests/GridForge.Benchmarks/Memory/BoundedBoundaryContactBenchmarks.cs)
+The [maintained benchmark](../../../tests/GridForge.Benchmarks/Memory/BoundedBoundaryContactBenchmarks.cs)
 covers the two 128-grid layouts under the `bounded-boundary-contact` alias.
 
 | Layout | Previous resident median | Current resident median | Effective median | Effective probes |
@@ -765,7 +765,7 @@ The Release DocFX build completed with warnings treated as errors.
   An occupied lower cell retains its identity across masking, failed duplicate
   admission and reveal. Raw diagnostics still resolve it until reset or
   deactivation. Exception recovery when a partition diagnostic throws during
-  world teardown remains tracked in [GF-Issue-022](issue-tracker.md#gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown).
+  world teardown remains tracked in [GF-Issue-022](../issue-tracker.md#gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown).
   A closed physical pick and a whole-cell visibility query now
   share the precedence contract with the bounded contact and body proofs.
   The visibility check can return the selected address's grid change stamp
@@ -866,7 +866,7 @@ measurements used 41 batches of 256 calls after 3,000 warmups, with tiering
 disabled and 0 B allocated per call. The benchmark loaded GridForge DLLs with
 SHA-256 prefixes `109B940C16B3` (Release) and `474878DD6051` (Lean).
 The exceptional-contact and mixed-witness
-signals remain in the [benchmark backlog](benchmark-signal-hardening-backlog.md)
+signals remain in the [benchmark backlog](../benchmark-signal-hardening-backlog.md)
 for separate evaluation.
 
 #### Phase 2 pre-commit review
@@ -888,7 +888,7 @@ either query owner means every loaded registration matching the query,
 including hidden voxels. Sparse holes contribute no physical voxel.
 Both target frameworks retain every published scan and trace signature.
 The two additional top-level tracer methods prove upright and planar body
-coverage. [Choosing a radius scan](../api/guides/Scan-Cells-and-Query-Flow.md#choose-a-radius-scan)
+coverage. [Choosing a radius scan](../../api/guides/Scan-Cells-and-Query-Flow.md#choose-a-radius-scan)
 
 A closed point at the common corner of 32 congruent rectangular grids touched
 eight addresses per grid. The picker compared these prisms pairwise. Each
@@ -971,31 +971,244 @@ expected geometry and resident membership.
 
 ### Phase 3 — Validate And Close
 
-- [ ] Build GridForge netstandard2.1/net10.0 in Release/ReleaseLean, run focused
-      and full net10.0 suites and the existing fresh strict 100% reported line,
-      branch and executable-method coverage gate. Preserve CI policy and all
-      applicable consumer tests, replay/serialization and allocation gates.
-- [ ] Use `UseLocalLsfStack=true`, global
-      `DisableTransitiveProjectReferences=true` and serial shared-output builds
-      for coordinated sources. Record exact revisions, patches and loaded
-      benchmark payloads. Validate providers before affected consumers.
-- [ ] Measure setup/replacement, mask queries, sparse mutation, reveal,
-      repartitioning and teardown, including retained/peak storage and actual
-      hidden-candidate work. Use bounded comparable runs; inspect complete
-      case/child results and preserve adverse/inconclusive outcomes.
-- [ ] Update XML, named/overlap/sparse/coverage guides, configuration migration
-      and adapters for adopted behavior. Record exact evidence, explicit limits
-      and rejected/deferred designs here; independently review final source.
-      Remind maintainers to align CI source pins after upstream lands. Release
-      readiness remains separate unless explicitly requested.
+**Completed 2026-12-01 on local develop.** Priority remains immutable. Exact
+bindings retain their world and generation. Registering an overlay and retiring
+it later preserves the lower registration and reveals its original cells.
+
+#### Sampled bounds hardening
+
+The ordinary bounds query previously enumerated every physical voxel in an
+overlap before resolving its owner. It now limits the mask check to the part
+of each source covered by the query. A higher-ranked congruent rectangle that
+contains both clipped corners also contains every outward-snapped center
+between them. Its sparse holes mask those addresses too. A singleton in the
+overlap path needs one owner check. Sources without a single mask covering
+the sampled range still use per-voxel resolution. Unsupported overlap still
+fails during preflight.
+
+Two regressions distinguish the limits of the shortcut. Separate sparse masks
+at opposite ends of a row leave the middle visible. A fractional query wholly
+outside a grid can still sample its last column by outward snapping. A mask at
+one end of that column must preserve the other visible voxels.
+
+Three interleaved processes per binary and configuration each warmed 256 calls
+and recorded 21 batches of 32 large or 256 small queries. The table reports
+medians of process medians in µs per warmed caller-owned bounds query. All seven
+cases allocated 0 B. Filtering resident results by physical picks at each center
+reproduced the exact ordered result identities.
+
+The three numbers give the committed baseline, the whole-registration
+prototype and the final clipped-range implementation, in that order.
+
+| Scene | Visible / resident | Release µs | ReleaseLean µs |
+| --- | ---: | ---: | ---: |
+| Single ordinary three-cell grid | 3/3 | 0.296 / 0.287 / 0.286 | 0.280 / 0.286 / 0.298 |
+| Three overlaid three-cell grids | 3/9 | 1.496 / 0.913 / 0.923 | 1.511 / 0.938 / 0.943 |
+| Coincident 16², one point | 1/2 | 1.141 / 0.832 / 0.954 | 1.147 / 0.858 / 0.845 |
+| Coincident 16², entire footprint | 128/512 | 31.816 / 7.175 / 7.959 | 31.475 / 7.791 / 7.394 |
+| Decks offset +8/+14, entire sweep | 304/512 | 31.988 / 30.353 / 32.500 | 31.100 / 34.516 / 32.503 |
+| Same partial layout, X14–15/Z0–1 | 2/8 | 1.559 / 1.648 / 0.926 | 1.516 / 1.632 / 0.918 |
+| 256 disjoint singletons spaced by 3, plus one overlay | 256/257 | 57.697 / 54.475 / 55.731 | 55.944 / 53.453 / 53.844 |
+
+The first whole-grid shortcut slowed the mostly disjoint singleton sweep by
+about 5%. Resolving singleton ownership once recovered that cost. Skipping
+only entire registrations still charged the small partial query for three
+unsuccessful owner checks. Clipping the proof to the queried part of the
+registration reduced that query to about 0.92 µs in both variants. The
+full sweep across partially overlapping grids took 32.5 µs in both, up
+from 32.0 µs in Release and 31.1 µs in Lean. The baseline and final process
+medians ranged from 31.42–33.42 and 32.03–33.71 µs respectively in Release,
+and 30.82–31.90 and 31.73–34.69 µs in Lean. These ranges overlap.
+
+Untimed counters explained where the shortcut helped. Full overlap went
+from 512 per-voxel owner checks to 128 plus three corner checks. On the
+small partial query the per-voxel count fell from eight to two, plus three
+corner checks. The large partial sweep kept all 512 per-voxel checks and
+added three corner checks. The wide sweep replaced 257 per-voxel checks with
+257 corner checks. A single ordinary grid required neither. The timing runs
+used uninstrumented binaries.
+
+#### Registration, reveal and retained storage
+
+The fixture uses a named 16×1×16 dense ground grid and two sparse decks of
+the same size with complementary 128-address checkerboards. Scan cells have
+size 4. Ground, outgoing and incoming registrations have priorities 0, 1 and
+2. The coincident case keeps all three at the origin. The disjoint control
+shifts the two decks +32 and +64 along X.
+
+Attach resident partition markers over the 4×4 corner. Register the incoming
+deck while the outgoing deck still lives. Query its footprint and inspect the
+ground origin with a ceiling of eight probes. Materialize and remove the
+missing voxel at the incoming origin, refresh the markers, then retire the
+decks in order and dispose the world. The coincident case had 24 markers
+after initial attachment, 32 after refresh, 16 after reveal and zero after
+disposal. The disjoint case kept 16 until disposal. Physical picks checked
+the incoming hole before and after mutation and the original ground generation
+after reveal.
+
+In two processes per variant, with tiered compilation disabled, each layout
+warmed 24 complete lifecycles and recorded 33 batches of four. Sampling and
+visibility each ran 32 times per batch. The table gives the range of four
+process medians and median managed bytes per operation.
+
+| Operation | Disjoint µs | Coincident µs | Disjoint / coincident B |
+| --- | ---: | ---: | ---: |
+| Create world + dense ground | 15.450–17.850 | 15.650–16.925 | 48,760 / 48,760 |
+| Register outgoing sparse deck | 55.800–59.375 | 56.700–58.325 | 53,416 / 62,800 |
+| Attach initial resident markers | 1.625–1.975 | 2.475–2.575 | 0 / 0 |
+| Register incoming while outgoing lives | 55.725–61.500 | 56.050–62.150 | 53,512 / 53,416 |
+| Sample incoming bounds | 2.884–2.950 | 8.353–8.475 | 0 / 0 |
+| Bounded ground visibility | 0.100–0.116 | 0.166–0.191 | 0 / 0 |
+| Materialize first extra sparse voxel | 8.250–9.625 | 8.325–9.100 | 46,368 / 46,368 |
+| Remove that voxel | 0.850–1.275 | 0.975–1.125 | 32 / 32 |
+| Refresh resident markers | 1.525–1.775 | 4.400–4.550 | 0 / 0 |
+| Retire outgoing | 15.450–17.500 | 16.550–17.700 | 4,288 / 4,352 |
+| Remove incoming / reveal ground | 18.550–18.975 | 19.500–19.875 | 1,120 / 1,184 |
+| Dispose world | 30.950–32.675 | 30.825–31.850 | 720 / 720 |
+
+Coincident replacement registration reached 117.6–159.6 µs at p95. The first
+sparse add crossed a capacity boundary at 128→129 and allocated 46,368 B in
+either layout. After growth, 4,096 add/remove pairs averaged 32 B per pair in
+both variants. The bounded visibility query charged four probes in the
+coincident layout and two in the disjoint control.
+
+The table reports managed heap growth above 24 prebuilt host fixtures, divided
+by 24. Each fresh process warmed one lifecycle and forced a full GC at each
+phase boundary. The delta includes pool growth and caller scratch growth.
+The harness retained its cleared buffers after disposing the worlds.
+
+| Boundary | Disjoint B/world | Coincident B/world |
+| --- | ---: | ---: |
+| Dense ground | 70,597 | 70,597 |
+| + outgoing | 128,675–128,843 | 138,200 |
+| + incoming and resident verification sweep | 196,515 | 233,752 |
+| + sampled query | 196,595 | 234,920 |
+| Highest sampled retained, during sparse mutation | 223,854–223,990 | 262,179 |
+| Original ground revealed | 93,823 | 135,756 |
+| Disposed and caller scratch cleared | 22,727 | 51,892 |
+
+Adding all managed allocations in each phase, including verification, to the
+previous retained heap gave a conservative upper estimate. It peaked at the
+first 128→129 add at 246,935 B per disjoint fixture and 285,260–285,428 B per
+coincident fixture. The estimate covers the single-threaded managed cohort.
+
+#### Consumer behavior at the seam
+
+On the seed-42 sector corridor, a grounded Trailblazer Navigator using
+automatic spatial A* crossed both facing exit cells and held occupancy on the
+priority-10 deck. Removing its eastern physical cell produced `NoPath` and
+eight stationary commits. Removing the registration exposed the underlying
+maps and restored travel. Both directions, both registration orders, both
+aligned working frames and positive/negative sector IDs gave 48 cases per
+variant. The relative poses, committed map and local X through first entry
+matched across frame translations and insertion orders. The six canonical
+commit sequences had SHA-256
+`A1E62E9AC774F59AD7840ED5359E86AC9AE2B47F5E6B308874BE7F2D54929A7E`.
+
+To reproduce, use west sector IDs 100000000 and -100000001 (exit rows 1 and
+24), 32×1×32 sparse base maps named map-west/map-east at priority 0, and
+map-overlay at priority 10 on both facing cells. Translate working X by 0 or
+−32. Give the upright navigator radius ¼, height ½ and foot Y=−½. Publish for
+32 ticks, then use Moderate trek at 16 Hz between logical X=30 and 33. In the
+maintained provider test, the same deck spans registered west/east centers
+31/32 and −1/0. A physical pick on the face and an upright sweep validate the
+winner, the missing east cell and the two original generations after reveal.
+[Provider seam regression](../../../tests/GridForge.Tests/Utility/GridNavigationBodyTraceTests.cs)
+
+Trailblazer repeated the single-region Gas/Fly and Liquid/Swim controls. Its
+bent sparse volume still returns `Stale` for A* and Flow (TRB-Issue-162).
+The planned three-sector flying/swimming actor and generated-map example
+remain with [Trailblazer](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/generated-grid-navigation-map-plan.md).
+
+Gravitas ran 16 stationary 3D spheres and 16 static planar circles. The first
+`Simulate` plus `LateSimulate` after each topology batch retained the exact
+native and mixed query hits. Partition payloads were 64 with the base, 64 with
+the empty opaque overlay, 128 after materializing 32 overlay cells and 64
+after retirement. Across two processes per variant, with 24 warmups and 65
+samples per phase, median step times were 22.6–22.7, 80.4–83.5, 96.8–99.0
+and 68.8–70.8 µs respectively. All warmed steps allocated 0 B. The p95 ranges
+were 30.3–44.4, 106.3–340.2, 117.7–229.6 and 79.9–143.2 µs. The highest
+three post-edit tails came from the same Release process. The earlier
+baseline materialization p95 reached 154.8 µs. Physics uses resident coverage,
+so these timings quantify the cost of a refresh. The timer excludes the
+GridForge mutation and subsequent hit verification.
+[Physics fixture and package handoff](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/feature-work-overview.md)
+
+#### Source graph and validation
+
+Windows x64, .NET SDK 10.0.302. All repositories were on develop. GridForge
+`7bbb14210b26` carried the sampled-bounds change and six added test cases.
+The consumers used Trailblazer `97a2d1945a54` and Gravitas `f219c076cdbc`,
+with documentation edits only. The local providers were FixedMathSharp
+`8fdf889322f1`, SwiftCollections `4d22e574c8de` and Chronicler `0281469ecc40`.
+For each solution in dependency order, build Release and ReleaseLean serially
+with `-p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true
+-p:BuildInParallel=false -m:1`. Run the net10.0 tests with the same properties,
+`--no-build --no-restore`, each test project's coverlet settings and fresh
+results directories, then run the repository's `assert-full-coverage.ps1`.
+
+| Measured .NET 10 DLL, SHA-256 prefix | Release | ReleaseLean |
+| --- | --- | --- |
+| GridForge before | `845AD5E73250` | `9EB24126E0E7` |
+| GridForge final | `2EB4D6EAA484` | `BCE960F29E59` |
+| FixedMathSharp | `4B9BC0659064` | `4168D885472F` |
+| SwiftCollections | `49DDB36CB492` | `221544FD397E` |
+| Chronicler.Diagnostics | `E044BB907B79` | `6AC2E77DC4B1` |
+| Trailblazer | `4A9C9353E08C` | `221694A792BD` |
+| Gravitas | `6B758B6371A1` | `6D527D163DAE` |
+
+The three solutions built netstandard2.1 and net10.0 in both configurations.
+All tests passed without skips. Fresh coverage gates reported 100% of lines,
+branches and executable methods in each assembly. Every consumer test output
+contained the corresponding final GridForge binary above. All three DocFX
+sites built with warnings treated as errors.
+
+| Suite | Release tests | ReleaseLean tests | Executable methods, Release / Lean |
+| --- | ---: | ---: | ---: |
+| GridForge | 1,634 | 1,634 | 1,293 / 1,293 |
+| Gravitas | 8,580 | 8,503 | 5,779 / 5,778 |
+| Trailblazer | 3,859 | 3,745 | 3,636 / 3,636 |
+| Trailblazer.Gravitas | 150 | 139 | 42 / 42 |
+
+The 99 focused trace and swept-body cases passed in each variant. Independent
+review confirmed the containment proof and the native sparse-range checks.
+The randomized resident oracle matched 144,000 sampled lines/bounds per
+variant (seed 744221). A second oracle independently ranked physical candidates
+by bounds, priority and slot. Its 3,072 queries per variant examined 89,914
+resident candidates (seed 901258), matching the exact ordered output.
+A further 49,152 exact ordered bounds queries per variant (seed 197335)
+covered fractional and reversed boxes, exterior endpoints, odd raw cell
+metrics, ties and sparse holes. A reduced signed-integer model also checked
+saturated outward snapping and inverted clipped corners, finding no sampled
+center outside a mask that satisfied the containment proof.
+
+The maintained large-domain sampled bounds benchmark completed its three
+ShortRun measurements per variant with zero reported allocation. Its short
+iterations triggered BenchmarkDotNet's minimum-iteration-time warning. Use
+the interleaved comparisons above for timing. The local Windows x64
+Gravitas comparator matched all eight replay fixtures against the reviewed
+expectations and across Release/ReleaseLean.
+
+After the GridForge commit lands, update the Gravitas and Trailblazer develop
+GridForge pins. Their current workflows use the pre-change GridForge revision
+and Chronicler `7b90d5923d4b`. The measurements above use local Chronicler
+develop. On the next DLL upgrade, switch both Unity blocker previews in
+`Build/Base` to resident coverage, then sync and verify both adapter packages.
+The current [migration guide](../../MIGRATION.md#named-registrations-on-develop)
+identifies the two call sites. Package publication and Unity binaries follow
+their own release cycle.
 
 ## Completion And Reopening
 
-Complete only when accepted named configuration, default selection and the
-selected effective-world/explicit-scope contracts agree through real consumers.
-Report unsupported geometry or physical scope explicitly; do not close a broad
-composition claim using only point tests. Expansion to arbitrary partial-cell
-composition or another query scope requires a concrete consumer and exact
-representation/verification evidence. No broad layer-mask framework, mutable
-priority/rename API or atomic replacement is selected by this plan. Leave all
-changes unstaged/uncommitted and keep phase evidence in this record.
+The supported overlays compose whole congruent rectangular cells. Distinct
+priorities preserve the winner across load orders. Equal priorities retain the
+lowest live slot, so replay that needs the same equal-priority winner must
+also reproduce registration order and slot reuse. A host that replaces terrain
+collision owns the collider change at its physics-step boundary. Independent
+bodies continue to use resident partitions.
+
+Reopen partial-cell composition when a real consumer can represent and verify
+clipped geometry. Mutable priority, renaming, atomic replacement and a general
+layer-mask API remain deferred. The bounded exceptional-grid contact cost
+(GF-Benchmark-015) and certified mixed-topology witness cost (GF-Benchmark-016)
+remain in the [benchmark tracker](../benchmark-signal-hardening-backlog.md).

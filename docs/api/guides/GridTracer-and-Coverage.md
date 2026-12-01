@@ -50,9 +50,13 @@ Choose the query contract before interpreting sparse holes or partial output:
 ```mermaid
 flowchart LR
     Input[World-space input] --> Candidates[Candidate grids in GridWorld]
-    Candidates --> Topology[Per-grid topology traversal]
-    Topology --> Physical[Physical voxels or scan cells]
-    Physical --> Results[Grouped or caller-owned results]
+    Candidates -->|Ordinary lines and voxel bounds| Composition[Check supported overlap]
+    Composition --> Visible[Emit physical voxels on winning cells]
+    Candidates -->|Resident lines and bounds| Resident[Emit physical voxels per grid]
+    Candidates -->|Scan-cell bounds| Buckets[Emit resident scan cells]
+    Visible --> Results[Grouped or caller-owned results]
+    Resident --> Results
+    Buckets --> Results
 ```
 
 ## Topology-Aware Coverage

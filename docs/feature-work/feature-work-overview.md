@@ -33,23 +33,6 @@ plans instead of burying it in notes.
 The following plans are selected for design and bounded investigation.
 The [issue tracker](issue-tracker.md) lists independently confirmed defects.
 
-- [Named Grids And Priority-Based Position Lookup](named-grids-and-priority-lookup-plan.md)
-  - Support optional authored names with deterministic derivation and an
-    auxiliary name-to-slot lookup; internal identities and spatial lookup stay
-    numeric. Use immutable configurations, higher priority and lower-slot ties,
-    with no sparse fallback. Align automatic world coverage with effective
-    overlap precedence while preserving explicit resident access and navigation
-    binding. Differently named configurations may share geometry; replacement
-    and cross-stack query scope are explicit contracts.
-
-Named registrations and ordinary world point, line, bounds and radius queries
-select by priority. A sparse hole on the winning layer masks the lower cell.
-On the local develop stack, Trailblazer binds named maps and can route across
-a walkable bridge between sparse banks. A controller pinned to the bank still
-sees its gap. Blockers and independent Gravitas colliders retain coverage in
-every resident layer. See the
-[bridge and live physics fixtures](named-grids-and-priority-lookup-plan.md#phase-2--integrate-effective-coverage-and-real-consumers).
-
 - [Cross-Stack Issue Resolution](issue-tracker.md)
   - Resolve defects in dependency order: FixedMathSharp, SwiftCollections, then
     GridForge, followed by affected Trailblazer, Gravitas and adapter consumers.
@@ -69,12 +52,9 @@ the existing GridForge and Gravitas APIs. Revisit the selection handoff when
 GridForge-Unity takes the DLLs from the next GridForge release. A future
 Gravitas-aware Unity host can add the collider counts to that selection.
 
-The [named-grid plan](named-grids-and-priority-lookup-plan.md#phase-0--settle-and-prove-the-contract)
-proved three aligned layers with host selection and measured current GridForge,
-navigation and physics costs. The first implementation slice added immutable
-named registrations and composed coincident rectangular cells. Legacy address
-sampling keeps its projection; physical motion uses exact prisms. Partial-cell
-composition remains gated on a consumer that can represent clipped geometry.
+Partial-cell composition remains gated on a consumer that can represent clipped
+geometry. The [named-grid closeout](done/named-grids-and-priority-lookup-plan.md#completion-and-reopening)
+records the supported congruent rectangular overlays.
 
 Richer partition geometry/inspection and additional procedural algorithms remain
 inside their owning plans' explicit expansion gates. Promote further broad work
@@ -83,6 +63,14 @@ completed evaluations archived rather than treating unselected phases as pending
 implementation.
 
 ## Recently Completed
+
+- [Named Grids And Priority-Based Position Lookup](done/named-grids-and-priority-lookup-plan.md)
+  - Ordinary world queries select the highest-priority registration. Its sparse
+    holes mask lower cells. An automatic Trailblazer navigator crossed a streamed
+    bridge in either working frame. Blockers and independent Gravitas bodies
+    kept their resident coverage through overlay publication and removal.
+    The [phase 3 measurements](done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close)
+    cover registration, hidden layers, sparse mutation, reveal and teardown.
 
 - [Procedural Grid Generation Hardening](done/procedural-grid-generation-hardening-plan.md)
   - The rectangular and hex walkers produce repeatable sector exits.

@@ -151,6 +151,54 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(31, false)]
+    [InlineData(31, true)]
+    [InlineData(-1, false)]
+    [InlineData(-1, true)]
+    public void TranslatedSectorSeamMasksAndRevealsBothBaseRegistrations(int westX, bool overlayFirst)
+    {
+        Vector3d west = new Vector3d(westX, 0, 0);
+        Vector3d east = west + Vector3d.Right;
+        var overlay = new GridRegistrationDefinition(
+            new GridConfiguration(west, east, storageKind: GridStorageKind.Sparse), "deck", 5);
+        VoxelIndex eastIndex = new VoxelIndex(1, 0, 0);
+        VoxelIndex[] deckCells = { default, eastIndex };
+        if (overlayFirst)
+            Assert.True(_world.TryRegisterGrid(overlay, deckCells, out _));
+        Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(new GridConfiguration(west, west), "west"), out ushort westSlot));
+        Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(new GridConfiguration(east, east), "east"), out ushort eastSlot));
+        if (!overlayFirst)
+            Assert.True(_world.TryRegisterGrid(overlay, deckCells, out _));
+        Assert.True(_world.TryGetNamedGrid("deck", out VoxelGrid deck));
+
+        var cells = new SwiftList<GridNavigationBodyTraceCell>(16);
+        var scratch = new GridNavigationBodyTraceScratch(3, 16);
+        WorldVoxelIndex first = Address(deck, default);
+        WorldVoxelIndex last = Address(deck, eastIndex);
+        Assert.Equal(GridPhysicalPickStatus.Present, _world.PickPhysicalCell(west + Vector3d.Right * Fixed64.Half, out VoxelGrid winner, out _));
+        Assert.Same(deck, winner);
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, Sweep(first, last));
+        Assert.Equal(new[] { first, last }, cells.Select(cell => cell.Cell).OrderBy(cell => cell.VoxelIndex));
+
+        Assert.True(deck.TryRemoveVoxel(eastIndex));
+        Assert.Equal(GridPhysicalPickStatus.Missing, _world.PickPhysicalCell(east, out winner, out _));
+        Assert.Same(deck, winner);
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, Sweep(first, last));
+        Assert.Equal(last, Assert.Single(cells, cell => !cell.IsPhysicallyPresent).Cell);
+
+        Assert.True(_world.TryRemoveGrid(deck.GridIndex));
+        first = Address(_world.ActiveGrids[westSlot], default);
+        last = Address(_world.ActiveGrids[eastSlot], default);
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, Sweep(first, last));
+        Assert.Contains(cells, cell => cell.Cell == first);
+        Assert.Contains(cells, cell => cell.Cell == last);
+
+        GridNavigationBodyTraceStatus Sweep(WorldVoxelIndex from, WorldVoxelIndex to) =>
+            GridTracer.TraceEffectiveNavigationBodyInto(_world, from, to, west, east,
+                Fixed64.FromFraction(1, 4), Fixed64.Half, cells, scratch, 3, 16, 16, 64).Status;
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void EffectiveSweepRejectsAnIncompatiblePrismInTheBody(bool hex)

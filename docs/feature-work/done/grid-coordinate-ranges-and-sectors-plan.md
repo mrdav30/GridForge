@@ -27,7 +27,7 @@ current owners. Voxel identity includes world allocation, grid slot, grid
 generation and local index. Runtime tokens are not persistent sector or content
 identifiers.
 
-The [named-grid plan](../named-grids-and-priority-lookup-plan.md) owns
+The [named-grid plan](named-grids-and-priority-lookup-plan.md) owns
 Name/priority, registration identity and overlap precedence. Current runtime
 registration still rejects duplicate normalized geometry keys; the selected
 named configuration model will permit differently named grids with matching
@@ -450,7 +450,7 @@ facing partitions (two base, two overlay), then reached east base and east
 overlay at tick 8. For a refused command, the restored body held X = 31 with
 membership in west base and west overlay. These are host movement rules.
 Gravitas still exposes the physical collider memberships across resident grids.
-Automatic priority composition belongs to the [named-grid plan](../named-grids-and-priority-lookup-plan.md#streamed-seam-acceptance-case).
+Automatic priority composition belongs to the [named-grid plan](named-grids-and-priority-lookup-plan.md#streamed-seam-acceptance-case).
 
 **Verification on Windows develop.** GridForge `878be646abf5`, Gravitas
 `8f10ae90a2a1` with the reviewed GRV-159 fixture edits, FixedMathSharp

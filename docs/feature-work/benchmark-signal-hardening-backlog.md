@@ -56,7 +56,7 @@ bridge and 128 distant ordinary grids took 17 probes and 2.75–2.84 µs per
 complete effective query. Adding one distant singleton of width three raw
 units produced the same two faces in 800 probes and 34.52–35.53 µs. Both
 layouts allocated 0 B after warmup. These are ranges of process medians
-across local Release and ReleaseLean. [Phase 2 measurements](named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
+across local Release and ReleaseLean. [Phase 2 measurements](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
 
 The odd width prevents exact prism construction. The [cursor](../../src/GridForge/Grids/Managers/GridWorld.EffectiveBoundaryContacts.cs)
 then walks slots up to the world's slot high-water mark twice for different
@@ -89,7 +89,7 @@ radius-two flat hex at the origin and unit rectangle at (1,0,1) went from
 3.83–4.08 to 4.73–5.04 µs per manifold, with 0 B allocated after warmup.
 The former implementation misclassified the GF-Issue-023 sliver and could
 admit a false portal. Use `1c2631c` as the correctness baseline for candidates.
-[Fixture, sampling protocol and revisions](named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
+[Fixture, sampling protocol and revisions](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
 
 First measure how many mixed manifolds a representative seam refresh builds
 and their share of total refresh time. If material, profile the edge-pair
