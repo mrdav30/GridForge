@@ -924,6 +924,51 @@ gates in both variants. Both consumer test projects loaded the provider's
 GridForge DLL (SHA-256 prefixes `2B33208BF62E` and `1F7550FA6715`).
 GridForge and Trailblazer both built DocFX with warnings treated as errors.
 
+#### Phase 2 follow-up review, 2026-12-01
+
+A stationary planar navigator could lose occupancy if the host retired its
+ticket between frames. The accepted cell address stayed the same, so the
+controller skipped registration. It now uses the shared ticket handoff on
+each resolved commit. A missing ticket is reacquired, a host-issued
+replacement survives departure, and staying in the cell emits no extra entry
+event. A warmed stationary frame allocated 0 B before and after the fix.
+
+With two or eight compatible planar maps, a warmed Trailblazer
+`ResolveTopDownEndpoint` call allocated 64 B sorting the selected layers.
+Sorting the reusable list's populated prefix with SwiftCollections reduced
+this to 0 B per call. A single map stayed at 0 B. The configured map ceiling
+and the generation ordering remain part of the query contract. The list
+rounds its backing array to a power of two. The default capacity of 16 keeps
+16 slots. A capacity of 17 reserves 32 slots, adding 1,920 B of array storage
+per initialized planar workspace. The timing ranges overlapped across process runs.
+
+The initial CI graph used GridForge `8779c0c`, Gravitas `44510f84`, and
+SwiftCollections `7c2fa69`. Four cases of Gravitas'
+`Query2D_FirstUseAndClearReuse_ShouldNotAllocateWhenResultsFit` measured
+672 B on the first BVH query. Swapping only the SwiftCollections DLL
+restored 0 B in all four cases. Restoring the pinned DLL reproduced all four
+failures. The three develop workflows now select SwiftCollections v9.0.1
+(`4d22e57`), which includes the traversal-storage fix from `107c886`.
+Gravitas selects `GridTracer.Resident` directly for local LSF builds. Its
+10.2.0 package path still uses ordinary `GridTracer` for all-layer coverage.
+When raising both GridForge package references to a priority-aware version,
+select `GridTracer.Resident` on the package path as well.
+
+On Windows, serial local-LSF builds of the reviewed sources used the corrected
+SwiftCollections pin with Chronicler `7b90d59` and FixedMathSharp `8fdf889`.
+All three solutions built both target frameworks without warnings. Release /
+ReleaseLean test totals were GridForge 1,628 / 1,628, Gravitas 8,580 / 8,503,
+Trailblazer 3,859 / 3,745 and Trailblazer.Gravitas 150 / 139. All strict
+line, branch and executable-method coverage gates passed. Both Gravitas package
+variants also built against the released dependency graph.
+
+Independent local-develop oracles checked 144,000 sampled lines and bounds
+queries (seed 744221) and 40,000 rectangle/hex manifold cases (seed 9129) per
+variant. In Gravitas, 288 checks per variant exercised native and mixed
+queries immediately after sparse materialization, removal and slot reuse
+beneath an opaque overlay, before another physics step. All matched the
+expected geometry and resident membership.
+
 ### Phase 3 — Validate And Close
 
 - [ ] Build GridForge netstandard2.1/net10.0 in Release/ReleaseLean, run focused
