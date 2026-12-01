@@ -88,6 +88,11 @@ public sealed partial class GridWorld
         if (TryCreateBoundaryContactEnvelope(grid, out FixedBoundVolume envelope))
             return envelope;
 
+        return ExceptionalCompositionEnvelope(grid);
+    }
+
+    private static FixedBoundVolume ExceptionalCompositionEnvelope(VoxelGrid grid)
+    {
         // Admission of the center span does not guarantee representable exact prism corners.
         (Vector3d min, Vector3d max) = GridTracer.ExpandOrderedBounds(grid.BoundsMin, grid.BoundsMax, grid.Topology.MaxCellEdge);
         return new FixedBoundVolume(min, max);

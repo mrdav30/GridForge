@@ -186,10 +186,15 @@ an exact face, edge or point between cells with disjoint interiors remains
 eligible. Positive interior overlap that would require clipping a cell returns
 `UnsupportedGeometry`. A grid whose prism cannot be constructed uses a
 conservative envelope check. A possible contact there also fails closed.
-When all grids have representable envelopes, the cursor checks the endpoints'
-incident rows. Otherwise it also visits allocated and vacant slots up to the
-world's slot high-water mark, charging each visit. A distant exceptional grid
-can therefore increase the work to complete a run.
+A full effective run checks each exceptional grid's conservative envelope
+against the exact-envelope tree and the other exceptional grids. Each tree
+step or exceptional peer comparison consumes a probe, so a budget of one
+can pause and resume the search. Once those envelopes are proved disjoint,
+endpoint masking uses only the two grids' incident rows. A filtered run
+checks possible pairs involving its selected grid and still checks both
+endpoints for an exceptional third grid. Both paths skip vacant slots during
+exceptional-pair discovery and endpoint masking.
+
 Keep a run's output provisional until it completes. Discard the entire run on
 `UnsupportedGeometry` or `Stale`, including contacts emitted in earlier
 chunks. Independent physics bodies continue to use resident partitions.
@@ -211,7 +216,10 @@ map. A `Visible` address can itself be an unconfigured sparse cell. The
 overload with `out ulong gridLastChangeSequence` also captures the source
 registration's stamp during that visibility check. Compare it to the stamp
 used to publish that grid's navigation state. Retry
-`ProbeLimitReached` from the beginning with a larger allowance. The effective
+`ProbeLimitReached` from the beginning with a larger allowance. If the source
+grid has an unrepresentable outer prism, a representable interior cell can
+still have an ordinary mask. That direct visibility query checks world slots within its
+probe budget because the source has no incident rows. The effective
 contact cursor also accepts a `GridCoveredAddressGeneration` and its world
 token to restrict a run to one named registration sharing geometry with others.
 

@@ -12,6 +12,7 @@ namespace GridForge.Grids.Topology;
 internal struct GridCellMaskTraversal
 {
     internal bool Masked;
+    internal bool ScanAllSlots;
     internal int MaskOrdinal;
     internal ushort MaskGridIndex;
     internal bool HasMaskAddress;

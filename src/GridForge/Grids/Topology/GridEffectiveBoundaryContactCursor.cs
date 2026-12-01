@@ -15,10 +15,13 @@ public sealed class GridEffectiveBoundaryContactCursor : GridBoundaryContactCurs
     internal bool Effective;
     internal bool CheckExceptionalPairs;
     internal bool UnsupportedGeometry;
-    internal int ExceptionalSlot;
-    internal int ExceptionalPeer;
+    // The world admits fewer than ushort.MaxValue registrations. The end ordinal fits too.
+    internal ushort ExceptionalOrdinal;
+    internal ushort ExceptionalPeer;
+    internal int ContactNode;
+    internal bool AscendingContactTree;
     internal GridCellPrism MaskTargetPrism;
     // Zero resumes the pair traversal. One and two check the source and target in order.
-    internal int MaskEndpoint;
+    internal byte MaskEndpoint;
     internal GridCellMaskTraversal Mask;
 }

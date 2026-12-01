@@ -24,62 +24,59 @@ public sealed partial class GridWorld
         cursor.UnsupportedGeometry = false;
         cursor.MaskEndpoint = 0;
         cursor.Mask = default;
-        cursor.ExceptionalSlot = 0;
-        cursor.ExceptionalPeer = -1;
-        cursor.CheckExceptionalPairs = effective && _spatialIndex.ContactEnvelopeCount != ActiveGrids.Count;
+        int count = _spatialIndex.ExceptionalContactSlots.Count;
+        cursor.CheckExceptionalPairs = effective && count != 0;
+        cursor.ExceptionalOrdinal = 0;
+        cursor.ExceptionalPeer = (ushort)count;
+        cursor.ContactNode = -1;
     }
 
-    // The resident pair index intentionally omits grids without representable endpoint prisms.
-    // Check each such registration against its peers, one slot per probe, even if the exact
-    // index is empty. A filtered run needs only pairs incident to the requested registration.
+    // Exact pairs are already indexed. For each exception, check later exceptions and
+    // the existing exact-envelope tree. A regular filter needs only its own envelope.
     private void ProbeExceptionalBoundaryContactPair(GridEffectiveBoundaryContactCursor cursor)
     {
-        if (cursor.ExceptionalSlot >= ActiveGrids.PeakCount)
+        SwiftList<ushort> slots = _spatialIndex.ExceptionalContactSlots;
+        if (cursor.ContactNode >= 0)
+        {
+            VoxelGrid source = ActiveGrids[slots[cursor.ExceptionalOrdinal - 1]];
+            cursor.UnsupportedGeometry = _spatialIndex.ProbeContactEnvelope(
+                ExceptionalCompositionEnvelope(source), ref cursor.ContactNode, ref cursor.AscendingContactTree);
+            return;
+        }
+        if (cursor.ExceptionalPeer < slots.Count)
+        {
+            VoxelGrid source = ActiveGrids[slots[cursor.ExceptionalOrdinal - 1]];
+            VoxelGrid peer = ActiveGrids[slots[cursor.ExceptionalPeer++]];
+            cursor.UnsupportedGeometry = ExceptionalCompositionEnvelope(source).Intersects(ExceptionalCompositionEnvelope(peer));
+            return;
+        }
+        if (cursor.ExceptionalOrdinal == slots.Count)
         {
             cursor.CheckExceptionalPairs = false;
             return;
         }
 
-        ushort slot = (ushort)cursor.ExceptionalSlot;
-        if (cursor.ExceptionalPeer < 0)
+        ushort slot = slots[cursor.ExceptionalOrdinal++];
+        if (cursor.IsFiltered && slot != cursor.FilterGridIndex)
         {
-            if (!ActiveGrids.IsAllocated(slot) || _spatialIndex.HasContactEnvelope(slot))
-            {
-                cursor.ExceptionalSlot++;
-                return;
-            }
-            if (cursor.IsFiltered && slot != cursor.FilterGridIndex)
-            {
-                cursor.UnsupportedGeometry = MayHaveUnrepresentableContact(ActiveGrids[slot], ActiveGrids[cursor.FilterGridIndex]);
-                cursor.ExceptionalSlot++;
-                return;
-            }
-            cursor.ExceptionalPeer = 0;
+            cursor.UnsupportedGeometry = ExceptionalCompositionEnvelope(ActiveGrids[slot])
+                .Intersects(CompositionEnvelope(ActiveGrids[cursor.FilterGridIndex]));
             return;
         }
-
-        int peer = cursor.ExceptionalPeer++;
-        if (peer != slot && ActiveGrids.TryGetValue(peer, out VoxelGrid grid))
-            cursor.UnsupportedGeometry = MayHaveUnrepresentableContact(ActiveGrids[slot], grid);
-        if (cursor.ExceptionalPeer == ActiveGrids.PeakCount)
-        {
-            cursor.ExceptionalSlot++;
-            cursor.ExceptionalPeer = -1;
-        }
-    }
-
-    private static bool MayHaveUnrepresentableContact(VoxelGrid left, VoxelGrid right)
-    {
-        FixedBoundVolume first = CompositionEnvelope(left);
-        FixedBoundVolume second = CompositionEnvelope(right);
-        return IntersectsClosed(first.Min, first.Max, second.Min, second.Max);
+        // For an exceptional filter the other exceptions are visited by the branch above.
+        cursor.ExceptionalPeer = cursor.IsFiltered ? (ushort)slots.Count : cursor.ExceptionalOrdinal;
+        cursor.ContactNode = _spatialIndex.ContactRootNodeIndex;
+        cursor.AscendingContactTree = false;
     }
 
     private void ProbeBoundaryContactMask(GridEffectiveBoundaryContactCursor cursor)
     {
         bool source = cursor.MaskEndpoint == 1;
         ref GridCellPrism endpoint = ref (source ? ref cursor.SourcePrism : ref cursor.MaskTargetPrism);
-        GridCellVisibility status = ProbeCellMask(ref cursor.Mask, endpoint);
+        // Full preflight proved every exceptional envelope disjoint from every exact
+        // grid. A filtered preflight only proved that for the selected registration.
+        int exceptionalMasks = cursor.IsFiltered ? _spatialIndex.ExceptionalContactSlots.Count : 0;
+        GridCellVisibility status = ProbeCellMask(ref cursor.Mask, endpoint, exceptionalMasks);
         if (status == GridCellVisibility.UnsupportedGeometry)
             cursor.UnsupportedGeometry = true;
         else if (status != GridCellVisibility.ProbeLimitReached)
@@ -87,11 +84,11 @@ public sealed partial class GridWorld
             if (status == GridCellVisibility.Masked)
                 cursor.HasPendingContact = false;
             cursor.Mask = default;
-            cursor.MaskEndpoint = source ? 2 : 0;
+            cursor.MaskEndpoint = source ? (byte)2 : (byte)0;
         }
     }
 
-    private GridCellVisibility ProbeCellMask(ref GridCellMaskTraversal state, in GridCellPrism endpoint)
+    private GridCellVisibility ProbeCellMask(ref GridCellMaskTraversal state, in GridCellPrism endpoint, int exceptionalMasks)
     {
         if (state.HasMaskAddress)
         {
@@ -105,22 +102,28 @@ public sealed partial class GridWorld
 
         ushort slot = endpoint.Cell.GridIndex;
         VoxelGrid other;
-        if (_spatialIndex.ContactEnvelopeCount != ActiveGrids.Count)
+        if (state.ScanAllSlots)
         {
-            // An unindexed third registration can still mask the other end of a filtered pair.
+            // An interior cell can be representable even when its grid has no incident rows.
             if (state.MaskOrdinal == ActiveGrids.PeakCount)
             {
                 return state.Masked ? GridCellVisibility.Masked : GridCellVisibility.Visible;
             }
             if (!ActiveGrids.TryGetValue(state.MaskOrdinal++, out other) || other.GridIndex == slot)
                 return GridCellVisibility.ProbeLimitReached;
+            if (!_spatialIndex.HasContactEnvelope(other.GridIndex))
+                return ProbeExceptionalMask(endpoint, other);
         }
         else
         {
+            int ordinal = state.MaskOrdinal++;
+            if (ordinal < exceptionalMasks)
+                return ProbeExceptionalMask(endpoint, ActiveGrids[_spatialIndex.ExceptionalContactSlots[ordinal]]);
+            int incident = ordinal - exceptionalMasks;
             _boundaryContactSourcesByTarget.TryGetValue(slot, out SwiftList<ushort>? incoming);
-            int offset = state.MaskOrdinal++ - (incoming?.Count ?? 0);
+            int offset = incident - (incoming?.Count ?? 0);
             if (offset < 0)
-                other = ActiveGrids[incoming![state.MaskOrdinal - 1]];
+                other = ActiveGrids[incoming![incident]];
             else if (_boundaryContactTargetsBySource.TryGetValue(slot, out SwiftList<ushort>? outgoing) && offset < outgoing.Count)
                 other = ActiveGrids[outgoing[offset]];
             else
@@ -129,15 +132,14 @@ public sealed partial class GridWorld
             }
         }
 
-        VoxelGrid resident = ActiveGrids[slot];
-        if (!_spatialIndex.HasContactEnvelope(other.GridIndex))
-        {
-            TopologyVoxelAabb bounds = endpoint.GetAabb();
-            FixedBoundVolume envelope = CompositionEnvelope(other);
-            if (IntersectsClosed(bounds.Min, bounds.Max, envelope.Min, envelope.Max))
-                return GridCellVisibility.UnsupportedGeometry;
-        }
-        else if (ShareRectangularLattice(resident, other))
+        InspectIndexedMask(ref state, endpoint, ActiveGrids[slot], other);
+        return GridCellVisibility.ProbeLimitReached;
+    }
+
+    private static void InspectIndexedMask(ref GridCellMaskTraversal state, in GridCellPrism endpoint,
+        VoxelGrid resident, VoxelGrid other)
+    {
+        if (ShareRectangularLattice(resident, other))
         {
             if (other.TakesPrecedenceOver(resident) && other.IsInBounds(endpoint.Center))
             {
@@ -155,7 +157,13 @@ public sealed partial class GridWorld
             state.MaskGridIndex = other.GridIndex;
             state.MaskAddress = state.MaskMinimum;
         }
-        return GridCellVisibility.ProbeLimitReached;
     }
 
+    private static GridCellVisibility ProbeExceptionalMask(in GridCellPrism endpoint, VoxelGrid other)
+    {
+        TopologyVoxelAabb bounds = endpoint.GetAabb();
+        FixedBoundVolume envelope = ExceptionalCompositionEnvelope(other);
+        return IntersectsClosed(bounds.Min, bounds.Max, envelope.Min, envelope.Max)
+            ? GridCellVisibility.UnsupportedGeometry : GridCellVisibility.ProbeLimitReached;
+    }
 }

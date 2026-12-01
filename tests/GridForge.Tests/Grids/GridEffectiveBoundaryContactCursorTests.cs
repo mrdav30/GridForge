@@ -46,8 +46,11 @@ public sealed class GridEffectiveBoundaryContactCursorTests
     public void UnindexedContactRejectsEvenWithoutResidentPairRows(int scope)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
-        GridConfiguration regular = Cell(0);
-        GridConfiguration odd = Cell(0, GridTopologyMetrics.Rectangular(Fixed64.FromRaw(3)));
+        GridConfiguration regular = Cell(0, GridTopologyMetrics.Rectangular(Fixed64.FromRaw(6)));
+        // The regular prism ends at raw X=3. The odd grid's conservative envelope starts there.
+        Vector3d center = new Vector3d(Fixed64.FromRaw(6), Fixed64.Zero, Fixed64.Zero);
+        GridConfiguration odd = new GridConfiguration(center, center,
+            topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.FromRaw(3)));
         Register(world, regular, "ordinary");
         Register(world, odd, "unrepresentable");
         var cursor = new GridEffectiveBoundaryContactCursor();
@@ -83,6 +86,125 @@ public sealed class GridEffectiveBoundaryContactCursorTests
             world.BeginEffectiveBoundaryContacts(cursor);
             Assert.Equal((GridBoundaryContactCursorStatus.Complete, 1), Drain(world, cursor, 64));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DistantExceptionKeepsTheSeamWithinBudgetAfterSlotsAreVacated(bool filtered)
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        GridConfiguration selected = Cell(0);
+        Register(world, selected, "selected");
+        Register(world, Cell(1), "neighbor");
+        var distant = new ushort[40];
+        for (int i = 0; i < distant.Length; i++)
+            distant[i] = Register(world, Cell(100 + 4 * i), $"distant-{i}");
+        Register(world, Cell(900, GridTopologyMetrics.Rectangular(Fixed64.FromRaw(3))), "exception");
+        foreach (ushort slot in distant)
+            Assert.True(world.TryRemoveGrid(slot));
+
+        var cursor = new GridEffectiveBoundaryContactCursor();
+        if (filtered)
+            Assert.True(world.TryBeginEffectiveBoundaryContacts(selected.ToGridKey(), cursor));
+        else
+            world.BeginEffectiveBoundaryContacts(cursor);
+        Assert.Equal((GridBoundaryContactCursorStatus.Complete, 1), Drain(world, cursor, 1));
+        Assert.InRange(cursor.CandidateOrdinal, 1UL, 32UL);
+    }
+
+    [Fact]
+    public void DistantExceptionKeepsSparseMaskVisibilityWithinALocalBudget()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        ushort lower = Register(world, Cell(0), "lower");
+        var cover = new GridConfiguration(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse);
+        ushort hole = Register(world, cover, "opaque-hole", 2);
+        for (int i = 0; i < 24; i++)
+            Register(world, Cell(10 + 4 * i), $"distant-{i}");
+        Register(world, Cell(900, GridTopologyMetrics.Rectangular(Fixed64.FromRaw(3))), "exception");
+        Assert.True(world.ActiveGrids[lower].TryGetVoxel(Vector3d.Zero, out Voxel cell));
+
+        Assert.Equal(GridCellVisibility.Masked, world.GetCellVisibility(cell.WorldIndex, 8, out _));
+        Assert.True(world.TryRemoveGrid(hole));
+        Assert.Equal(GridCellVisibility.Visible, world.GetCellVisibility(cell.WorldIndex, 8, out _));
+    }
+
+    [Fact]
+    public void ExceptionalSourceStillChecksOrdinaryMasksOnItsRepresentableInteriorCells()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        Vector3d edge = new Vector3d(Fixed64.MinValue, Fixed64.Zero, Fixed64.Zero);
+        Vector3d interior = edge + Vector3d.Right;
+        ushort source = Register(world, new GridConfiguration(edge, interior + Vector3d.Right), "edge");
+        Assert.True(world.ActiveGrids[source].TryGetVoxel(edge, out Voxel outer));
+        Assert.True(world.ActiveGrids[source].TryGetVoxel(interior, out Voxel inner));
+        Assert.Equal(GridCellVisibility.UnsupportedGeometry, world.GetCellVisibility(outer.WorldIndex, 8, out _));
+
+        ushort mask = Register(world, new GridConfiguration(interior, interior), "ordinary-mask", 2);
+        Assert.Equal(GridCellVisibility.Masked, world.GetCellVisibility(inner.WorldIndex, 8, out _));
+        Assert.True(world.TryRemoveGrid(mask));
+        Assert.Equal(GridCellVisibility.Visible, world.GetCellVisibility(inner.WorldIndex, 8, out _));
+        Register(world, new GridConfiguration(edge, interior), "overlapping-exception");
+        Assert.Equal(GridCellVisibility.UnsupportedGeometry, world.GetCellVisibility(inner.WorldIndex, 8, out _));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExceptionalQueryResumesThroughInternalBoundsThatMissAllTheirLeaves(bool filtered)
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        foreach (int x in new[] { -20, -10, 10, 20 })
+            Register(world, Cell(x), $"ordinary-{x}");
+        var odd = GridTopologyMetrics.Rectangular(Fixed64.FromRaw(3));
+        GridConfiguration inGap = Cell(0, odd);
+        Register(world, inGap, "gap");
+        Register(world, Cell(4, odd), "distant-exception");
+
+        var cursor = new GridEffectiveBoundaryContactCursor();
+        if (filtered)
+            Assert.True(world.TryBeginEffectiveBoundaryContacts(inGap.ToGridKey(), cursor));
+        else
+            world.BeginEffectiveBoundaryContacts(cursor);
+        Assert.Equal((GridBoundaryContactCursorStatus.Complete, 0), Drain(world, cursor, 1));
+
+        Register(world, Cell(0), "intersecting-child");
+        if (filtered)
+            Assert.True(world.TryBeginEffectiveBoundaryContacts(inGap.ToGridKey(), cursor));
+        else
+            world.BeginEffectiveBoundaryContacts(cursor);
+        Assert.Equal((Unsupported, 0), Drain(world, cursor, 1));
+    }
+
+    [Fact]
+    public void RemovingAndReusingAnExceptionalSlotInvalidatesTheRunAndRebindsItsPeers()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        var odd = GridTopologyMetrics.Rectangular(Fixed64.FromRaw(3));
+        GridConfiguration selected = Cell(0, odd);
+        Register(world, selected, "first-exception");
+        GridConfiguration distant = Cell(30, odd);
+        Register(world, distant, "distant-exception");
+        ushort other = Register(world, Cell(0, GridTopologyMetrics.Rectangular(Fixed64.FromRaw(5))), "second-exception");
+
+        var cursor = new GridEffectiveBoundaryContactCursor();
+        Assert.True(world.TryBeginEffectiveBoundaryContacts(distant.ToGridKey(), cursor));
+        Assert.Equal((GridBoundaryContactCursorStatus.Complete, 0), Drain(world, cursor, 1));
+        Assert.True(world.TryBeginEffectiveBoundaryContacts(selected.ToGridKey(), cursor));
+        Assert.Equal((Unsupported, 0), Drain(world, cursor, 1));
+        Assert.True(world.TryRemoveGrid(other));
+        Assert.Equal(other, Register(world, Cell(64), "ordinary-replacement"));
+        Assert.Equal(GridBoundaryContactCursorStatus.Stale, world.AdvanceBoundaryContacts(
+            cursor, Span<VoxelContactManifold>.Empty, 0, 0, out _, out _));
+
+        world.BeginEffectiveBoundaryContacts(cursor);
+        Assert.Equal((GridBoundaryContactCursorStatus.Complete, 0), Drain(world, cursor, 1));
+        world.Reset();
+        Register(world, Cell(0), "left");
+        Register(world, Cell(1), "right");
+        world.BeginEffectiveBoundaryContacts(cursor);
+        Assert.Equal((GridBoundaryContactCursorStatus.Complete, 1), Drain(world, cursor, 1));
     }
 
     [Fact]

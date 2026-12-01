@@ -50,7 +50,7 @@ public sealed partial class GridWorld
     {
         foreach (ushort slot in _spatialIndex.ExceptionalContactSlots)
         {
-            FixedBoundVolume envelope = CompositionEnvelope(ActiveGrids[slot]);
+            FixedBoundVolume envelope = ExceptionalCompositionEnvelope(ActiveGrids[slot]);
             if (IntersectsClosed(min, max, envelope.Min, envelope.Max))
                 return true;
         }
@@ -103,11 +103,13 @@ public sealed partial class GridWorld
                 return GridCellVisibility.UnsupportedGeometry;
 
             GridCellMaskTraversal traversal = default;
+            int exceptionalMasks = _spatialIndex.ExceptionalContactSlots.Count;
+            traversal.ScanAllSlots = exceptionalMasks != 0 && !_spatialIndex.HasContactEnvelope(cell.GridIndex);
             GridCellVisibility status = GridCellVisibility.ProbeLimitReached;
             while (probesConsumed < probeLimit && status == GridCellVisibility.ProbeLimitReached)
             {
                 probesConsumed++;
-                status = ProbeCellMask(ref traversal, prism);
+                status = ProbeCellMask(ref traversal, prism, exceptionalMasks);
             }
             return status;
         }

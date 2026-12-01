@@ -49,39 +49,6 @@ dotnet test GridForge.slnx --configuration ReleaseLean
 
 ## Active Signals
 
-### GF-Benchmark-015 — One unrepresentable grid expands bounded contact discovery
-
-**Opened 2026-11-30. Investigate first.** On develop at `1c2631c`, the
-bridge and 128 distant ordinary grids took 17 probes and 2.75–2.84 µs per
-complete effective query. Adding one distant singleton of width three raw
-units produced the same two faces in 800 probes and 34.52–35.53 µs. Both
-layouts allocated 0 B after warmup. These are ranges of process medians
-across local Release and ReleaseLean. [Phase 2 measurements](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
-
-The odd width prevents exact prism construction. The [cursor](../../src/GridForge/Grids/Managers/GridWorld.EffectiveBoundaryContacts.cs)
-then walks slots up to the world's slot high-water mark twice for different
-purposes. It discovers potential pairs involving exceptional grids, then
-checks potential masks at each contact endpoint. For this fixture the code
-accounts for the 800 probes as 263 for exceptional pair discovery, 528 for
-the four endpoint checks and nine for ordinary contact traversal.
-
-First try walking the existing incident rows plus a compact list of exceptional
-slots for each endpoint. Measure pair discovery separately before deciding
-whether to index conservative exceptional pairs at registration. Compare full
-and key-filtered runs, including a world with many vacated slots, a distant
-exception and one close enough to yield `UnsupportedGeometry`. Record probes,
-p50/p95, warmed allocation and the registration/removal and retained-memory
-cost of any new index. Preserve one-probe resumability, third-grid sparse
-masks, stale results on mutation and the ordinary 17-probe control.
-
-Run the [maintained comparison](../../tests/GridForge.Benchmarks/Memory/BoundedBoundaryContactBenchmarks.cs)
-in both configurations. From the repository root, for Release:
-
-```powershell
-dotnet build tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c Release -f net10.0 -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -p:BuildInParallel=false -m:1
-dotnet tests/GridForge.Benchmarks/bin/Release/net10.0/GridForge.Benchmarks.dll bounded-boundary-contact --filter '*'
-```
-
 ### GF-Benchmark-016 — Cost of certified mixed-topology contact witnesses
 
 **Opened 2026-11-30. Profile when a consumer exercises mixed seams.** The
@@ -106,6 +73,7 @@ provide those controls.
 
 | Signal                                                                                                               | Status                                       | Priority | Tracking                                                                                                                   |
 | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| [GF-Benchmark-015 — Exceptional-grid contact discovery](#gf-benchmark-015--one-unrepresentable-grid-expands-bounded-contact-discovery) | Closed locally | High | The full bridge query fell from 800 to 20 probes using the existing spatial index. |
 | [GF-Benchmark-014 — Rectangular walker scratch allocation](#gf-benchmark-014--rectangular-walker-scratch-allocation) | Closed locally | Medium | Bounded small-region scratch and allocation-free attempts on provably impossible sparse walks |
 | [GF-Benchmark-013 — Repeated typed voxel partition lookup](#gf-benchmark-013--repeated-typed-voxel-partition-lookup) | Closed locally; committed `3f34f8b`          | Medium   | Matched lookup benefit; containing-frame controls stable, no frame speedup claimed                                         |
 | GF-Benchmark-012 — Repeated scan and cell-geometry work                                                              | Closed locally; runtime candidates withdrawn | Medium   | Matched full-frame improvement gates fail; exact behavior tests retained                                                   |
@@ -120,6 +88,91 @@ provide those controls.
 | GF-Benchmark-003 — Debug cursor/contact allocation guards fail                                                       | Closed locally                               | Medium   | SwiftDictionary value-key boxing fixed and verified downstream                                                             |
 | GF-Benchmark-002 — Disjoint swept-body prisms reach expensive exact overlap                                          | Closed locally                               | High     | Trailblazer `TRB-Benchmark-003`                                                                                            |
 | GF-Benchmark-001 — Top-level grid indexing scales with covered hash-cell volume                                      | Closed                                       | High     | [`Two-Tier Grid Spatial Index`](done/2026-08-03-two-tier-grid-spatial-index-plan.md)                                       |
+
+### GF-Benchmark-015 — One unrepresentable grid expands bounded contact discovery
+
+**Opened 2026-11-30. Closed locally 2026-12-01.** The original
+[`1c2631c` measurement](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
+showed that registering one distant grid with unrepresentable prisms raised a
+complete effective bridge query from 17 to 800 probes. The current baseline
+at `a8ee118` reproduced both counts. The same two physical faces cost 800
+probes even after all 128 intervening grid slots were vacated.
+
+Of the 800 probes, 263 checked potential pairs involving exceptional grids,
+528 checked masks at four endpoints and nine traversed the resident contacts.
+Using existing incident rows plus the compact exceptional-slot list for masks
+alone reduced the cost to 284 probes. That isolated pair discovery as the
+remaining cost. The final cursor walks the existing exact-envelope BVH by
+parent and child links and compares each pair of exceptional grids once. A
+full query that proves all exceptional envelopes disjoint needs just three
+preflight, eight mask and nine resident probes for the distant fixture. Keyed
+queries still check for third-grid masks at the other end of a seam. There is
+no additional registration index.
+
+**Windows local develop comparison.** The dense bank spans X = 0..2 and the
+higher-priority bridge occupies X = 1. Add ordinary unit grids at
+X = 100 + 4i for i = 0..127. The exceptional singleton uses a rectangular
+metric three raw units wide. Test it at X = 900 (outside the tree root),
+X = 102 (between leaves inside the root) and X = 1 (potential contact).
+For the vacancy control, remove the 128 ordinary grids after adding the
+exception. The eight-exception control starts at X = 900 with spacing 16.
+
+The table gives ranges of process p50 and p95 in µs per complete query.
+Each assembly ran in two processes per Release variant on an i7-9700K,
+.NET 10.0.10, SDK 10.0.302, with tiered compilation disabled and run order
+reversed. Each query used a 16-probe budget and four output slots, warmed
+256 times and measured 33 batches of 64. One-probe, one-output runs checked
+ordered contact fingerprints, charged work and terminal status separately.
+All 28 combinations matched baseline outputs and allocated 0 B after warmup.
+
+| Layout and query | Probes before → after | p50 before → after (µs) | p95 before → after (µs) |
+| --- | ---: | ---: | ---: |
+| Ordinary control, full | 17 → 17 | 2.75–2.90 → 2.73–2.82 | 3.42–4.39 → 2.85–2.94 |
+| Distant exception, full | 800 → 20 | 33.54–36.89 → 2.83–2.96 | 37.71–48.13 → 2.95–4.11 |
+| Distant exception, bridge key | 669 → 23 | 18.73–19.22 → 3.05–3.15 | 21.31–25.27 → 3.12–4.19 |
+| Distant exception, exceptional key | 265 → 5 | 16.57–19.51 → 0.20–0.21 | 19.25–29.64 → 0.21–0.42 |
+| Vacated slots, full | 800 → 20 | 12.42–12.52 → 2.77–2.90 | 13.33–18.43 → 2.91–5.07 |
+| Inside the root, full | 800 → 74 | 33.65–36.60 → 4.10–4.43 | 41.16–43.88 → 4.80–6.85 |
+| Nearby exception, full (unsupported) | 132 → 9 | 1.69–1.79 → 0.29–0.30 | 2.62–3.80 → 0.29–0.31 |
+| Sparse hole over the bridge, full (no contacts) | 816 → 34 | 37.79–42.28 → 6.64–6.91 | 44.50–55.04 → 8.71–10.67 |
+| Eight exceptional grids, full | 1808 → 62 | 148.47–170.39 → 3.94–4.04 | 152.31–179.89 → 4.27–5.99 |
+
+**Lifecycle and retained memory.** With 128 intervening grids, adding the
+distant exception took 1.01–1.09 µs at p50 before and 0.97–1.04 µs after.
+Removal took 0.86–0.90 µs before and 0.86–0.89 µs after. Both builds used
+224 B per registration and 128 B per removal. Each process measured 33
+batches of eight register/remove cycles after 32 warmups. A fresh world
+allocated 9,576 B. Resident and effective cursors allocated 1,016 B and
+1,296 B respectively in both builds, preserving Trailblazer's 280 B
+difference. Across 48 live worlds, retained-heap checks after add and remove
+showed no increase. One distant-exception sample was lower after forced GC.
+
+The remaining work depends on tree shape and the number of exceptional
+grids. A gap inside the root visits more nodes than a distant root miss.
+Many exceptional grids can require a quadratic number of conservative peer
+comparisons for a full query. Revisit registration-time indexing if a real
+workload spends material time on those pairs. Direct visibility for a
+representable interior cell of an unindexed grid still checks slots within
+the caller's budget. The [regressions](../../tests/GridForge.Tests/Grids/GridEffectiveBoundaryContactCursorTests.cs)
+cover that case, closed tangency, sparse masks, slot reuse and stale runs.
+
+Release and ReleaseLean each passed all 1,650 GridForge tests with full
+reported line, branch and executable-method coverage. Trailblazer's 93
+automatic-seam tests passed against each rebuilt GridForge assembly.
+The maintained benchmark completed all four rows with three samples each per
+variant. With the exceptional grid present, the effective-query mean was
+2.415 µs in Release and 2.396 µs in Lean. These in-process ShortRun means
+are separate from the paired baseline comparison above.
+
+To repeat the [maintained bridge benchmark](../../tests/GridForge.Benchmarks/Memory/BoundedBoundaryContactBenchmarks.cs)
+in both local-stack configurations:
+
+```powershell
+foreach ($c in 'Release', 'ReleaseLean') {
+    dotnet build tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c $c -f net10.0 -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -p:BuildInParallel=false -m:1
+    dotnet "tests/GridForge.Benchmarks/bin/$c/net10.0/GridForge.Benchmarks.dll" bounded-boundary-contact --filter '*' --inProcess --job short
+}
+```
 
 ### GF-Benchmark-014 — Rectangular walker scratch allocation
 

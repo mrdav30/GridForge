@@ -32,6 +32,8 @@ internal sealed class GridSpatialIndex
 
     internal SwiftList<ushort> ExceptionalContactSlots { get; } = new SwiftList<ushort>();
 
+    internal int ContactRootNodeIndex => _contactEnvelopes.RootNodeIndex;
+
     internal int ContactEnvelopeCount => _contactEnvelopeSlots.Count;
 
     internal bool HasContactEnvelope(ushort slot) => _contactEnvelopeSlots.Contains(slot);
@@ -149,6 +151,35 @@ internal sealed class GridSpatialIndex
 
         if (candidates.Count > 1)
             candidates.SortInPlace();
+    }
+
+    // One bounded traversal step. Parent links let a paused cursor resume without
+    // retaining a stack or restarting a search. A rejected subtree costs one descent
+    // probe and at most one return probe per ancestor.
+    internal bool ProbeContactEnvelope(FixedBoundVolume query, ref int index, ref bool ascending)
+    {
+        var nodes = _contactEnvelopes.NodePool;
+        ref readonly var node = ref nodes[index];
+        if (!ascending && query.Intersects(node.Bounds))
+        {
+            if (node.IsLeaf)
+                return true;
+            index = node.LeftChildIndex;
+            return false;
+        }
+
+        int parent = node.ParentIndex;
+        if (parent >= 0 && nodes[parent].LeftChildIndex == index)
+        {
+            index = nodes[parent].RightChildIndex;
+            ascending = false;
+        }
+        else
+        {
+            index = parent;
+            ascending = true;
+        }
+        return false;
     }
 
     // The caller holds the world's mutation lock and has proved the contact tree is nonempty.
