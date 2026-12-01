@@ -207,8 +207,22 @@ public static class GridOccupantManager
     public static bool TryAddVoxelOccupant(
         this VoxelGrid grid,
         Voxel targetVoxel,
-        IVoxelOccupant occupant) => targetVoxel != null
-            && TryChangeOccupant(grid.World, grid, targetVoxel, targetVoxel.WorldIndex, occupant, add: true);
+        IVoxelOccupant occupant) => grid.TryAddVoxelOccupant(targetVoxel, occupant, out _);
+
+    /// <summary>Adds an occupant and returns the exact ticket allocated by this registration.</summary>
+    /// <param name="grid">The grid owning the physical voxel.</param>
+    /// <param name="targetVoxel">The current voxel to occupy.</param>
+    /// <param name="occupant">The occupant to register.</param>
+    /// <param name="ticket">The ticket created before callbacks run, or the default ticket on failure.
+    /// A callback can retire or replace this registration before the method returns.</param>
+    /// <returns>True when this call created the registration.</returns>
+    public static bool TryAddVoxelOccupant(this VoxelGrid grid, Voxel targetVoxel, IVoxelOccupant occupant,
+        out OccupantTicket ticket)
+    {
+        ticket = default;
+        return targetVoxel != null
+            && TryChangeOccupant(grid.World, grid, targetVoxel, targetVoxel.WorldIndex, occupant, true, out ticket);
+    }
 
     /// <summary>
     /// Attempts to de-register the occupant from every voxel currently tracked in the supplied world.
@@ -256,6 +270,16 @@ public static class GridOccupantManager
             && world.TryGetGridAndVoxel(index, out VoxelGrid? grid, out Voxel? voxel)
             && TryChangeOccupant(world, grid!, voxel!, index, occupant, add: false);
     }
+
+    /// <summary>Removes one registration only while its world address and captured scan-cell ticket both match.</summary>
+    /// <param name="world">The owning world.</param>
+    /// <param name="index">The captured world, grid generation and address.</param>
+    /// <param name="occupant">The registered occupant.</param>
+    /// <param name="ticket">The ticket obtained for this registration before other mutations or host callbacks.</param>
+    /// <returns>True if the exact registration was removed. A replacement at the same address survives.</returns>
+    public static bool TryRemoveVoxelOccupant(GridWorld world, WorldVoxelIndex index, IVoxelOccupant occupant, OccupantTicket ticket) =>
+        ticket.IsValid && world != null && world.TryGetGridAndVoxel(index, out VoxelGrid? grid, out Voxel? voxel)
+        && TryChangeOccupant(world, grid!, voxel!, index, occupant, add: false, ticket);
 
     /// <summary>Removes all registrations tracked for this occupant in the supplied grid, independently of its current position.</summary>
     /// <param name="grid">The grid to query or mutate. Voxel references supplied with it must belong to its current generation.</param>
@@ -306,8 +330,13 @@ public static class GridOccupantManager
             && TryChangeOccupant(grid.World, grid, targetVoxel, targetVoxel.WorldIndex, occupant, add: false);
 
     private static bool TryChangeOccupant(GridWorld? world, VoxelGrid grid, Voxel voxel, WorldVoxelIndex index,
-        IVoxelOccupant occupant, bool add, OccupantTicket expectedTicket = default)
+        IVoxelOccupant occupant, bool add, OccupantTicket expectedTicket = default) =>
+        TryChangeOccupant(world, grid, voxel, index, occupant, add, out _, expectedTicket);
+
+    private static bool TryChangeOccupant(GridWorld? world, VoxelGrid grid, Voxel voxel, WorldVoxelIndex index,
+        IVoxelOccupant occupant, bool add, out OccupantTicket ticket, OccupantTicket expectedTicket = default)
     {
+        ticket = default;
         if (world == null || occupant == null)
             return false;
 
@@ -330,7 +359,6 @@ public static class GridOccupantManager
             {
                 // Every live physical voxel has a scan cell until this storage mutation lock is released.
                 grid.ScanCells!.TryGetValue(voxel.ScanCellKey, out ScanCell scanCell);
-                OccupantTicket ticket;
                 changed = add
                     ? TryAddOccupantToScanCell(world, grid, voxel, id, occupant, scanCell, out ticket, ref diagnostic)
                     : TryRemoveOccupantFromScanCell(world, grid, voxel, id, occupant, scanCell, expectedTicket, out ticket, ref diagnostic);
@@ -404,6 +432,7 @@ public static class GridOccupantManager
         if (!TryTrackOccupancy(world, id, occupant, targetVoxel.WorldIndex, ticket, ref diagnostic))
         {
             scanCell.TryRemoveOccupant(targetVoxel.WorldIndex, ticket);
+            ticket = default;
             return false;
         }
         if (scanCell.CellOccupantCount == 1)

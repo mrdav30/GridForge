@@ -23,7 +23,7 @@ public sealed partial class GridWorld
         cursor.Effective = effective;
         cursor.UnsupportedGeometry = false;
         cursor.MaskEndpoint = 0;
-        cursor.HasMaskAddress = false;
+        cursor.Mask = default;
         cursor.ExceptionalSlot = 0;
         cursor.ExceptionalPeer = -1;
         cursor.CheckExceptionalPairs = effective && _spatialIndex.ContactEnvelopeCount != ActiveGrids.Count;
@@ -79,14 +79,28 @@ public sealed partial class GridWorld
     {
         bool source = cursor.MaskEndpoint == 1;
         ref GridCellPrism endpoint = ref (source ? ref cursor.SourcePrism : ref cursor.MaskTargetPrism);
-        if (cursor.HasMaskAddress)
+        GridCellVisibility status = ProbeCellMask(ref cursor.Mask, endpoint);
+        if (status == GridCellVisibility.UnsupportedGeometry)
+            cursor.UnsupportedGeometry = true;
+        else if (status != GridCellVisibility.ProbeLimitReached)
         {
-            VoxelGrid mask = ActiveGrids[cursor.MaskGridIndex];
-            bool created = TryCreateTopologyPrism(mask, cursor.MaskAddress, out GridCellPrism prism);
+            if (status == GridCellVisibility.Masked)
+                cursor.HasPendingContact = false;
+            cursor.Mask = default;
+            cursor.MaskEndpoint = source ? 2 : 0;
+        }
+    }
+
+    private GridCellVisibility ProbeCellMask(ref GridCellMaskTraversal state, in GridCellPrism endpoint)
+    {
+        if (state.HasMaskAddress)
+        {
+            VoxelGrid mask = ActiveGrids[state.MaskGridIndex];
+            bool created = TryCreateTopologyPrism(mask, state.MaskAddress, out GridCellPrism prism);
             Debug.Assert(created);
-            cursor.UnsupportedGeometry = GridCellGeometry.HaveOverlappingPrismInteriors(endpoint, prism);
-            cursor.HasMaskAddress = AdvanceBoundaryContactAddress(ref cursor.MaskAddress, cursor.MaskMinimum, cursor.MaskMaximum);
-            return;
+            bool overlaps = GridCellGeometry.HaveOverlappingPrismInteriors(endpoint, prism);
+            state.HasMaskAddress = AdvanceBoundaryContactAddress(ref state.MaskAddress, state.MaskMinimum, state.MaskMaximum);
+            return overlaps ? GridCellVisibility.UnsupportedGeometry : GridCellVisibility.ProbeLimitReached;
         }
 
         ushort slot = endpoint.Cell.GridIndex;
@@ -94,26 +108,24 @@ public sealed partial class GridWorld
         if (_spatialIndex.ContactEnvelopeCount != ActiveGrids.Count)
         {
             // An unindexed third registration can still mask the other end of a filtered pair.
-            if (cursor.MaskOrdinal == ActiveGrids.PeakCount)
+            if (state.MaskOrdinal == ActiveGrids.PeakCount)
             {
-                AdvanceMaskEndpoint(cursor);
-                return;
+                return state.Masked ? GridCellVisibility.Masked : GridCellVisibility.Visible;
             }
-            if (!ActiveGrids.TryGetValue(cursor.MaskOrdinal++, out other) || other.GridIndex == slot)
-                return;
+            if (!ActiveGrids.TryGetValue(state.MaskOrdinal++, out other) || other.GridIndex == slot)
+                return GridCellVisibility.ProbeLimitReached;
         }
         else
         {
             _boundaryContactSourcesByTarget.TryGetValue(slot, out SwiftList<ushort>? incoming);
-            int offset = cursor.MaskOrdinal++ - (incoming?.Count ?? 0);
+            int offset = state.MaskOrdinal++ - (incoming?.Count ?? 0);
             if (offset < 0)
-                other = ActiveGrids[incoming![cursor.MaskOrdinal - 1]];
+                other = ActiveGrids[incoming![state.MaskOrdinal - 1]];
             else if (_boundaryContactTargetsBySource.TryGetValue(slot, out SwiftList<ushort>? outgoing) && offset < outgoing.Count)
                 other = ActiveGrids[outgoing[offset]];
             else
             {
-                AdvanceMaskEndpoint(cursor);
-                return;
+                return state.Masked ? GridCellVisibility.Masked : GridCellVisibility.Visible;
             }
         }
 
@@ -122,7 +134,8 @@ public sealed partial class GridWorld
         {
             TopologyVoxelAabb bounds = endpoint.GetAabb();
             FixedBoundVolume envelope = CompositionEnvelope(other);
-            cursor.UnsupportedGeometry = IntersectsClosed(bounds.Min, bounds.Max, envelope.Min, envelope.Max);
+            if (IntersectsClosed(bounds.Min, bounds.Max, envelope.Min, envelope.Max))
+                return GridCellVisibility.UnsupportedGeometry;
         }
         else if (ShareRectangularLattice(resident, other))
         {
@@ -131,22 +144,18 @@ public sealed partial class GridWorld
                 // A higher address masks the resident even when the winning address is a sparse hole.
                 // Continue through both endpoints so unsupported partial overlaps have a
                 // consistent outcome regardless of the incident-row and registration order.
-                cursor.HasPendingContact = false;
+                state.Masked = true;
             }
         }
         else
         {
             TopologyVoxelAabb bounds = endpoint.GetAabb();
-            cursor.HasMaskAddress = TopologyVoxelRangeUtility.TryGetPrismCandidateRange(
-                other, bounds.Min, bounds.Max, out cursor.MaskMinimum, out cursor.MaskMaximum);
-            cursor.MaskGridIndex = other.GridIndex;
-            cursor.MaskAddress = cursor.MaskMinimum;
+            state.HasMaskAddress = TopologyVoxelRangeUtility.TryGetPrismCandidateRange(
+                other, bounds.Min, bounds.Max, out state.MaskMinimum, out state.MaskMaximum);
+            state.MaskGridIndex = other.GridIndex;
+            state.MaskAddress = state.MaskMinimum;
         }
+        return GridCellVisibility.ProbeLimitReached;
     }
 
-    private static void AdvanceMaskEndpoint(GridEffectiveBoundaryContactCursor cursor)
-    {
-        cursor.MaskOrdinal = 0;
-        cursor.MaskEndpoint = cursor.MaskEndpoint == 1 ? 2 : 0;
-    }
 }

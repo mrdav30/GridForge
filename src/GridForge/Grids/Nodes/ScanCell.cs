@@ -51,6 +51,8 @@ public class ScanCell
 
     private static long s_occupantGenerationCounter;
 
+    internal static long LatestOccupantGeneration => Volatile.Read(ref s_occupantGenerationCounter);
+
     /// <summary>
     /// The total number of occupants in this scan cell.
     /// </summary>
@@ -235,66 +237,6 @@ public class ScanCell
     }
 
     /// <summary>
-    /// Appends occupants within the squared radius to caller-owned storage without allocating an iterator.
-    /// </summary>
-    internal void AddOccupantsWithinRadiusTo(
-        SwiftList<IVoxelOccupant> results,
-        Vector3d position,
-        Fixed64 squaredRadius,
-        Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null)
-    {
-        if (_voxelOccupants == null)
-            return;
-
-        foreach (var kvp in _voxelOccupants)
-        {
-            SwiftSlotMap<OccupantEntry> bucket = kvp.Value;
-            foreach (OccupantEntry entry in bucket)
-            {
-                IVoxelOccupant occupant = entry.Occupant;
-                if (OccupantPassesFilters(occupant, occupantCondition, groupCondition)
-                    && IsWithinSquaredRadius(occupant, position, squaredRadius))
-                {
-                    results.Add(occupant);
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// Appends occupants within the XZ squared radius on the selected local Y voxel layer.
-    /// </summary>
-    internal void AddOccupantsWithinRadius2dTo(
-        SwiftList<IVoxelOccupant> results,
-        Vector3d position,
-        int localLayerY,
-        Fixed64 squaredRadius,
-        Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null)
-    {
-        if (_voxelOccupants == null)
-            return;
-
-        foreach (var kvp in _voxelOccupants)
-        {
-            if (kvp.Key.VoxelIndex.y != localLayerY)
-                continue;
-
-            SwiftSlotMap<OccupantEntry> bucket = kvp.Value;
-            foreach (OccupantEntry entry in bucket)
-            {
-                IVoxelOccupant occupant = entry.Occupant;
-                if (OccupantPassesFilters(occupant, occupantCondition, groupCondition)
-                    && GridPlane2d.DistanceSquaredXZ(occupant.Position, position) <= squaredRadius)
-                {
-                    results.Add(occupant);
-                }
-            }
-        }
-    }
-
-    /// <summary>
     /// Appends typed occupants within the squared radius to caller-owned storage without LINQ.
     /// </summary>
     internal void AddTypedOccupantsWithinRadiusTo<T>(
@@ -319,7 +261,7 @@ public class ScanCell
                 if (!OccupantPassesFilters(occupant, occupantCondition, groupCondition))
                     continue;
 
-                if (TryGetTypedOccupantWithinRadius(occupant, position, squaredRadius, out T typedOccupant))
+                if (occupant is T typedOccupant && (occupant.Position - position).MagnitudeSquared <= squaredRadius)
                     results.Add(typedOccupant);
             }
         }
@@ -398,28 +340,6 @@ public class ScanCell
     {
         return (occupantCondition == null || occupantCondition(occupant))
             && (groupCondition == null || groupCondition(occupant.OccupantGroupId));
-    }
-
-    private static bool IsWithinSquaredRadius(
-        IVoxelOccupant occupant,
-        Vector3d position,
-        Fixed64 squaredRadius)
-    {
-        return (occupant.Position - position).MagnitudeSquared <= squaredRadius;
-    }
-
-    private static bool TryGetTypedOccupantWithinRadius<T>(
-        IVoxelOccupant occupant,
-        Vector3d position,
-        Fixed64 squaredRadius,
-        out T typedOccupant) where T : IVoxelOccupant
-    {
-        typedOccupant = default!;
-        if (occupant is not T candidate || !IsWithinSquaredRadius(occupant, position, squaredRadius))
-            return false;
-
-        typedOccupant = candidate;
-        return true;
     }
 
     /// <summary>

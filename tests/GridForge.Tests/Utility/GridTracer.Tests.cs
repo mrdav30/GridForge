@@ -2080,7 +2080,7 @@ public class GridTracerTests : IDisposable
     {
         Assert.Equal(
             expected,
-            GridTracer.TraceLine(
+            GridTracer.Resident.TraceLine(
                     world,
                     CrossTierQueryPoint,
                     CrossTierQueryPoint,
@@ -2088,7 +2088,7 @@ public class GridTracerTests : IDisposable
                 .Select(set => set.Grid.GridIndex));
         Assert.Equal(
             expected,
-            GridTracer.GetCoveredVoxels(
+            GridTracer.Resident.GetCoveredVoxels(
                     world,
                     CrossTierQueryPoint,
                     CrossTierQueryPoint)
@@ -2105,7 +2105,7 @@ public class GridTracerTests : IDisposable
         SwiftList<Voxel> voxels = new();
         GridTraceScratch traceScratch = new();
 
-        GridTracer.TraceLineInto(
+        GridTracer.Resident.TraceLineInto(
             world,
             CrossTierQueryPoint,
             CrossTierQueryPoint,
@@ -2114,7 +2114,7 @@ public class GridTracerTests : IDisposable
             includeEnd: true);
         Assert.Equal(expected, voxels.Select(voxel => voxel.GridIndex).Distinct());
 
-        GridTracer.GetCoveredVoxelsInto(
+        GridTracer.Resident.GetCoveredVoxelsInto(
             world,
             CrossTierQueryPoint,
             CrossTierQueryPoint,

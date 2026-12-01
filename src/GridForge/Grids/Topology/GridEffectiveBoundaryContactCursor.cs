@@ -5,8 +5,6 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
-using GridForge.Spatial;
-
 namespace GridForge.Grids.Topology;
 
 /// <summary>Stores reusable progress for priority selection on exact cross-grid contacts.</summary>
@@ -22,10 +20,5 @@ public sealed class GridEffectiveBoundaryContactCursor : GridBoundaryContactCurs
     internal GridCellPrism MaskTargetPrism;
     // Zero resumes the pair traversal. One and two check the source and target in order.
     internal int MaskEndpoint;
-    internal int MaskOrdinal;
-    internal ushort MaskGridIndex;
-    internal bool HasMaskAddress;
-    internal VoxelIndex MaskMinimum;
-    internal VoxelIndex MaskMaximum;
-    internal VoxelIndex MaskAddress;
+    internal GridCellMaskTraversal Mask;
 }

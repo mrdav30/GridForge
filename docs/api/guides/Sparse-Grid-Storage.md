@@ -413,13 +413,13 @@ Sparse behavior is storage-neutral from the caller's point of view:
 
 | Workflow                                                        | Sparse behavior                                                     |
 | --------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `GridTracer.GetCoveredVoxels(...)`                              | Returns covered configured voxels only                              |
+| `GridTracer.GetCoveredVoxels(...)`                              | Returns configured voxels on the winning registration                              |
 | `GridTracer.GetCoveredScanCells(...)`                           | Returns scan cells that exist for configured sparse blocks          |
 | `BoundsBlocker.ApplyBlockage()` / `AreaBlocker.ApplyBlockage()` | Applies obstacle state only to covered configured voxels            |
 | Occupant registration                                           | Requires the target configured voxel to exist and have vacancy      |
 | Partitions                                                      | Attach to configured voxels only                                    |
 | Neighbor lookup                                                 | Missing sparse neighbors are absent                                 |
-| Radius scans                                                    | Inspect covered configured scan cells, then active occupant buckets |
+| Radius scans                                                    | Filter by registration visibility before occupant predicates and distance |
 
 Sparse scan cells are block buckets for configured voxels, not proof that every
 local coordinate inside the block is configured. Use `grid.ContainsVoxel(...)`

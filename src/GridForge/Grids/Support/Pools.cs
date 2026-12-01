@@ -59,6 +59,12 @@ internal static class Pools
 
     #endregion
 
+    internal static readonly SwiftObjectPool<GridTraceScratch> TraceScratchPool = new(
+        createFunc: () => new GridTraceScratch(), actionOnRelease: scratch => scratch.Clear());
+
+    internal static readonly SwiftObjectPool<GridScanScratch> ScanScratchPool = new(
+        createFunc: () => new GridScanScratch(), actionOnRelease: scratch => scratch.Clear());
+
     #region Node Pooling
 
     public static readonly SwiftDictionaryPool<WorldVoxelIndex, SwiftSlotMap<OccupantEntry>> VoxelOccupantDictionaryPool = new();
@@ -72,6 +78,8 @@ internal static class Pools
 
     public static void ClearPools()
     {
+        TraceScratchPool.Clear();
+        ScanScratchPool.Clear();
         GridPool.Clear();
         VoxelPool.Clear();
         ScanCellMapPool.Clear();

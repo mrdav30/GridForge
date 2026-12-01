@@ -7,9 +7,24 @@ whole-grid scans.
 If voxels are the primary cell model, scan cells are the query acceleration
 overlay built on top of that model.
 
-Use `ScanEffectiveRadiusInto` for priority-aware world scans. It filters
-registered voxel addresses within each touched scan cell, then applies
-the normal distance test. `ScanRadiusInto` scans resident registrations.
+## Choose a radius scan
+
+| If you need to… | Call |
+| --- | --- |
+| Enumerate nearby occupants on visible voxels | `GridScanManager.ScanRadius(world, center, radius)` |
+| Fill a list you already own | `GridScanManager.ScanRadiusInto(world, center, radius, results)` |
+| Reuse both a list and query scratch every tick | `GridScanManager.ScanRadiusInto(world, center, radius, results, scratch)` |
+| Find independent agents even when an overlay hides their voxels | `GridScanManager.Resident.ScanRadiusInto(world, center, radius, results, scratch)` |
+
+Pass a `Vector3d` center for a sphere or a `Vector2d` center and `layerY`
+for an XZ circle on a world Y layer. To restrict the occupant type, use
+`ScanRadius<T>` or pass a `SwiftList<T>` to an `Into` method. Optional occupant
+and group predicates work in both scopes.
+
+The ordinary scan checks the visibility of the registered voxel before invoking
+host predicates. A resident scan includes matching registrations from every
+loaded grid, even when a higher-priority sparse hole masks the lower voxel.
+Both scopes preserve distinct registrations of the same occupant.
 [Named grids and overlap](World-Changes-and-Composition.md#named-grids-and-overlap)
 
 ## Why Scan Cells Exist

@@ -4,12 +4,14 @@
 
 ## Purpose And Status
 
-**Phase 2 started on local develop, 2026-11-30.** The
+**Phase 2 complete on local develop, 2026-11-30.** The
 [phase 0 evidence](#phase-0--settle-and-prove-the-contract) records the original
 slot-first, geometry-unique baseline. The
 [first production slice](#phase-1--one-named-configuration-and-composed-core-slice)
 adds named registrations, priority-first point queries and explicit effective
-line, bounds and radius queries. Phase 2 covers movement proofs and navigation.
+line, bounds and radius queries. Phase 2 makes those ordinary world queries
+priority-aware and proves the distinction between composed navigation and
+resident physics. Phase 3 covers the broader performance and release validation.
 The [live exit fixture](done/grid-coordinate-ranges-and-sectors-plan.md#overlap-at-the-live-exit)
 is the streamed integration case.
 
@@ -731,27 +733,196 @@ prefixes were `EA58F4F8634B/A4340BD47BA7` before and
 `192669904A4E/C720BA254025` after (Release/Lean).
 The Release DocFX build completed with warnings treated as errors.
 
-#### Remaining phase 2 work
+#### Consumer integration
 
-- [ ] Audit remaining unqualified tracer and scan callers before adopting
+- [x] Audit remaining unqualified tracer and scan callers before adopting
       effective defaults. Automatic composed proofs must honor opaque sparse
       holes and masking grids that lack semantic metadata. Preserve budgets
       and exact endpoint rules.
-- [ ] Prove a bridge over a sparse gap. Keep both banks walkable on the lower
+- [x] Prove a bridge over a sparse gap. Keep both banks walkable on the lower
       grid, leave the middle address absent, then publish a higher-priority
       walkable bridge cell at that address. World tracing should find the bridge.
       Verify automatic navigation can enter and leave it with the required
       map, connectivity and body clearance, and that removal invalidates the
       route. A navigator explicitly pinned to the lower grid still sees its gap.
-- [ ] Coordinate Trailblazer binding, occupancy/committed-cell/profile checks,
+- [x] Coordinate Trailblazer binding, occupancy/committed-cell/profile checks,
       immediate/scheduled acquisition and retained-proof continuation. No silent
       grid switch; use actual old identities for cleanup.
-- [ ] Coordinate Gravitas coverage/membership and its selected geometry policy;
+- [x] Coordinate Gravitas coverage/membership and its selected geometry policy;
       prove seam-spanning bodies and query/contact/CCD consistency rather than
       changing only partition collection. Match host phase barriers.
-- [ ] Prove diagnostics/picking, world blockers and occupancy reveal behavior.
+- [x] Prove diagnostics/picking, world blockers and occupancy reveal behavior.
       Follow add-new/remove-old through both observable states, failure,
       callback reentry and reset/deactivation without losing resident data.
+
+#### Consumer evidence on develop
+
+- **World queries and picking.** Ordinary sampled line, conservative voxel
+  bounds and radius overloads select the winning grid. Explicit resident
+  queries preserve independent blocker and avoidance coverage. Scan-cell
+  enumeration remains a resident broad phase. In `GridPhysicalCompositionTests`,
+  both blocker cache modes survive add-new/remove-old and callback reentry.
+  An occupied lower cell retains its identity across masking, failed duplicate
+  admission and reveal. Raw diagnostics still resolve it until reset or
+  deactivation. Exception recovery when a partition diagnostic throws during
+  world teardown remains tracked in [GF-Issue-022](issue-tracker.md#gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown).
+  A closed physical pick and a whole-cell visibility query now
+  share the precedence contract with the bounded contact and body proofs.
+  The visibility check can return the selected address's grid change stamp
+  under the same lock, allowing a consumer to compare its published map.
+- **Automatic navigation.** Trailblazer's `NavigationAutomaticSeamTests` builds
+  two sparse banks and two identically shaped, differently named layers at the
+  middle address. Only the walkable winning deck connects the banks. Immediate
+  and scheduled A* agree on cost and visit the named deck in both registration
+  orders. A spatial navigator commits each emitted guide position, moves from
+  bank to deck to bank and retains exactly one live ticket at every commit.
+  An unmapped sparse mask closes the crossing and stales the retained
+  guide. Removing the mask reveals the bridge and removing the bridge restores
+  the gap. A registration name binds against expected geometry and the live
+  generation. Deferred baseline recovery targets its own named map, so two
+  planar maps and a spatial map sharing geometry can all finish publication.
+  A spatial endpoint map ID filters endpoint candidates. Native
+  planar movement explicitly pins its map and layer for clearance and occupancy.
+- **Rays and portal clearance.** A fully buried grid leaves a straight
+  three-cell ray traversable. The upright body provider accepts one cell or a
+  pair of neighbors, so Trailblazer certifies the ray's actual legs and the
+  final suffix. Both acquisition and guide sampling succeed at the measured
+  work allowance and fail one probe below it. Start-prefix and destination-
+  suffix recovery still permit their designated outer edge when the host
+  rejoins from outside its spatial map. The host owns physical movement in
+  that exterior portion. A winning unmapped
+  hole in the required portion blocks the same route. At the shared boundary
+  a point agent can touch the surviving side, while a radius-1/4 body that
+  enters the masked neighbor fails. The radius-5/8 flank
+  fixture passes again when its missing flank is restored. A doorway between
+  rectangular cells of heights 3 and 1 with aligned floors stays traversable
+  in either direction after adding a buried registration. Once the actual
+  portal and body geometry prove clearance within those cells, stamped
+  whole-cell visibility checks establish their ownership. A winning unmapped
+  landing closes both direct headings and graph traversal. This unequal-height
+  control covers two adjacent cells. Extending the shorter side by another
+  cell already blocked the direct ray before inserting an underlay. The
+  three-cell positive control uses equal metrics.
+- **Stationary units.** A 3D navigator rechecks its physical cell at motion
+  commit. Adding a hole clears its previous ticket, materializing that address
+  registers the actor upstairs, and removing the layer restores the bank ticket.
+  A separately registered cell survives all three transitions. A grounded root
+  exactly at the feet samples the body side of the floor. Profile replacement
+  checks the winning map, the actual foot and the replacement footprint.
+- **Independent physics.** Gravitas' `MixedQueryCcdTests.ResidentCoverage.cs`
+  adds and removes an overlay around a live, stationary wall spanning both
+  lanes. Native and mixed membership refresh at the host's fixed-step barrier.
+  Rays hit at distance 2.5, mixed circle sweeps at distance 2, and a moving
+  continuous circle stops at X=-1 after one time-of-impact iteration. Discrete
+  contact fires once. Both the open and masked lane retain the full wall shape.
+- **Adapter handoff.** During the next GridForge-Unity DLL migration, update
+  both blocker component previews in `Build/Base` to
+  `GridTracer.Resident.GetCoveredVoxels`. Use `PickPhysicalCell` for an
+  effective world-point selection and keep explicit resident descriptor
+  inspection for hidden data. Sync and test both adapter packages at that time.
+
+#### Phase 2 verification environment
+
+The consumer work used GridForge `ceaac06d8f37`, Trailblazer `9aa968156cf7`
+and Gravitas `d74d8915f21b` plus the working changes in each checkout.
+Chronicler `0281469ecc40`, FixedMathSharp `8fdf889322f1` and SwiftCollections
+`4d22e574c8de` supplied the local dependencies. All six checkouts used
+`develop`. Windows source builds selected `UseLocalLsfStack=true`, global
+`DisableTransitiveProjectReferences=true` and serial MSBuild.
+
+GridForge built for netstandard2.1 and net10.0 in both configurations. Release
+and ReleaseLean each passed 1,625 tests with 10,229/10,229 lines,
+4,983/4,983 branches and 1,303/1,303 executable methods covered. Its Release
+DocFX build passed with warnings treated as errors. A separate reference
+comparison checked 54,630 physical picks and 446 budgeted whole-cell visibility
+queries in each variant. The warmed point picker allocated 0 B. Debug
+passed 1,622 tests.
+
+Trailblazer core passed 3,848 Release and 3,734 ReleaseLean tests. Both
+strict gates covered all 36,117 lines, 16,095 branches and 3,637 executable
+methods. Both source configurations built core and adapter for netstandard2.1
+and net10.0. The Release Trailblazer and Gravitas DocFX builds also completed
+with warnings treated as errors. The final consumer test directories loaded
+local GridForge DLLs with SHA-256 prefixes `82C5CDBD1AEA` (Release) and
+`DB49957BD752` (Lean). At this checkpoint, the temporary Trailblazer
+compatibility path passed 3,794 Release and 3,680 ReleaseLean tests against
+released packages. The pre-commit review below retired that path.
+
+Gravitas passed 8,580 Release and 8,503 ReleaseLean tests. Its strict coverage
+gate passed for both variants, covering 5,779 and 5,778 executable methods.
+Trailblazer.Gravitas passed 150 Release and 139 ReleaseLean tests and covered
+all 388 lines, 100 branches and 42 executable methods in both variants.
+The released-package adapter build on untouched Trailblazer `9aa968156cf7`
+already fails because Gravitas 2.0.1 lacks `PhysicsQueryScratch`,
+`PhysicsQueryBudget` and related types. The local stack supplies these APIs.
+Update develop CI's source pins when the provider changes land. Update both
+package references when compatible provider releases are available.
+
+For three overlapping registrations, ordinary line, bounds and radius queries
+returned three visible results in median 2.74–2.79, 1.50–1.51 and
+2.48–2.50 microseconds respectively. Their resident equivalents returned nine
+results in 1.93–1.97, 0.71–0.74 and 1.37–1.40 microseconds. These warmed
+measurements used 41 batches of 256 calls after 3,000 warmups, with tiering
+disabled and 0 B allocated per call. The benchmark loaded GridForge DLLs with
+SHA-256 prefixes `109B940C16B3` (Release) and `474878DD6051` (Lean).
+The exceptional-contact and mixed-witness
+signals remain in the [benchmark backlog](benchmark-signal-hardening-backlog.md)
+for separate evaluation.
+
+#### Phase 2 pre-commit review
+
+The Release net10.0 API audit counted public methods declared on exported
+types, excluding constructors, operators and property/event accessors.
+
+| API | GridForge 10.2.0 | Before review | After review |
+| --- | ---: | ---: | ---: |
+| Assembly-wide methods | 310 | 342 | 337 |
+| Top-level `GridTracer` methods | 30 | 36 | 32 |
+| Top-level `GridScanManager` methods | 28 | 32 | 28 |
+| Top-level radius overloads | 12 | 16 | 12 |
+| Explicit resident trace / radius overloads | 0 / 0 | 6 / 0 | 6 / 2 |
+
+The two ordinary radius names are `ScanRadius` and `ScanRadiusInto`.
+Vector type, result type and scratch select the overload. `Resident` on
+either query owner means every loaded registration matching the query,
+including hidden voxels. Sparse holes contribute no physical voxel.
+Both target frameworks retain every published scan and trace signature.
+The two additional top-level tracer methods prove upright and planar body
+coverage. [Choosing a radius scan](../api/guides/Scan-Cells-and-Query-Flow.md#choose-a-radius-scan)
+
+A closed point at the common corner of 32 congruent rectangular grids touched
+eight addresses per grid. The picker compared these prisms pairwise. Each
+indexed rectangular envelope already proves that the point lies in its grid.
+When the candidates share a lattice, the picker now ranks the registrations
+and resolves the lowest closed address once in the winning grid. Mixed
+lattices still use exact prism intersection. With 32 named unit-lattice
+registrations spanning (0,0,0) to (1,1,1), the Release median at
+(0.5,0.5,0.5) fell from 629–667 µs to 0.91 µs. At two registrations the same
+pick fell from 3.54–5.73 µs to 0.10 µs. The single-grid control was
+0.07 µs throughout. Each range covers two process medians in before/after/
+after/before order, 11 warmed batches per process with tiering disabled.
+All measured queries allocated 0 B. The exact-prism oracle passed 54,630
+picks and 446 visibility comparisons per package variant.
+
+Trailblazer develop now calls GridForge directly. The source build selects
+the local LSF stack. Its pinned 10.1.0 GridForge packages predate this API.
+An explicit spatial map ID restricts candidate discovery, and a strict
+zero-length route must still prove the body's footprint on the winning
+cells. Regressions cover a hidden center and a visible center with a masked
+flank. Planar controllers retain their explicit map and layer.
+
+GridForge returns the ticket allocated by an occupant add before publishing
+callbacks. A navigator can therefore retire the registration it actually
+acquired, even when a host replaces it at the same address. A restore that
+clears the old registration also clears the navigator's cached ownership.
+
+Both local source configurations built netstandard2.1 and net10.0. GridForge
+passed 1,628 tests in each. Trailblazer core passed 3,857 in Release and
+3,743 in ReleaseLean, and Trailblazer.Gravitas passed 150 and 139. All three
+assemblies passed their strict line, branch and executable-method coverage
+gates in both variants. Both consumer test projects loaded the provider's
+GridForge DLL (SHA-256 prefixes `2B33208BF62E` and `1F7550FA6715`).
+GridForge and Trailblazer both built DocFX with warnings treated as errors.
 
 ### Phase 3 — Validate And Close
 

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using FixedMathSharp;
+using FixedMathSharp.Geometry;
 using GridForge.Configuration;
 using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
@@ -25,17 +27,17 @@ public sealed class EffectiveTraceTests
             new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(2, 0, 0) });
         SwiftList<Voxel> cells = new SwiftList<Voxel>();
         GridTraceScratch scratch = new GridTraceScratch();
-        GridTracer.TraceEffectiveLineInto(world, Vector3d.Zero, farBank, cells, scratch);
+        GridTracer.TraceLineInto(world, Vector3d.Zero, farBank, cells, scratch);
         Assert.Equal(new[] { Vector3d.Zero, farBank }, cells.Select(cell => cell.WorldPosition));
 
         VoxelGrid bridge = Register(world, new GridConfiguration(gap, gap), "bridge", 10);
-        GridTracer.TraceEffectiveLineInto(world, Vector3d.Zero, farBank, cells, scratch);
+        GridTracer.TraceLineInto(world, Vector3d.Zero, farBank, cells, scratch);
         Assert.Equal(3, cells.Count);
         Assert.Equal(bridge.GridIndex, Assert.Single(cells, cell => cell.WorldPosition == gap).GridIndex);
         Assert.False(banks.TryGetVoxel(gap, out _));
 
         Assert.True(world.TryRemoveGrid(bridge.GridIndex));
-        GridTracer.TraceEffectiveLineInto(world, Vector3d.Zero, farBank, cells, scratch);
+        GridTracer.TraceLineInto(world, Vector3d.Zero, farBank, cells, scratch);
         Assert.Equal(new[] { Vector3d.Zero, farBank }, cells.Select(cell => cell.WorldPosition));
     }
 
@@ -67,9 +69,9 @@ public sealed class EffectiveTraceTests
         }
 
         int[] expected = hole ? new[] { 0, 2 } : new[] { 0, 1, 2 };
-        GridTracer.TraceEffectiveLineInto(world, start, end, results, scratch);
+        GridTracer.TraceLineInto(world, start, end, results, scratch);
         CheckWinners(layers[2], expected);
-        GridTracer.GetEffectiveCoveredVoxelsInto(world, start, end, results, scratch);
+        GridTracer.GetCoveredVoxelsInto(world, start, end, results, scratch);
         CheckWinners(layers[2], expected);
 
         GridTracer.Resident.GetCoveredVoxelsInto(world, start, end, results, scratch);
@@ -78,7 +80,7 @@ public sealed class EffectiveTraceTests
         Assert.Equal(hole ? 8 : 9, results.Count);
 
         Assert.True(world.TryRemoveGrid(layers[2].GridIndex));
-        GridTracer.GetEffectiveCoveredVoxelsInto(world, start, end, results, scratch);
+        GridTracer.GetCoveredVoxelsInto(world, start, end, results, scratch);
         CheckWinners(layers[1], new[] { 0, 1, 2 });
     }
 
@@ -98,13 +100,13 @@ public sealed class EffectiveTraceTests
         Vector3d point = new Vector3d((Fixed64)0.75m, Fixed64.Zero, Fixed64.Zero);
         SwiftList<Voxel> results = new SwiftList<Voxel>();
         GridTraceScratch scratch = new GridTraceScratch();
-        GridTracer.TraceEffectiveLineInto(world, point, point, results, scratch);
+        GridTracer.TraceLineInto(world, point, point, results, scratch);
         if (overlayPresent)
             Assert.Equal(overlay.GridIndex, Assert.Single(results).GridIndex);
         else
             Assert.Empty(results);
 
-        GridTracer.GetEffectiveCoveredVoxelsInto(world, point, point, results, scratch);
+        GridTracer.GetCoveredVoxelsInto(world, point, point, results, scratch);
         Assert.True(floor.TryGetVoxel(1, 0, 0, out Voxel upperAddress));
         Assert.Contains(upperAddress, results);
         Assert.Equal(overlayPresent ? 2 : 1, results.Count);
@@ -127,11 +129,22 @@ public sealed class EffectiveTraceTests
         SwiftList<Voxel> output = new SwiftList<Voxel> { existing };
         GridTraceScratch scratch = new GridTraceScratch();
         Assert.Throws<NotSupportedException>(() =>
-            GridTracer.GetEffectiveCoveredVoxelsInto(world, origin, origin, output, scratch));
+            GridTracer.GetCoveredVoxelsInto(world, origin, origin, output, scratch));
         Assert.Empty(output);
         Assert.Throws<NotSupportedException>(() =>
-            GridTracer.TraceEffectiveLineInto(world, origin, origin, output, scratch));
+            GridTracer.TraceLineInto(world, origin, origin, output, scratch));
         Assert.Empty(output);
+
+        Assert.Throws<NotSupportedException>(() => GridTracer.TraceLine(world, origin, origin).First());
+        Assert.Throws<NotSupportedException>(() => GridTracer.GetCoveredVoxels(world, origin, origin).First());
+        var occupant = new TestOccupant(origin);
+        Assert.True(floor.TryAddVoxelOccupant(existing, occupant));
+        var matches = new SwiftList<TestOccupant> { occupant };
+        bool called = false;
+        Assert.Throws<NotSupportedException>(() => GridScanManager.ScanRadiusInto(world, origin, Fixed64.One, matches,
+            occupantCondition: _ => called = true));
+        Assert.Empty(matches);
+        Assert.False(called);
 
         GridTracer.Resident.GetCoveredVoxelsInto(world, Vector3d.Zero, Vector3d.Zero, output, scratch);
         Assert.Equal(existing, Assert.Single(output));
@@ -149,7 +162,7 @@ public sealed class EffectiveTraceTests
         adjacent[axis] = Fixed64.One;
         Register(world, new GridConfiguration(adjacent, adjacent), "second", 1);
         SwiftList<Voxel> results = new SwiftList<Voxel>();
-        GridTracer.TraceEffectiveLineInto(world, Vector3d.Zero, adjacent, results, new GridTraceScratch());
+        GridTracer.TraceLineInto(world, Vector3d.Zero, adjacent, results, new GridTraceScratch());
         Assert.Equal(new[] { Vector3d.Zero, adjacent }, results.Select(v => v.WorldPosition));
     }
 
@@ -167,7 +180,7 @@ public sealed class EffectiveTraceTests
         Register(world, new GridConfiguration(adjacent, adjacent), "other", 0);
         SwiftList<Voxel> results = new SwiftList<Voxel>();
         GridTraceScratch scratch = new GridTraceScratch();
-        GridTracer.GetEffectiveCoveredVoxelsInto(world, Vector3d.Zero, Vector3d.Zero, results, scratch);
+        GridTracer.GetCoveredVoxelsInto(world, Vector3d.Zero, Vector3d.Zero, results, scratch);
         Assert.Equal(source.GridIndex, Assert.Single(results).GridIndex);
     }
 
@@ -182,7 +195,7 @@ public sealed class EffectiveTraceTests
         GridConfiguration unit = new GridConfiguration(Vector3d.Zero, Vector3d.Zero);
         Register(world, first ? tiny : unit, "first", 1);
         Register(world, first ? unit : tiny, "second", -1);
-        Assert.Throws<NotSupportedException>(() => GridTracer.TraceEffectiveLineInto(world, Vector3d.Zero,
+        Assert.Throws<NotSupportedException>(() => GridTracer.TraceLineInto(world, Vector3d.Zero,
             Vector3d.Zero, new SwiftList<Voxel>(), new GridTraceScratch()));
     }
 
@@ -200,11 +213,11 @@ public sealed class EffectiveTraceTests
         SwiftList<Voxel> effective = new SwiftList<Voxel>();
         GridTraceScratch scratch = new GridTraceScratch();
         GridTracer.TraceLineInto(world, start, Vector3d.Zero, resident, scratch, Fixed64.One);
-        GridTracer.TraceEffectiveLineInto(world, start, Vector3d.Zero, effective, scratch, Fixed64.One);
+        GridTracer.TraceLineInto(world, start, Vector3d.Zero, effective, scratch, Fixed64.One);
         Assert.Equal(Enumerable.Range(0, 7).Select(x => new Vector3d(x, 0, 0)), resident.Select(v => v.WorldPosition));
         Assert.Equal(resident.ToArray(), effective.ToArray());
 
-        GridTracer.TraceEffectiveLineInto(world, new Vector3d(50, 0, 0), new Vector3d(60, 0, 0), effective, scratch);
+        GridTracer.TraceLineInto(world, new Vector3d(50, 0, 0), new Vector3d(60, 0, 0), effective, scratch);
         Assert.Empty(effective);
     }
 
@@ -216,7 +229,7 @@ public sealed class EffectiveTraceTests
         Register(world, new GridConfiguration(Vector3d.Zero, start), "floor", 0);
         Register(world, new GridConfiguration(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse), "mask", 1);
         SwiftList<Voxel> results = new SwiftList<Voxel>();
-        GridTracer.TraceEffectiveLineInto(world, start, Vector3d.Zero, results, new GridTraceScratch(), (Fixed64)3);
+        GridTracer.TraceLineInto(world, start, Vector3d.Zero, results, new GridTraceScratch(), (Fixed64)3);
         Assert.Equal(new Vector3d(3, 0, 0), Assert.Single(results).WorldPosition);
     }
 
@@ -234,7 +247,7 @@ public sealed class EffectiveTraceTests
             topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)1024)), "coarse", 0);
 
         SwiftList<Voxel> results = new SwiftList<Voxel>();
-        GridTracer.GetEffectiveCoveredVoxelsInto(world, Vector3d.Zero, Vector3d.Zero, results, new GridTraceScratch());
+        GridTracer.GetCoveredVoxelsInto(world, Vector3d.Zero, Vector3d.Zero, results, new GridTraceScratch());
         Assert.Equal(origin.GridIndex, Assert.Single(results).GridIndex);
     }
 
@@ -250,7 +263,7 @@ public sealed class EffectiveTraceTests
         Register(world, first, "first", 0);
         VoxelGrid winner = Register(world, second, "second", 1);
         SwiftList<Voxel> output = new SwiftList<Voxel>();
-        GridTracer.GetEffectiveCoveredVoxelsInto(world, Vector3d.Zero, Vector3d.Zero, output, new GridTraceScratch());
+        GridTracer.GetCoveredVoxelsInto(world, Vector3d.Zero, Vector3d.Zero, output, new GridTraceScratch());
         Assert.Equal(winner.GridIndex, Assert.Single(output).GridIndex);
     }
 
@@ -263,7 +276,7 @@ public sealed class EffectiveTraceTests
         Register(world, tiny, "low", -1);
         VoxelGrid winner = Register(world, tiny, "high", 1);
         SwiftList<Voxel> output = new SwiftList<Voxel>();
-        GridTracer.TraceEffectiveLineInto(world, Vector3d.Zero, Vector3d.Zero, output, new GridTraceScratch());
+        GridTracer.TraceLineInto(world, Vector3d.Zero, Vector3d.Zero, output, new GridTraceScratch());
         Assert.Equal(winner.GridIndex, Assert.Single(output).GridIndex);
     }
 
@@ -275,7 +288,7 @@ public sealed class EffectiveTraceTests
         VoxelGrid source = Register(world, new GridConfiguration(Vector3d.Zero, end), "floor", 0);
         Register(world, new GridConfiguration(end, end), "overlay", 1);
         SwiftList<Voxel> output = new SwiftList<Voxel>();
-        GridTracer.TraceEffectiveLineInto(world, Vector3d.Zero, Vector3d.Zero, output, new GridTraceScratch());
+        GridTracer.TraceLineInto(world, Vector3d.Zero, Vector3d.Zero, output, new GridTraceScratch());
         Assert.Equal(source.GridIndex, Assert.Single(output).GridIndex);
     }
 
@@ -288,7 +301,7 @@ public sealed class EffectiveTraceTests
             topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.Quarter)), "fine", 0);
         Register(world, new GridConfiguration(Vector3d.Zero, Vector3d.Zero,
             topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)2)), "coarse", 0);
-        Assert.Throws<NotSupportedException>(() => GridTracer.GetEffectiveCoveredVoxelsInto(world, -halfCell, -halfCell,
+        Assert.Throws<NotSupportedException>(() => GridTracer.GetCoveredVoxelsInto(world, -halfCell, -halfCell,
             new SwiftList<Voxel>(), new GridTraceScratch()));
     }
 
@@ -306,7 +319,7 @@ public sealed class EffectiveTraceTests
             storageKind: GridStorageKind.Sparse), "coarse-hole", 1);
         SwiftList<TestOccupant> matches = new SwiftList<TestOccupant> { moved };
         Assert.Throws<NotSupportedException>(() =>
-            GridScanManager.ScanEffectiveRadiusInto(world, Vector3d.Zero, Fixed64.Zero, matches, new GridScanScratch()));
+            GridScanManager.ScanRadiusInto(world, Vector3d.Zero, Fixed64.Zero, matches, new GridScanScratch()));
         Assert.Empty(matches);
     }
 
@@ -318,15 +331,146 @@ public sealed class EffectiveTraceTests
         SwiftList<Voxel> results = new SwiftList<Voxel>();
         GridTraceScratch scratch = new GridTraceScratch();
         Vector3d p = Vector3d.Zero;
-        Assert.Throws<ArgumentNullException>(() => GridTracer.TraceEffectiveLineInto(world, p, p, null, scratch));
-        Assert.Throws<ArgumentNullException>(() => GridTracer.GetEffectiveCoveredVoxelsInto(world, p, p, results, null));
-        GridTracer.GetEffectiveCoveredVoxelsInto(world, p, p, results, scratch);
+        Assert.Throws<ArgumentNullException>(() => GridTracer.TraceLineInto(world, p, p, null, scratch));
+        Assert.Throws<ArgumentNullException>(() => GridTracer.GetCoveredVoxelsInto(world, p, p, results, scratch: null));
+        GridTracer.GetCoveredVoxelsInto(world, p, p, results, scratch);
         Assert.Equal(grid.GridIndex, Assert.Single(results).GridIndex);
-        GridTracer.TraceEffectiveLineInto(null, p, p, results, scratch);
+        GridTracer.TraceLineInto(null, p, p, results, scratch);
         Assert.Empty(results);
         world.Reset(deactivate: true);
-        GridTracer.GetEffectiveCoveredVoxelsInto(world, p, p, results, scratch);
+        GridTracer.GetCoveredVoxelsInto(world, p, p, results, scratch);
         Assert.Empty(results);
+    }
+
+    [Fact]
+    public void OrdinarySampledOverloads_GroupByWinningOwnerAndKeepResidentAccess()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        Vector3d end = new Vector3d(2, 0, 0);
+        VoxelGrid floor = Register(world, new GridConfiguration(Vector3d.Zero, end), "floor", 0);
+        var beforeOverlay = GridTracer.TraceLine(world, Vector3d.Zero, end);
+        VoxelGrid bridge = Register(world, new GridConfiguration(Vector3d.Right, Vector3d.Right), "bridge", 1);
+        var scratch = new GridTraceScratch();
+        var cells = new SwiftList<Voxel>();
+        Vector2d end2 = new Vector2d(2, 0);
+        FixedBoundArea area = FixedBoundArea.FromMinMax(Vector2d.Zero, end2);
+        void CheckCells() => Assert.Equal(new[] { floor.GridIndex, bridge.GridIndex, floor.GridIndex },
+            cells.OrderBy(v => v.WorldPosition.X).Select(v => v.GridIndex));
+        void CheckGroups(IEnumerable<GridVoxelSet> grouped)
+        {
+            Assert.Collection(grouped,
+                first =>
+                {
+                    Assert.Same(floor, first.Grid);
+                    Assert.Equal(new[] { Vector3d.Zero, end }, first.Voxels.Select(v => v.WorldPosition));
+                },
+                second =>
+                {
+                    Assert.Same(bridge, second.Grid);
+                    Assert.Equal(bridge.GridIndex, Assert.Single(second.Voxels).GridIndex);
+                });
+        }
+
+        CheckGroups(beforeOverlay);
+        CheckGroups(GridTracer.TraceLine(world, Vector2d.Zero, end2));
+        CheckGroups(GridTracer.GetCoveredVoxels(world, Vector3d.Zero, end));
+        CheckGroups(GridTracer.GetCoveredVoxels(world, Vector2d.Zero, end2));
+        CheckGroups(GridTracer.GetCoveredVoxels(world, area));
+        GridTracer.TraceLineInto(world, Vector3d.Zero, end, cells);
+        CheckCells();
+        GridTracer.TraceLineInto(world, Vector3d.Zero, end, cells, scratch);
+        CheckCells();
+        GridTracer.TraceLineInto(world, Vector2d.Zero, end2, cells);
+        CheckCells();
+        GridTracer.TraceLineInto(world, Vector2d.Zero, end2, cells, scratch);
+        CheckCells();
+        GridTracer.GetCoveredVoxelsInto(world, Vector3d.Zero, end, cells);
+        CheckCells();
+        GridTracer.GetCoveredVoxelsInto(world, Vector3d.Zero, end, cells, scratch);
+        CheckCells();
+        GridTracer.GetCoveredVoxelsInto(world, Vector2d.Zero, end2, cells);
+        CheckCells();
+        GridTracer.GetCoveredVoxelsInto(world, Vector2d.Zero, end2, cells, scratch);
+        CheckCells();
+        GridTracer.GetCoveredVoxelsInto(world, area, cells);
+        CheckCells();
+        GridTracer.GetCoveredVoxelsInto(world, area, cells, scratch);
+        CheckCells();
+
+        Assert.Equal(new[] { 3, 1 }, GridTracer.Resident.GetCoveredVoxels(world, Vector2d.Zero, end2)
+            .Select(group => group.Voxels.Count));
+    }
+
+    [Fact]
+    public void AllRadiusOverloads_FilterVisibleRegistrationsBeforeCallingPredicates()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        GridConfiguration cell = new GridConfiguration(Vector3d.Zero, Vector3d.Zero);
+        VoxelGrid floor = Register(world, cell, "floor", 0);
+        VoxelGrid mask = Register(world, cell, "mask", 1);
+        var hidden = new TestOccupant(Vector3d.Zero, 1);
+        var visible = new TestOccupant(Vector3d.Zero, 2);
+        Assert.True(floor.TryAddVoxelOccupant(hidden));
+        Assert.True(mask.TryAddVoxelOccupant(visible));
+        var scratch = new GridScanScratch();
+        var typed = new SwiftList<TestOccupant>();
+        var untyped = new SwiftList<IVoxelOccupant>();
+        bool IsVisible(IVoxelOccupant occupant)
+        {
+            Assert.Same(visible, occupant);
+            return true;
+        }
+        bool InGroup(byte id)
+        {
+            Assert.Equal(visible.OccupantGroupId, id);
+            return true;
+        }
+
+        Assert.Same(visible, Assert.Single(GridScanManager.ScanRadius(world, Vector3d.Zero, Fixed64.One, IsVisible, InGroup)));
+        Assert.Same(visible, Assert.Single(GridScanManager.ScanRadius(world, Vector2d.Zero, Fixed64.One, default, IsVisible, InGroup)));
+        Assert.Same(visible, Assert.Single(GridScanManager.ScanRadius<TestOccupant>(world, Vector3d.Zero, Fixed64.One, IsVisible, InGroup)));
+        Assert.Same(visible, Assert.Single(GridScanManager.ScanRadius<TestOccupant>(world, Vector2d.Zero, Fixed64.One, default, IsVisible, InGroup)));
+        GridScanManager.ScanRadiusInto(world, Vector3d.Zero, Fixed64.One, untyped, IsVisible, InGroup);
+        Assert.Same(visible, Assert.Single(untyped));
+        GridScanManager.ScanRadiusInto(world, Vector3d.Zero, Fixed64.One, untyped, scratch, IsVisible, InGroup);
+        Assert.Same(visible, Assert.Single(untyped));
+        GridScanManager.ScanRadiusInto(world, Vector2d.Zero, Fixed64.One, untyped, default(Fixed64), IsVisible, InGroup);
+        Assert.Same(visible, Assert.Single(untyped));
+        GridScanManager.ScanRadiusInto(world, Vector2d.Zero, Fixed64.One, untyped, scratch, default, IsVisible, InGroup);
+        Assert.Same(visible, Assert.Single(untyped));
+        GridScanManager.ScanRadiusInto(world, Vector3d.Zero, Fixed64.One, typed, IsVisible, InGroup);
+        Assert.Same(visible, Assert.Single(typed));
+        GridScanManager.ScanRadiusInto(world, Vector3d.Zero, Fixed64.One, typed, scratch, IsVisible, InGroup);
+        Assert.Same(visible, Assert.Single(typed));
+        GridScanManager.ScanRadiusInto(world, Vector2d.Zero, Fixed64.One, typed, default(Fixed64), IsVisible, InGroup);
+        Assert.Same(visible, Assert.Single(typed));
+        GridScanManager.ScanRadiusInto(world, Vector2d.Zero, Fixed64.One, typed, scratch, default, IsVisible, InGroup);
+        Assert.Same(visible, Assert.Single(typed));
+        GridScanManager.Resident.ScanRadiusInto(world, Vector2d.Zero, Fixed64.One, typed, scratch);
+        Assert.Equal(new[] { hidden, visible }, typed);
+    }
+
+    [Fact]
+    public void ResidentTraversal_NullOrInactiveWorldClearsResults()
+    {
+        using GridWorld inactive = GridWorldTestFactory.CreateWorld();
+        VoxelGrid grid = Register(inactive, new GridConfiguration(Vector3d.Zero, Vector3d.Zero), "cell", 0);
+        Assert.True(grid.TryGetVoxel(Vector3d.Zero, out Voxel existing));
+        var cells = new SwiftList<Voxel>();
+        var scratch = new GridTraceScratch();
+        Vector3d p = Vector3d.Zero;
+        inactive.Reset(deactivate: true);
+        foreach (GridWorld world in new GridWorld[] { null, inactive })
+        {
+            Assert.Empty(GridTracer.Resident.TraceLine(world, p, p));
+            Assert.Empty(GridTracer.Resident.GetCoveredVoxels(world, p, p));
+            cells.Add(existing);
+            GridTracer.Resident.TraceLineInto(world, p, p, cells, scratch);
+            Assert.Empty(cells);
+            cells.Add(existing);
+            GridTracer.Resident.GetCoveredVoxelsInto(world, p, p, cells, scratch);
+            Assert.Empty(cells);
+        }
     }
 
     private static VoxelGrid Register(GridWorld world, GridConfiguration config, string name, int priority,

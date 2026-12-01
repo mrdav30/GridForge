@@ -65,14 +65,14 @@ public sealed class GridScanCoverageOrderTests
         {
             GridTracer.GetCoveredScanCellsInto(world, queryMin, queryMax, cells, scratch);
             Assert.Equal(expectedCells, cells.Select(cell => (cell.GridIndex, cell.CellKey)));
-            GridScanManager.ScanRadiusInto(world, Vector3d.Zero, (Fixed64)20, occupants, scratch);
+            GridScanManager.Resident.ScanRadiusInto(world, Vector3d.Zero, (Fixed64)20, occupants, scratch);
             Assert.Equal(expectedOccupants, occupants);
 
             // Reusing the same scratch must not retain prior candidates or results.
             Vector3d outside = new Vector3d(100, 100, 100);
             GridTracer.GetCoveredScanCellsInto(world, outside, outside, cells, scratch);
             Assert.Empty(cells);
-            GridScanManager.ScanRadiusInto(world, outside, Fixed64.One, occupants, scratch);
+            GridScanManager.Resident.ScanRadiusInto(world, outside, Fixed64.One, occupants, scratch);
             Assert.Empty(occupants);
         }
     }
@@ -110,9 +110,11 @@ public sealed class GridScanCoverageOrderTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ScanRadiusInto_ShouldObserveRegistrationIntoLaterInitiallyEmptyCandidate(bool useScratch)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ScanRadiusInto_ShouldObserveVisibleRegistrationIntoLaterInitiallyEmptyCandidate(bool useScratch, bool hidden)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelGrid grid = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, new Vector3d(1, 0, 0), scanCellSize: 1);
@@ -121,6 +123,11 @@ public sealed class GridScanCoverageOrderTests
         Assert.True(grid.TryAddVoxelOccupant(new VoxelIndex(0, 0, 0), first));
         Assert.True(grid.TryGetScanCell(new VoxelIndex(1, 0, 0), out ScanCell laterCell));
         Assert.False(laterCell.IsOccupied);
+        if (hidden)
+        {
+            var mask = new GridConfiguration(Vector3d.Right, Vector3d.Right, storageKind: GridStorageKind.Sparse);
+            Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(mask, "mask", 1), out _));
+        }
         SwiftList<TestOccupant> results = new SwiftList<TestOccupant>();
         SwiftList<IVoxelOccupant> filtered = new SwiftList<IVoxelOccupant>();
         Func<IVoxelOccupant, bool> filter = occupant =>
@@ -140,8 +147,8 @@ public sealed class GridScanCoverageOrderTests
             GridScanManager.ScanRadiusInto(world, Vector3d.Zero, (Fixed64)2, results, filter);
 
         Assert.True(laterCell.IsOccupied);
-        Assert.Equal(new[] { first, later }, results);
-        Assert.Equal(new IVoxelOccupant[] { first, later }, filtered);
+        Assert.Equal(hidden ? new[] { first } : new[] { first, later }, results);
+        Assert.Equal(hidden ? new IVoxelOccupant[] { first } : new IVoxelOccupant[] { first, later }, filtered);
     }
 
     private static VoxelGrid AddCoverageGrid(

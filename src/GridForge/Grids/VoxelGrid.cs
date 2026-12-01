@@ -635,7 +635,7 @@ public class VoxelGrid
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool IsVoxelIndexInBounds(int x, int y, int z) =>
+    internal bool IsVoxelIndexInBounds(int x, int y, int z) =>
          (uint)x < (uint)Width
       && (uint)y < (uint)Height
       && (uint)z < (uint)Length;

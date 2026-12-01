@@ -17,10 +17,10 @@ using SwiftCollections.Pool;
 namespace GridForge.Grids;
 
 /// <summary>
-/// Provides efficient querying methods for retrieving occupants within a grid.
-/// Handles spatial lookups for voxels, filtering by occupant type, and fetching occupants using unique tickets.
+/// Finds occupants by radius, voxel, or registration ticket. Ordinary radius scans
+/// use visible registrations. Use <see cref="Resident"/> to include hidden grid layers.
 /// </summary>
-public static class GridScanManager
+public static partial class GridScanManager
 {
     #region Scan Methods
 
@@ -33,8 +33,9 @@ public static class GridScanManager
     /// <param name="occupantCondition">Optional occupant predicate. Null accepts every occupant that passes the other filters.</param>
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <returns>A lazy sequence of matching occupant references. Null or inactive worlds yield no results. Consume it before mutating the world.</returns>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Enumeration materializes matches into a temporary pooled list before the first yield, then releases that list when enumeration completes or is disposed. Predicate exceptions propagate after cleanup. Copy references if needed; do not retain pooled storage.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Enumeration materializes matches into a temporary pooled list before the first yield, then releases that list when enumeration completes or is disposed. Predicate exceptions propagate after cleanup. Copy references if needed; do not retain pooled storage.
     /// </remarks>
+    /// <exception cref="NotSupportedException">Enumeration requires unsupported cell composition.</exception>
     public static IEnumerable<IVoxelOccupant> ScanRadius(
         GridWorld world,
         Vector3d position,
@@ -45,7 +46,7 @@ public static class GridScanManager
         if (world == null || !world.IsActive)
             return Enumerable.Empty<IVoxelOccupant>();
 
-        return ScanRadiusIterator(world, position, radius, occupantCondition, groupCondition);
+        return ScanRadiusIterator(world, position, radius, planar: false, occupantCondition, groupCondition);
     }
 
     /// <summary>
@@ -58,8 +59,9 @@ public static class GridScanManager
     /// <param name="occupantCondition">Optional occupant predicate. Null accepts every occupant that passes the other filters.</param>
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <returns>A lazy sequence of matching occupant references. Null or inactive worlds yield no results. Consume it before mutating the world.</returns>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Enumeration materializes matches into a temporary pooled list before the first yield, then releases that list when enumeration completes or is disposed. Predicate exceptions propagate after cleanup. Copy references if needed; do not retain pooled storage.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Enumeration materializes matches into a temporary pooled list before the first yield, then releases that list when enumeration completes or is disposed. Predicate exceptions propagate after cleanup. Copy references if needed; do not retain pooled storage.
     /// </remarks>
+    /// <exception cref="NotSupportedException">Enumeration requires unsupported cell composition.</exception>
     public static IEnumerable<IVoxelOccupant> ScanRadius(
         GridWorld world,
         Vector2d position,
@@ -71,7 +73,7 @@ public static class GridScanManager
         if (world == null || !world.IsActive)
             return Enumerable.Empty<IVoxelOccupant>();
 
-        return ScanRadius2dIterator(world, position, radius, layerY, occupantCondition, groupCondition);
+        return ScanRadiusIterator(world, GridPlane2d.ToWorld(position, layerY), radius, planar: true, occupantCondition, groupCondition);
     }
 
     /// <summary>
@@ -84,8 +86,9 @@ public static class GridScanManager
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <typeparam name="T">The occupant type to include; assignable implementations are accepted.</typeparam>
     /// <returns>A lazy sequence of matching occupant references. Null or inactive worlds yield no results. Consume it before mutating the world.</returns>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Enumeration materializes matches into a temporary pooled list before the first yield, then releases that list when enumeration completes or is disposed. Predicate exceptions propagate after cleanup. Copy references if needed; do not retain pooled storage.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Enumeration materializes matches into a temporary pooled list before the first yield, then releases that list when enumeration completes or is disposed. Predicate exceptions propagate after cleanup. Copy references if needed; do not retain pooled storage.
     /// </remarks>
+    /// <exception cref="NotSupportedException">Enumeration requires unsupported cell composition.</exception>
     public static IEnumerable<T> ScanRadius<T>(
         GridWorld world,
         Vector3d position,
@@ -107,8 +110,9 @@ public static class GridScanManager
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <typeparam name="T">The occupant type to include; assignable implementations are accepted.</typeparam>
     /// <returns>A lazy sequence of matching occupant references. Null or inactive worlds yield no results. Consume it before mutating the world.</returns>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Enumeration materializes matches into a temporary pooled list before the first yield, then releases that list when enumeration completes or is disposed. Predicate exceptions propagate after cleanup. Copy references if needed; do not retain pooled storage.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Enumeration materializes matches into a temporary pooled list before the first yield, then releases that list when enumeration completes or is disposed. Predicate exceptions propagate after cleanup. Copy references if needed; do not retain pooled storage.
     /// </remarks>
+    /// <exception cref="NotSupportedException">Enumeration requires unsupported cell composition.</exception>
     public static IEnumerable<T> ScanRadius<T>(
         GridWorld world,
         Vector2d position,
@@ -130,24 +134,17 @@ public static class GridScanManager
     /// <param name="occupantCondition">Optional occupant predicate. Null accepts every occupant that passes the other filters.</param>
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/> is null.</exception>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The scan requires unsupported cell composition. Results remain empty.</exception>
     public static void ScanRadiusInto(
         GridWorld world,
         Vector3d position,
         Fixed64 radius,
         SwiftList<IVoxelOccupant> results,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null)
-    {
-        ChronicleGuard.ThrowIfNull(results, nameof(results));
-
-        results.Clear();
-        if (world == null || !world.IsActive)
-            return;
-
-        AddRadiusOccupantsTo(world, position, radius, results, occupantCondition, groupCondition);
-    }
+        Func<byte, bool>? groupCondition = null) =>
+        ScanRadiusWithPooledScratch(world, position, radius, results, false, occupantCondition, groupCondition);
 
     /// <summary>
     /// Clears and fills caller-owned storage with occupants within a 2D XZ radius on the supplied world Y layer.
@@ -160,8 +157,9 @@ public static class GridScanManager
     /// <param name="occupantCondition">Optional occupant predicate. Null accepts every occupant that passes the other filters.</param>
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/> is null.</exception>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The scan requires unsupported cell composition. Results remain empty.</exception>
     public static void ScanRadiusInto(
         GridWorld world,
         Vector2d position,
@@ -169,16 +167,8 @@ public static class GridScanManager
         SwiftList<IVoxelOccupant> results,
         Fixed64 layerY = default,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null)
-    {
-        ChronicleGuard.ThrowIfNull(results, nameof(results));
-
-        results.Clear();
-        if (world == null || !world.IsActive)
-            return;
-
-        AddRadiusOccupants2dTo(world, position, radius, layerY, results, occupantCondition, groupCondition);
-    }
+        Func<byte, bool>? groupCondition = null) =>
+        ScanRadiusWithPooledScratch(world, GridPlane2d.ToWorld(position, layerY), radius, results, true, occupantCondition, groupCondition);
 
     /// <summary>
     /// Clears and fills caller-owned storage using caller-owned scratch collections.
@@ -191,8 +181,9 @@ public static class GridScanManager
     /// <param name="occupantCondition">Optional occupant predicate. Null accepts every occupant that passes the other filters.</param>
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/>, <paramref name="scratch"/> is null.</exception>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The scan requires unsupported cell composition. Results remain empty.</exception>
     public static void ScanRadiusInto(
         GridWorld world,
         Vector3d position,
@@ -200,17 +191,8 @@ public static class GridScanManager
         SwiftList<IVoxelOccupant> results,
         GridScanScratch scratch,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null)
-    {
-        ChronicleGuard.ThrowIfNull(results, nameof(results));
-        ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
-
-        results.Clear();
-        if (world == null || !world.IsActive)
-            return;
-
-        AddRadiusOccupantsTo(world, position, radius, results, scratch, occupantCondition, groupCondition);
-    }
+        Func<byte, bool>? groupCondition = null) =>
+        ScanRadiusCore(world, position, radius, results, scratch, planar: false, effective: true, occupantCondition, groupCondition);
 
     /// <summary>
     /// Clears and fills caller-owned storage using caller-owned scratch collections for a 2D XZ radius.
@@ -224,8 +206,9 @@ public static class GridScanManager
     /// <param name="occupantCondition">Optional occupant predicate. Null accepts every occupant that passes the other filters.</param>
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/>, <paramref name="scratch"/> is null.</exception>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The scan requires unsupported cell composition. Results remain empty.</exception>
     public static void ScanRadiusInto(
         GridWorld world,
         Vector2d position,
@@ -234,17 +217,8 @@ public static class GridScanManager
         GridScanScratch scratch,
         Fixed64 layerY = default,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null)
-    {
-        ChronicleGuard.ThrowIfNull(results, nameof(results));
-        ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
-
-        results.Clear();
-        if (world == null || !world.IsActive)
-            return;
-
-        AddRadiusOccupants2dTo(world, position, radius, layerY, results, scratch, occupantCondition, groupCondition);
-    }
+        Func<byte, bool>? groupCondition = null) =>
+        ScanRadiusCore(world, GridPlane2d.ToWorld(position, layerY), radius, results, scratch, planar: true, effective: true, occupantCondition, groupCondition);
 
     /// <summary>
     /// Clears and fills caller-owned storage with typed occupants within the supplied radius.
@@ -257,24 +231,17 @@ public static class GridScanManager
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <typeparam name="T">The occupant type to include; assignable implementations are accepted.</typeparam>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/> is null.</exception>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The scan requires unsupported cell composition. Results remain empty.</exception>
     public static void ScanRadiusInto<T>(
         GridWorld world,
         Vector3d position,
         Fixed64 radius,
         SwiftList<T> results,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant
-    {
-        ChronicleGuard.ThrowIfNull(results, nameof(results));
-
-        results.Clear();
-        if (world == null || !world.IsActive)
-            return;
-
-        AddRadiusOccupantsTo(world, position, radius, results, occupantCondition, groupCondition);
-    }
+        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant =>
+        ScanRadiusWithPooledScratch(world, position, radius, results, false, occupantCondition, groupCondition);
 
     /// <summary>
     /// Clears and fills caller-owned typed storage with occupants within a 2D XZ radius on the supplied world Y layer.
@@ -288,8 +255,9 @@ public static class GridScanManager
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <typeparam name="T">The occupant type to include; assignable implementations are accepted.</typeparam>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/> is null.</exception>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The scan requires unsupported cell composition. Results remain empty.</exception>
     public static void ScanRadiusInto<T>(
         GridWorld world,
         Vector2d position,
@@ -297,16 +265,8 @@ public static class GridScanManager
         SwiftList<T> results,
         Fixed64 layerY = default,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant
-    {
-        ChronicleGuard.ThrowIfNull(results, nameof(results));
-
-        results.Clear();
-        if (world == null || !world.IsActive)
-            return;
-
-        AddRadiusOccupants2dTo(world, position, radius, layerY, results, occupantCondition, groupCondition);
-    }
+        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant =>
+        ScanRadiusWithPooledScratch(world, GridPlane2d.ToWorld(position, layerY), radius, results, true, occupantCondition, groupCondition);
 
     /// <summary>
     /// Clears and fills caller-owned typed storage using caller-owned scratch collections.
@@ -320,8 +280,9 @@ public static class GridScanManager
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <typeparam name="T">The occupant type to include; assignable implementations are accepted.</typeparam>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/>, <paramref name="scratch"/> is null.</exception>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The scan requires unsupported cell composition. Results remain empty.</exception>
     public static void ScanRadiusInto<T>(
         GridWorld world,
         Vector3d position,
@@ -329,17 +290,8 @@ public static class GridScanManager
         SwiftList<T> results,
         GridScanScratch scratch,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant
-    {
-        ChronicleGuard.ThrowIfNull(results, nameof(results));
-        ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
-
-        results.Clear();
-        if (world == null || !world.IsActive)
-            return;
-
-        AddRadiusOccupantsTo(world, position, radius, results, scratch, occupantCondition, groupCondition);
-    }
+        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant =>
+        ScanRadiusCore(world, position, radius, results, scratch, planar: false, effective: true, occupantCondition, groupCondition);
 
     /// <summary>
     /// Clears and fills caller-owned typed storage using caller-owned scratch collections for a 2D XZ radius.
@@ -354,8 +306,9 @@ public static class GridScanManager
     /// <param name="groupCondition">Optional group-ID predicate. Null accepts every group.</param>
     /// <typeparam name="T">The occupant type to include; assignable implementations are accepted.</typeparam>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/>, <paramref name="scratch"/> is null.</exception>
-    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once.Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
+    /// <remarks>The radius is squared without a sign check: negative radii currently use their magnitude for distance filtering. Broad-phase bounds use the signed radius. Prefer nonnegative radii and representable coordinate/radius arithmetic. Results follow grid/scan-cell/bucket traversal order; no distance sort or global occupant deduplication is promised. One occupant registered in multiple voxels may appear more than once. Predicate exceptions propagate. Matches already appended remain in caller storage; the operation does not roll them back.
     /// </remarks>
+    /// <exception cref="NotSupportedException">The scan requires unsupported cell composition. Results remain empty.</exception>
     public static void ScanRadiusInto<T>(
         GridWorld world,
         Vector2d position,
@@ -364,45 +317,27 @@ public static class GridScanManager
         GridScanScratch scratch,
         Fixed64 layerY = default,
         Func<IVoxelOccupant, bool>? occupantCondition = null,
-        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant
+        Func<byte, bool>? groupCondition = null) where T : IVoxelOccupant =>
+        ScanRadiusCore(world, GridPlane2d.ToWorld(position, layerY), radius, results, scratch, planar: true, effective: true, occupantCondition, groupCondition);
+
+    private static void ScanRadiusWithPooledScratch<T>(GridWorld world, Vector3d center, Fixed64 radius,
+        SwiftList<T> results, bool planar, Func<IVoxelOccupant, bool>? occupantCondition,
+        Func<byte, bool>? groupCondition) where T : IVoxelOccupant
     {
-        ChronicleGuard.ThrowIfNull(results, nameof(results));
-        ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
-
-        results.Clear();
-        if (world == null || !world.IsActive)
-            return;
-
-        AddRadiusOccupants2dTo(world, position, radius, layerY, results, scratch, occupantCondition, groupCondition);
+        GridScanScratch scratch = Pools.ScanScratchPool.Rent();
+        try
+        {
+            ScanRadiusCore(world, center, radius, results, scratch, planar, effective: true, occupantCondition, groupCondition);
+        }
+        finally
+        {
+            Pools.ScanScratchPool.Release(scratch);
+        }
     }
 
-    /// <summary>Collects typed occupants registered on effective cells in a world-space radius.</summary>
-    /// <param name="world">The owning world.</param>
-    /// <param name="position">Center of the search.</param>
-    /// <param name="radius">Search radius in world units.</param>
-    /// <param name="results">Cleared before the scan. Use IVoxelOccupant to include every type.</param>
-    /// <param name="scratch">Caller-owned reusable storage, exclusive for this call.</param>
-    /// <typeparam name="T">Occupant type to collect.</typeparam>
-    /// <exception cref="NotSupportedException">The search requires unsupported cell composition. Results remain empty.</exception>
-    public static void ScanEffectiveRadiusInto<T>(GridWorld world, Vector3d position, Fixed64 radius,
-        SwiftList<T> results, GridScanScratch scratch) where T : IVoxelOccupant =>
-        ScanEffectiveRadiusCore(world, position, radius, results, scratch, planar: false);
-
-    /// <summary>Collects typed occupants registered on effective cells within an XZ radius on the selected Y layer.</summary>
-    /// <param name="world">The owning world.</param>
-    /// <param name="position">Center in world XZ coordinates.</param>
-    /// <param name="radius">Search radius in world units.</param>
-    /// <param name="results">Cleared before the scan. Use IVoxelOccupant to include every type.</param>
-    /// <param name="scratch">Caller-owned reusable storage, exclusive for this call.</param>
-    /// <param name="layerY">World Y coordinate of the layer.</param>
-    /// <typeparam name="T">Occupant type to collect.</typeparam>
-    /// <exception cref="NotSupportedException">The search requires unsupported cell composition. Results remain empty.</exception>
-    public static void ScanEffectiveRadiusInto<T>(GridWorld world, Vector2d position, Fixed64 radius,
-        SwiftList<T> results, GridScanScratch scratch, Fixed64 layerY = default) where T : IVoxelOccupant =>
-        ScanEffectiveRadiusCore(world, GridPlane2d.ToWorld(position, layerY), radius, results, scratch, planar: true);
-
-    private static void ScanEffectiveRadiusCore<T>(GridWorld world, Vector3d center, Fixed64 radius,
-        SwiftList<T> results, GridScanScratch scratch, bool planar) where T : IVoxelOccupant
+    private static void ScanRadiusCore<T>(GridWorld world, Vector3d center, Fixed64 radius,
+        SwiftList<T> results, GridScanScratch scratch, bool planar, bool effective,
+        Func<IVoxelOccupant, bool>? occupantCondition, Func<byte, bool>? groupCondition) where T : IVoxelOccupant
     {
         ChronicleGuard.ThrowIfNull(results, nameof(results));
         ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
@@ -417,25 +352,31 @@ public static class GridScanManager
 
         // A registration elsewhere in a touched scan cell may have moved inside the
         // radius. Determine visibility by its registered voxel before reading host positions.
-        SwiftHashSet<WorldVoxelIndex>? hidden = null;
-        if (world.ActiveGrids.Count > 1)
+        bool checkVisibility = effective && world.ActiveGrids.Count > 1;
+        Vector3d min = Vector3d.Min(first, second);
+        Vector3d max = Vector3d.Max(first, second);
+        bool composed = false;
+        long admittedGeneration = ScanCell.LatestOccupantGeneration;
+        if (checkVisibility)
         {
-            Vector3d min = Vector3d.Min(first, second);
-            Vector3d max = Vector3d.Max(first, second);
-            bool composed = world.CollectCellCompositionCandidates(min, max, scratch.CandidateGrids, sampled: true);
+            composed = world.CollectCellCompositionCandidates(min, max, scratch.CandidateGrids, sampled: true);
             foreach (ScanCell cell in scratch.ScanCells)
                 cell.CollectHiddenRegistrations(world, min, max, composed, scratch, planar, center.Y);
-            hidden = scratch.HiddenRegistrations;
         }
 
         Fixed64 squaredRadius = radius * radius;
         foreach (ScanCell cell in scratch.ScanCells)
         {
+            // A host predicate or position getter can populate a later scan cell after admission.
+            if (checkVisibility && ScanCell.LatestOccupantGeneration != admittedGeneration)
+                cell.CollectHiddenRegistrations(world, min, max, composed, scratch, planar, center.Y);
+
+            SwiftHashSet<WorldVoxelIndex>? hidden = scratch.HiddenRegistrations;
             if (planar)
                 cell.AddTypedOccupantsWithinRadius2dTo<T>(results, center, GetScanCellLocalLayerY(world, cell, center.Y), squaredRadius,
-                    hidden: hidden);
+                    occupantCondition, groupCondition, hidden);
             else
-                cell.AddTypedOccupantsWithinRadiusTo<T>(results, center, squaredRadius, hidden: hidden);
+                cell.AddTypedOccupantsWithinRadiusTo<T>(results, center, squaredRadius, occupantCondition, groupCondition, hidden);
         }
     }
 
@@ -722,6 +663,7 @@ public static class GridScanManager
         GridWorld world,
         Vector3d position,
         Fixed64 radius,
+        bool planar,
         Func<IVoxelOccupant, bool>? occupantCondition,
         Func<byte, bool>? groupCondition)
     {
@@ -729,7 +671,7 @@ public static class GridScanManager
 
         try
         {
-            ScanRadiusInto(world, position, radius, results, occupantCondition, groupCondition);
+            ScanRadiusWithPooledScratch(world, position, radius, results, planar, occupantCondition, groupCondition);
 
             foreach (IVoxelOccupant result in results)
             {
@@ -739,275 +681,6 @@ public static class GridScanManager
         finally
         {
             SwiftListPool<IVoxelOccupant>.Shared.Release(results);
-        }
-    }
-
-    private static IEnumerable<IVoxelOccupant> ScanRadius2dIterator(
-        GridWorld world,
-        Vector2d position,
-        Fixed64 radius,
-        Fixed64 layerY,
-        Func<IVoxelOccupant, bool>? occupantCondition,
-        Func<byte, bool>? groupCondition)
-    {
-        SwiftList<IVoxelOccupant> results = SwiftListPool<IVoxelOccupant>.Shared.Rent();
-
-        try
-        {
-            ScanRadiusInto(world, position, radius, results, layerY, occupantCondition, groupCondition);
-
-            foreach (IVoxelOccupant result in results)
-            {
-                yield return result;
-            }
-        }
-        finally
-        {
-            SwiftListPool<IVoxelOccupant>.Shared.Release(results);
-        }
-    }
-
-    private static void AddRadiusOccupantsTo(
-        GridWorld world,
-        Vector3d position,
-        Fixed64 radius,
-        SwiftList<IVoxelOccupant> results,
-        Func<IVoxelOccupant, bool>? occupantCondition,
-        Func<byte, bool>? groupCondition)
-    {
-        Fixed64 squaredRadius = radius * radius;
-        Vector3d boundsMin = position - radius;
-        Vector3d boundsMax = position + radius;
-        SwiftList<ScanCell> scanCells = SwiftListPool<ScanCell>.Shared.Rent();
-
-        try
-        {
-            GridTracer.AddCoveredScanCellsTo(world, boundsMin, boundsMax, scanCells);
-
-            for (int i = 0; i < scanCells.Count; i++)
-            {
-                ScanCell scanCell = scanCells[i];
-                if (scanCell.IsOccupied)
-                    scanCell.AddOccupantsWithinRadiusTo(results, position, squaredRadius, occupantCondition, groupCondition);
-            }
-        }
-        finally
-        {
-            SwiftListPool<ScanCell>.Shared.Release(scanCells);
-        }
-    }
-
-    private static void AddRadiusOccupants2dTo(
-        GridWorld world,
-        Vector2d position,
-        Fixed64 radius,
-        Fixed64 layerY,
-        SwiftList<IVoxelOccupant> results,
-        Func<IVoxelOccupant, bool>? occupantCondition,
-        Func<byte, bool>? groupCondition)
-    {
-        Fixed64 squaredRadius = radius * radius;
-        Vector3d center = GridPlane2d.ToWorld(position, layerY);
-        Vector3d boundsMin = new(center.X - radius, center.Y, center.Z - radius);
-        Vector3d boundsMax = new(center.X + radius, center.Y, center.Z + radius);
-        SwiftList<ScanCell> scanCells = SwiftListPool<ScanCell>.Shared.Rent();
-
-        try
-        {
-            GridTracer.AddCoveredScanCellsTo(world, boundsMin, boundsMax, scanCells);
-
-            for (int i = 0; i < scanCells.Count; i++)
-            {
-                ScanCell scanCell = scanCells[i];
-                if (scanCell.IsOccupied)
-                    scanCell.AddOccupantsWithinRadius2dTo(
-                        results,
-                        center,
-                        GetScanCellLocalLayerY(world, scanCell, layerY),
-                        squaredRadius,
-                        occupantCondition,
-                        groupCondition);
-            }
-        }
-        finally
-        {
-            SwiftListPool<ScanCell>.Shared.Release(scanCells);
-        }
-    }
-
-    private static void AddRadiusOccupantsTo(
-        GridWorld world,
-        Vector3d position,
-        Fixed64 radius,
-        SwiftList<IVoxelOccupant> results,
-        GridScanScratch scratch,
-        Func<IVoxelOccupant, bool>? occupantCondition,
-        Func<byte, bool>? groupCondition)
-    {
-        Fixed64 squaredRadius = radius * radius;
-        Vector3d boundsMin = position - radius;
-        Vector3d boundsMax = position + radius;
-
-        GridTracer.AddCoveredScanCellsTo(world, boundsMin, boundsMax, scratch.ScanCells, scratch);
-
-        for (int i = 0; i < scratch.ScanCells.Count; i++)
-        {
-            ScanCell scanCell = scratch.ScanCells[i];
-            if (scanCell.IsOccupied)
-                scanCell.AddOccupantsWithinRadiusTo(results, position, squaredRadius, occupantCondition, groupCondition);
-        }
-    }
-
-    private static void AddRadiusOccupants2dTo(
-        GridWorld world,
-        Vector2d position,
-        Fixed64 radius,
-        Fixed64 layerY,
-        SwiftList<IVoxelOccupant> results,
-        GridScanScratch scratch,
-        Func<IVoxelOccupant, bool>? occupantCondition,
-        Func<byte, bool>? groupCondition)
-    {
-        Fixed64 squaredRadius = radius * radius;
-        Vector3d center = GridPlane2d.ToWorld(position, layerY);
-        Vector3d boundsMin = new(center.X - radius, center.Y, center.Z - radius);
-        Vector3d boundsMax = new(center.X + radius, center.Y, center.Z + radius);
-
-        GridTracer.AddCoveredScanCellsTo(world, boundsMin, boundsMax, scratch.ScanCells, scratch);
-
-        for (int i = 0; i < scratch.ScanCells.Count; i++)
-        {
-            ScanCell scanCell = scratch.ScanCells[i];
-            if (scanCell.IsOccupied)
-                scanCell.AddOccupantsWithinRadius2dTo(
-                    results,
-                    center,
-                    GetScanCellLocalLayerY(world, scanCell, layerY),
-                    squaredRadius,
-                    occupantCondition,
-                    groupCondition);
-        }
-    }
-
-    private static void AddRadiusOccupantsTo<T>(
-        GridWorld world,
-        Vector3d position,
-        Fixed64 radius,
-        SwiftList<T> results,
-        Func<IVoxelOccupant, bool>? occupantCondition,
-        Func<byte, bool>? groupCondition) where T : IVoxelOccupant
-    {
-        Fixed64 squaredRadius = radius * radius;
-        Vector3d boundsMin = position - radius;
-        Vector3d boundsMax = position + radius;
-        SwiftList<ScanCell> scanCells = SwiftListPool<ScanCell>.Shared.Rent();
-
-        try
-        {
-            GridTracer.AddCoveredScanCellsTo(world, boundsMin, boundsMax, scanCells);
-
-            for (int i = 0; i < scanCells.Count; i++)
-            {
-                ScanCell scanCell = scanCells[i];
-                if (scanCell.IsOccupied)
-                    scanCell.AddTypedOccupantsWithinRadiusTo(results, position, squaredRadius, occupantCondition, groupCondition);
-            }
-        }
-        finally
-        {
-            SwiftListPool<ScanCell>.Shared.Release(scanCells);
-        }
-    }
-
-    private static void AddRadiusOccupants2dTo<T>(
-        GridWorld world,
-        Vector2d position,
-        Fixed64 radius,
-        Fixed64 layerY,
-        SwiftList<T> results,
-        Func<IVoxelOccupant, bool>? occupantCondition,
-        Func<byte, bool>? groupCondition) where T : IVoxelOccupant
-    {
-        Fixed64 squaredRadius = radius * radius;
-        Vector3d center = GridPlane2d.ToWorld(position, layerY);
-        Vector3d boundsMin = new(center.X - radius, center.Y, center.Z - radius);
-        Vector3d boundsMax = new(center.X + radius, center.Y, center.Z + radius);
-        SwiftList<ScanCell> scanCells = SwiftListPool<ScanCell>.Shared.Rent();
-
-        try
-        {
-            GridTracer.AddCoveredScanCellsTo(world, boundsMin, boundsMax, scanCells);
-
-            for (int i = 0; i < scanCells.Count; i++)
-            {
-                ScanCell scanCell = scanCells[i];
-                if (scanCell.IsOccupied)
-                    scanCell.AddTypedOccupantsWithinRadius2dTo(
-                        results,
-                        center,
-                        GetScanCellLocalLayerY(world, scanCell, layerY),
-                        squaredRadius,
-                        occupantCondition,
-                        groupCondition);
-            }
-        }
-        finally
-        {
-            SwiftListPool<ScanCell>.Shared.Release(scanCells);
-        }
-    }
-
-    private static void AddRadiusOccupantsTo<T>(
-        GridWorld world,
-        Vector3d position,
-        Fixed64 radius,
-        SwiftList<T> results,
-        GridScanScratch scratch,
-        Func<IVoxelOccupant, bool>? occupantCondition,
-        Func<byte, bool>? groupCondition) where T : IVoxelOccupant
-    {
-        Fixed64 squaredRadius = radius * radius;
-        Vector3d boundsMin = position - radius;
-        Vector3d boundsMax = position + radius;
-
-        GridTracer.AddCoveredScanCellsTo(world, boundsMin, boundsMax, scratch.ScanCells, scratch);
-
-        for (int i = 0; i < scratch.ScanCells.Count; i++)
-        {
-            ScanCell scanCell = scratch.ScanCells[i];
-            if (scanCell.IsOccupied)
-                scanCell.AddTypedOccupantsWithinRadiusTo(results, position, squaredRadius, occupantCondition, groupCondition);
-        }
-    }
-
-    private static void AddRadiusOccupants2dTo<T>(
-        GridWorld world,
-        Vector2d position,
-        Fixed64 radius,
-        Fixed64 layerY,
-        SwiftList<T> results,
-        GridScanScratch scratch,
-        Func<IVoxelOccupant, bool>? occupantCondition,
-        Func<byte, bool>? groupCondition) where T : IVoxelOccupant
-    {
-        Fixed64 squaredRadius = radius * radius;
-        Vector3d center = GridPlane2d.ToWorld(position, layerY);
-        Vector3d boundsMin = new(center.X - radius, center.Y, center.Z - radius);
-        Vector3d boundsMax = new(center.X + radius, center.Y, center.Z + radius);
-
-        GridTracer.AddCoveredScanCellsTo(world, boundsMin, boundsMax, scratch.ScanCells, scratch);
-
-        for (int i = 0; i < scratch.ScanCells.Count; i++)
-        {
-            ScanCell scanCell = scratch.ScanCells[i];
-            if (scanCell.IsOccupied)
-                scanCell.AddTypedOccupantsWithinRadius2dTo(
-                    results,
-                    center,
-                    GetScanCellLocalLayerY(world, scanCell, layerY),
-                    squaredRadius,
-                    occupantCondition,
-                    groupCondition);
         }
     }
 

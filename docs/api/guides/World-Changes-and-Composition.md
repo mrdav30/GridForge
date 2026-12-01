@@ -33,10 +33,10 @@ requires a unique matching grid. With coincident grids use
 | Desired result | API |
 | --- | --- |
 | Sample a position using the topology's normal bounds and projection | `TryGetGrid`, `TryGetGridAndVoxel` |
-| Sample a line or collect conservative bounds once per visible cell | `GridTracer.TraceEffectiveLineInto`, `GetEffectiveCoveredVoxelsInto` |
-| Scan occupants by radius on visible registered cell addresses | `GridScanManager.ScanEffectiveRadiusInto` |
+| Sample a line or collect conservative bounds once per visible cell | `GridTracer.TraceLine`, `TraceLineInto`, `GetCoveredVoxels`, `GetCoveredVoxelsInto` |
+| Scan occupants by radius on visible registered cell addresses | `GridScanManager.ScanRadius`, `ScanRadiusInto` |
 | Enumerate physical contacts between visible cells | `BeginEffectiveBoundaryContacts` and `AdvanceBoundaryContacts` |
-| Collect independent resident layers for a blocker, body or diagnostic | `GridTracer.Resident` for line and voxel bounds coverage; existing unqualified tracer and radius APIs retain their resident results |
+| Collect independent resident layers for a blocker, body or diagnostic | `GridTracer.Resident` for sampled line and voxel bounds coverage, `GridScanManager.Resident.ScanRadiusInto` for occupants |
 
 Sampled effective traces and scans support coincident rectangular cells on a shared lattice.
 For incompatible cells it accepts provably disjoint physical envelopes and
@@ -182,6 +182,38 @@ can therefore increase the work to complete a run.
 Keep a run's output provisional until it completes. Discard the entire run on
 `UnsupportedGeometry` or `Stale`, including contacts emitted in earlier
 chunks. Independent physics bodies continue to use resident partitions.
+
+## Physical picks and retained selections
+
+Use `world.PickPhysicalCell(position, out grid, out voxel)` for a single
+world-space physical pick. The outer half of a cell participates. At a shared
+face, the higher priority wins, then the lower grid slot, then the lowest
+local X/Y/Z address. `Present` returns a borrowed voxel. `Missing` returns
+the winning sparse grid and a null voxel. `Outside` and
+`UnsupportedGeometry` return neither. Raw diagnostic descriptors still
+resolve their exact resident world/grid generation through
+`GridDiagnostics.TryResolvePhysicalCell`.
+
+For an existing address, `GetCellVisibility(address, probeLimit, out used)`
+checks the whole prism, including masks with no physical voxel or navigation
+map. A `Visible` address can itself be an unconfigured sparse cell. The
+overload with `out ulong gridLastChangeSequence` also captures the source
+registration's stamp during that visibility check. Compare it to the stamp
+used to publish that grid's navigation state. Retry
+`ProbeLimitReached` from the beginning with a larger allowance. The effective
+contact cursor also accepts a `GridCoveredAddressGeneration` and its world
+token to restrict a run to one named registration sharing geometry with others.
+
+Use `CompositionChangeSequence` with the world token for proofs of whole-cell
+masking. It advances on reset and on registration changes that may create or
+remove a positive-volume overlap. Worlds with exceptional envelopes advance
+it conservatively. Consumers still validate their obstacle, sparse presence
+and semantic dependencies separately. `MayHaveOverlapInBounds` is a
+conservative preflight. A positive result requires the query's exact geometry rules.
+
+A closed point pick has a different lifetime. Adding a higher-priority neighbor
+at a shared face can change the winner while both cell interiors remain visible
+and the composition stamp stays the same. Re-pick after a world change.
 
 ## Bounded address-space traversal
 

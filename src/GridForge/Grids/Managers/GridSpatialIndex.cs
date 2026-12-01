@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using FixedMathSharp;
 using SwiftCollections;
 using SwiftCollections.Query;
@@ -25,6 +26,11 @@ internal sealed class GridSpatialIndex
     private readonly SwiftHashSet<ushort> _oversizedSlots;
     private readonly SwiftFixedBVH<ushort> _contactEnvelopes;
     private readonly SwiftHashSet<ushort> _contactEnvelopeSlots;
+
+    // At most this many exceptional slots, BVH nodes and leaf pairs are checked per regional hint.
+    internal const int RegionalOverlapProbeLimit = 64;
+
+    internal SwiftList<ushort> ExceptionalContactSlots { get; } = new SwiftList<ushort>();
 
     internal int ContactEnvelopeCount => _contactEnvelopeSlots.Count;
 
@@ -75,6 +81,8 @@ internal sealed class GridSpatialIndex
             _contactEnvelopes.Insert(gridIndex, contactEnvelope.Value);
             _contactEnvelopeSlots.Add(gridIndex);
         }
+        else
+            ExceptionalContactSlots.Add(gridIndex);
 
         return true;
     }
@@ -91,8 +99,13 @@ internal sealed class GridSpatialIndex
             removed = true;
         }
 
-        if (removed && _contactEnvelopeSlots.Remove(gridIndex))
-            _contactEnvelopes.Remove(gridIndex);
+        if (removed)
+        {
+            if (_contactEnvelopeSlots.Remove(gridIndex))
+                _contactEnvelopes.Remove(gridIndex);
+            else
+                ExceptionalContactSlots.Remove(gridIndex);
+        }
 
         return removed;
     }
@@ -104,6 +117,7 @@ internal sealed class GridSpatialIndex
         _oversizedSlots.Clear();
         _contactEnvelopes.Clear();
         _contactEnvelopeSlots.Clear();
+        ExceptionalContactSlots.Clear();
     }
 
     internal void CollectCandidates(
@@ -135,6 +149,47 @@ internal sealed class GridSpatialIndex
 
         if (candidates.Count > 1)
             candidates.SortInPlace();
+    }
+
+    // The caller holds the world's mutation lock and has proved the contact tree is nonempty.
+    internal bool MayHaveContactOverlap(FixedBoundVolume query, int remaining)
+    {
+        Span<int> pending = stackalloc int[RegionalOverlapProbeLimit + 1];
+        Span<int> leaves = stackalloc int[RegionalOverlapProbeLimit];
+        int pendingCount = 1;
+        int leafCount = 0;
+        pending[0] = _contactEnvelopes.RootNodeIndex;
+        var nodes = _contactEnvelopes.NodePool;
+        while (pendingCount > 0)
+        {
+            if (remaining-- == 0)
+                return true;
+            int index = pending[--pendingCount];
+            ref readonly var node = ref nodes[index];
+            if (!query.Intersects(node.Bounds))
+                continue;
+            if (!node.IsLeaf)
+            {
+                pending[pendingCount++] = node.LeftChildIndex;
+                pending[pendingCount++] = node.RightChildIndex;
+                continue;
+            }
+
+            for (int i = 0; i < leafCount; i++)
+            {
+                if (remaining-- == 0)
+                    return true;
+                FixedBoundVolume previous = nodes[leaves[i]].Bounds;
+                Vector3d lo = Vector3d.Max(node.Bounds.Min, previous.Min);
+                Vector3d hi = Vector3d.Min(node.Bounds.Max, previous.Max);
+                // Both leaves intersect this closed query. For axis-aligned boxes,
+                // a pairwise intersection on every axis gives a common point in all three.
+                if (lo.X < hi.X && lo.Y < hi.Y && lo.Z < hi.Z)
+                    return true;
+            }
+            leaves[leafCount++] = index;
+        }
+        return false;
     }
 
     internal void CollectContactCandidates(

@@ -268,25 +268,22 @@ public sealed partial class GridWorld
         return cursor.CurrentStatus;
     }
 
+    private bool MatchesCoveredGeneration(GridCoveredAddressGeneration generation) =>
+        ActiveGrids.TryGetValue(generation.GridIndex, out VoxelGrid grid)
+        && grid.Configuration.ToGridKey() == generation.ConfigurationKey
+        && grid.SpawnToken == generation.GridSpawnToken
+        && grid.LastChangeSequence == generation.GridLastChangeSequence;
+
     private bool TryBindCoveredAddressGeneration(
         GridCoveredAddressCursor cursor,
         GridCoveredAddressGeneration generation,
         out GridCoveredAddressCursor.BoundGeneration bound)
     {
         bound = default;
-        if (!ActiveGrids.IsAllocated(generation.GridIndex))
-        {
+        if (!MatchesCoveredGeneration(generation))
             return false;
-        }
 
         VoxelGrid grid = ActiveGrids[generation.GridIndex];
-        if (grid.Configuration.ToGridKey() != generation.ConfigurationKey
-            || grid.SpawnToken != generation.GridSpawnToken
-            || grid.LastChangeSequence != generation.GridLastChangeSequence)
-        {
-            return false;
-        }
-
         bool eligible = !cursor.HasConfigurationFilter
             || cursor.FilterConfigurationKey == generation.ConfigurationKey;
         VoxelIndex minimum = default;

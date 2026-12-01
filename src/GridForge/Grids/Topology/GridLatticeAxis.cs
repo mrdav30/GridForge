@@ -39,11 +39,11 @@ internal static class GridLatticeAxis
 
     // Compare the raw remainder to the other half of the interval, preserving
     // the nearest-even midpoint rule without rounding the quotient first.
-    internal static int ClosestIndex(Fixed64 offset, Fixed64 cellSize, int size)
+    internal static int ClosestIndex(Fixed64 offset, Fixed64 cellSize, int size, bool midpointToEven = true)
     {
         long index = Math.DivRem(Math.Max(0L, offset.m_rawValue), cellSize.m_rawValue, out long remainder);
         long complement = cellSize.m_rawValue - remainder;
-        if (remainder > complement || (remainder == complement && (index & 1) != 0))
+        if (remainder > complement || (remainder == complement && midpointToEven && (index & 1) != 0))
             index++;
         return (int)Math.Min(index, size - 1);
     }

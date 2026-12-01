@@ -501,7 +501,7 @@ public class ScanCellTests : IDisposable
 
         SwiftList<IVoxelOccupant> untyped = new();
         SwiftList<TestOccupant> typed = new();
-        scanCell.AddOccupantsWithinRadiusTo(untyped, center, squaredRadius);
+        scanCell.AddTypedOccupantsWithinRadiusTo(untyped, center, squaredRadius);
         scanCell.AddTypedOccupantsWithinRadiusTo(typed, center, squaredRadius);
 
         Assert.Equal(included ? new IVoxelOccupant[] { occupant } : Array.Empty<IVoxelOccupant>(), untyped);
@@ -534,7 +534,7 @@ public class ScanCellTests : IDisposable
         SwiftList<IVoxelOccupant> untypedResults = new();
         SwiftList<TestOccupant> typedResults = new();
 
-        scanCell.AddOccupantsWithinRadiusTo(untypedResults, Vector3d.Zero, Fixed64.One);
+        scanCell.AddTypedOccupantsWithinRadiusTo(untypedResults, Vector3d.Zero, Fixed64.One);
         scanCell.AddTypedOccupantsWithinRadiusTo(typedResults, Vector3d.Zero, Fixed64.One);
 
         Assert.Empty(untypedResults);
@@ -973,7 +973,7 @@ public class ScanCellTests : IDisposable
         SwiftList<IVoxelOccupant> untypedResults = new SwiftList<IVoxelOccupant>();
         SwiftList<TestOccupant> typedResults = new SwiftList<TestOccupant>();
 
-        scanCell.AddOccupantsWithinRadius2dTo(
+        scanCell.AddTypedOccupantsWithinRadius2dTo(
             untypedResults,
             Vector3d.Zero,
             localLayerY: 0,

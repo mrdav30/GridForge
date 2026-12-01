@@ -103,6 +103,31 @@ public sealed partial class GridWorld : IDisposable
         }
     }
 
+    /// <summary>Whether physical registration envelopes may overlap in positive volume.</summary>
+    /// <remarks>Touching rectangular faces alone do not count. Hex envelopes and
+    /// unrepresentable envelopes can conservatively require exact composition.</remarks>
+    public bool MayHaveOverlappingRegistrations
+    {
+        get
+        {
+            lock (ChangeSyncRoot)
+                return _overlappingContactPairs != 0 || HasExceptionalComposition;
+        }
+    }
+
+    /// <summary>The last reset or registration change that may affect positive-volume cell masking.</summary>
+    /// <value>A world-local change stamp. Indexed registrations touching only at a face, edge or corner
+    /// preserve it. Use <see cref="ChangeSequence"/> to revalidate a closed physical point pick, which
+    /// can change at such a boundary or when a sparse voxel materializes.</value>
+    public ulong CompositionChangeSequence
+    {
+        get
+        {
+            lock (ChangeSyncRoot)
+                return _compositionChangeSequence;
+        }
+    }
+
     /// <summary>
     /// Indicates whether this world is currently active.
     /// </summary>
@@ -126,6 +151,10 @@ public sealed partial class GridWorld : IDisposable
     internal WorldOccupancyRegistry? OccupancyRegistry;
     private readonly SwiftQueue<GridCommittedChange> _committedChanges = new SwiftQueue<GridCommittedChange>();
     private readonly SwiftList<ushort> _gridCandidates = new();
+    private int _overlappingContactPairs;
+
+    private bool HasExceptionalComposition => ActiveGrids.Count > 1 && _spatialIndex.ContactEnvelopeCount != ActiveGrids.Count;
+
     private readonly SwiftDictionary<ushort, SwiftList<ushort>> _boundaryContactTargetsBySource = new();
     private readonly SwiftDictionary<ushort, SwiftList<ushort>> _boundaryContactSourcesByTarget = new();
     private readonly GridSpatialIndex _spatialIndex;
@@ -138,6 +167,7 @@ public sealed partial class GridWorld : IDisposable
     private long _gridGenerationCounter;
     private ulong _changeSequence;
     private ulong _publishedChangeSequence;
+    private ulong _compositionChangeSequence;
     private ulong _reservedChangeStamps;
     private ulong AvailableChangeStamps => ulong.MaxValue - _changeSequence - _reservedChangeStamps;
 
@@ -322,6 +352,7 @@ public sealed partial class GridWorld : IDisposable
                         0,
                         GridEventKind.WorldReset,
                         changeStamp: AllocateChangeStamp());
+                    _compositionChangeSequence = resetEvent.ChangeSequence;
                     EnqueueCommittedChange(new GridCommittedChange(resetEvent));
                 }
 
@@ -426,6 +457,7 @@ public sealed partial class GridWorld : IDisposable
 
     private void ReleaseActiveGrids(bool publishClears)
     {
+        _overlappingContactPairs = 0;
         _spatialIndex.Clear();
         ReleaseBoundaryContactPairs();
         _boundedGrids.Clear();
@@ -499,6 +531,8 @@ public sealed partial class GridWorld : IDisposable
                     _onChangeCommitted = null;
                     _onReset = null;
                     DiagnosticCellChanged = null;
+                    _physicalPickSlots = null;
+                    _physicalPickPrisms = null;
                     if (_disposeRequested && !_isDisposed)
                     {
                         _gridLock.Dispose();
@@ -664,7 +698,17 @@ public sealed partial class GridWorld : IDisposable
     public bool TryBeginEffectiveBoundaryContacts(GridConfigurationKey configurationKey, GridEffectiveBoundaryContactCursor cursor) =>
         TryBeginBoundaryContacts(configurationKey, cursor, effective: true);
 
-    private bool TryBeginBoundaryContacts(GridConfigurationKey configurationKey, GridBoundaryContactCursor cursor, bool effective)
+    /// <summary>Begins an effective query incident to one exact registration, including grids sharing geometry.</summary>
+    /// <param name="generation">The slot, grid token, configuration and last change sequence to validate.</param>
+    /// <param name="worldSpawnToken">The world token captured with the generation.</param>
+    /// <param name="cursor">The reusable caller-owned effective cursor.</param>
+    /// <returns>True when the registration still matches. On failure the cursor is stale.</returns>
+    public bool TryBeginEffectiveBoundaryContacts(GridCoveredAddressGeneration generation, long worldSpawnToken,
+        GridEffectiveBoundaryContactCursor cursor) =>
+        TryBeginBoundaryContacts(generation.ConfigurationKey, cursor, effective: true, generation, worldSpawnToken);
+
+    private bool TryBeginBoundaryContacts(GridConfigurationKey configurationKey, GridBoundaryContactCursor cursor, bool effective,
+        GridCoveredAddressGeneration? generation = null, long worldSpawnToken = 0)
     {
         ChronicleGuard.ThrowIfNull(cursor, nameof(cursor));
         ThrowIfNavigationMaintenanceUnavailable();
@@ -672,7 +716,17 @@ public sealed partial class GridWorld : IDisposable
         EnterNavigationMaintenanceSnapshot();
         try
         {
-            if (!BoundsTracker.TryGetValue(configurationKey, out ushort gridIndex))
+            ushort gridIndex;
+            if (generation is GridCoveredAddressGeneration exact)
+            {
+                if (worldSpawnToken != SpawnToken || !MatchesCoveredGeneration(exact))
+                {
+                    cursor.MarkStale();
+                    return false;
+                }
+                gridIndex = exact.GridIndex;
+            }
+            else if (!BoundsTracker.TryGetValue(configurationKey, out gridIndex))
             {
                 cursor.MarkStale();
                 return false;
@@ -1195,7 +1249,7 @@ public sealed partial class GridWorld : IDisposable
                 return;
             effective.MaskTargetPrism = targetPrism;
             effective.MaskEndpoint = 1;
-            effective.MaskOrdinal = 0;
+            effective.Mask = default;
         }
         cursor.PendingContact = contact;
         cursor.HasPendingContact = true;
@@ -1511,6 +1565,7 @@ public sealed partial class GridWorld : IDisposable
 
                 newGrid.Initialize(this, allocatedIndex, gridGeneration, descriptor, preparedVoxels, name, definition.Priority);
                 UpdateMaxTopologyCellEdge(newGrid.Topology.MaxCellEdge);
+                int previousPairs = _overlappingContactPairs;
                 RegisterGrid(newGrid, allocatedIndex);
                 bool indexed = _boundedGrids.TryAddUnique(newGrid);
                 Debug.Assert(indexed);
@@ -1520,6 +1575,8 @@ public sealed partial class GridWorld : IDisposable
                     newGrid,
                     GridEventKind.GridAdded,
                     AllocateChangeStamp());
+                if (previousPairs != _overlappingContactPairs || HasExceptionalComposition)
+                    _compositionChangeSequence = addedGridInfo.ChangeSequence;
                 drainCommittedChanges = EnqueueCommittedChange(new GridCommittedChange(addedGridInfo));
             }
         }
@@ -1561,6 +1618,8 @@ public sealed partial class GridWorld : IDisposable
                 if ((ulong)clearReservation >= AvailableChangeStamps)
                     throw ChangeSequenceExhausted();
                 Fixed64 removedMaxCellEdge = gridToRemove.Topology.MaxCellEdge;
+                bool exceptionalComposition = HasExceptionalComposition;
+                int previousPairs = _overlappingContactPairs;
                 UnregisterGrid(gridToRemove, removeIndex);
                 bool removed = _boundedGrids.Remove(gridToRemove);
                 Debug.Assert(removed);
@@ -1574,6 +1633,8 @@ public sealed partial class GridWorld : IDisposable
                     gridToRemove,
                     GridEventKind.GridRemoved,
                     AllocateChangeStamp());
+                if (previousPairs != _overlappingContactPairs || exceptionalComposition)
+                    _compositionChangeSequence = removedGridInfo.ChangeSequence;
                 drainCommittedChanges = EnqueueCommittedChange(new GridCommittedChange(removedGridInfo));
                 // Detached grid cleanup runs partition callbacks outside the world write lock.
                 // Other mutations cannot spend the stamps its obstacle clears still need.
@@ -1866,7 +1927,11 @@ public sealed partial class GridWorld : IDisposable
             {
                 ushort candidateIndex = _gridCandidates[i];
                 if (candidateIndex != allocatedIndex)
+                {
                     InsertBoundaryContactPair(allocatedIndex, candidateIndex);
+                    if (ContactInteriorsMayOverlap(contactEnvelope, ActiveGrids[candidateIndex], out _, out _))
+                        _overlappingContactPairs++;
+                }
             }
         }
 
@@ -1892,9 +1957,27 @@ public sealed partial class GridWorld : IDisposable
 
     private void UnregisterGrid(VoxelGrid gridToRemove, ushort removeIndex)
     {
+        if (_overlappingContactPairs > 0 && TryCreateBoundaryContactEnvelope(gridToRemove, out FixedBoundVolume envelope))
+        {
+            _spatialIndex.CollectContactCandidates(envelope, _gridCandidates);
+            foreach (ushort slot in _gridCandidates)
+            {
+                if (slot != removeIndex && ContactInteriorsMayOverlap(envelope, ActiveGrids[slot], out _, out _))
+                    _overlappingContactPairs--;
+            }
+        }
         _spatialIndex.Remove(removeIndex);
         RemoveBoundaryContactPairs(removeIndex);
         UnlinkGridNeighbors(gridToRemove);
+    }
+
+    private static bool ContactInteriorsMayOverlap(FixedBoundVolume envelope, VoxelGrid candidate, out Vector3d min, out Vector3d max)
+    {
+        bool representable = TryCreateBoundaryContactEnvelope(candidate, out FixedBoundVolume other);
+        Debug.Assert(representable);
+        min = Vector3d.Max(envelope.Min, other.Min);
+        max = Vector3d.Min(envelope.Max, other.Max);
+        return min.X < max.X && min.Y < max.Y && min.Z < max.Z;
     }
 
     private static bool TryCreateBoundaryContactEnvelope(

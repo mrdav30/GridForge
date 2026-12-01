@@ -93,7 +93,7 @@ When `ApplyBlockage()` succeeds, the flow is roughly:
 3. allocate a fresh obstacle registration token from the owning world
 4. optionally initialize covered-voxel caching
 5. register this blocker as a watcher for later grid add or remove events
-6. enumerate `GridTracer.GetCoveredVoxels(...)`
+6. enumerate `GridTracer.Resident.GetCoveredVoxels(...)`
 7. apply the blocker token to every covered voxel through grid obstacle APIs
 8. record which grids were covered so reapply logic knows what to watch
 9. publish the blocker-level apply event if coverage was found and applied
@@ -127,7 +127,7 @@ There are two removal strategies:
 ### Retrace removal
 
 If covered-voxel caching is disabled, the blocker re-runs
-`GridTracer.GetCoveredVoxels(...)` over the cached bounds and removes its token
+`GridTracer.Resident.GetCoveredVoxels(...)` over the cached bounds and removes its token
 from the currently covered voxels.
 
 ### Cached-index removal

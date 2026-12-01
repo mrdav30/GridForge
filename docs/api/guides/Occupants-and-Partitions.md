@@ -57,6 +57,14 @@ The static manager does not keep worlds alive through a process-wide registry.
 Continue to dispose worlds explicitly to release grids and other owned
 resources.
 
+When you own a moving registration, keep its `WorldVoxelIndex` and the
+`OccupantTicket` returned by `grid.TryAddVoxelOccupant(voxel, occupant, out ticket)`.
+This ticket identifies your add even if a synchronous handler replaces it.
+When retiring that registration, pass both to
+`GridOccupantManager.TryRemoveVoxelOccupant(world, index, occupant, ticket)`
+to release the exact previous registration. A callback can remove and
+re-register the same occupant at the same address between the two operations.
+
 Occupant tickets are `OccupantTicket` values, not raw bucket indices. Each
 ticket combines a recyclable O(1) `Slot` with a nonzero process-wide
 `Generation`. `default(OccupantTicket)` is invalid, and a ticket from a removed

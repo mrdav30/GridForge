@@ -91,9 +91,9 @@ public sealed class GridWorldSelectionTests
         void Scan()
         {
             if (planar)
-                GridScanManager.ScanEffectiveRadiusInto(world, Vector2d.Zero, Fixed64.Zero, matches, scratch);
+                GridScanManager.ScanRadiusInto(world, Vector2d.Zero, Fixed64.Zero, matches, scratch);
             else
-                GridScanManager.ScanEffectiveRadiusInto(world, Vector3d.Zero, Fixed64.Zero, matches, scratch);
+                GridScanManager.ScanRadiusInto(world, Vector3d.Zero, Fixed64.Zero, matches, scratch);
         }
         Scan();
         Assert.Equal(planar ? 2 : 3, matches.Count);
@@ -109,7 +109,7 @@ public sealed class GridWorldSelectionTests
         Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(lower, "dense", 1), out _));
         Scan();
         Assert.Empty(matches);
-        GridScanManager.ScanEffectiveRadiusInto(null, Vector3d.Zero, Fixed64.One, matches, scratch);
+        GridScanManager.ScanRadiusInto(null, Vector3d.Zero, Fixed64.One, matches, scratch);
         Assert.Empty(matches);
         world.Reset(deactivate: true);
         Scan();

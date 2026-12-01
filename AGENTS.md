@@ -178,9 +178,11 @@ The runtime is built around explicit world ownership:
   index and the unique-geometry view coherent at lifecycle publication. Retain
   the world token, slot and generation for exact bindings across slot reuse.
 - Position queries rank containing grids by descending priority and ascending
-  live slot before checking presence. Effective sampled traces and radius
+  live slot before checking presence. Ordinary sampled traces, voxel bounds and radius
   scans mask whole congruent rectangular cells, including sparse holes.
-  Blockers and independent physics bodies require resident coverage.
+  Use explicit resident queries for blockers and independent physics bodies.
+  PickPhysicalCell includes the closed outer half-cells. GetCellVisibility
+  checks a generation-scoped address against masks within a hard probe limit.
 - Bounded resident contacts include topology addresses throughout sparse grids.
   Effective contacts require two visible physical cells. Keep visibility probes
   resumable and charge them against the candidate budget. Trailblazer accounts

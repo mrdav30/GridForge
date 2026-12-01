@@ -7,9 +7,13 @@ Several higher-level systems depend on the same answer:
 
 "Which cells does this world-space region touch in this world?"
 
-For overlapping resident layers, choose `TraceEffectiveLineInto` or
-`GetEffectiveCoveredVoxelsInto` to resolve priority and opaque sparse holes.
-The resident methods retain each grid's physical results.
+Ordinary sampled lines and voxel bounds resolve priority. A missing sparse cell on
+the winning grid masks lower cells. Grouped results identify the actual owner of
+each returned voxel. `GridTracer.Resident` searches every loaded grid that matches
+the line or bounds, including grids hidden by an overlay. A sparse hole has no
+physical voxel to return. Use this scope for blocker previews and independent
+physics partitions.
+`GetCoveredScanCells` always returns coarse resident buckets.
 [Named grids and overlap](World-Changes-and-Composition.md#named-grids-and-overlap)
 
 ## The Core Outputs

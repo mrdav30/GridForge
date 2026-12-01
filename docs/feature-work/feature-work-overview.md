@@ -42,12 +42,12 @@ The [issue tracker](issue-tracker.md) lists independently confirmed defects.
     binding. Differently named configurations may share geometry; replacement
     and cross-stack query scope are explicit contracts.
 
-Phase 1 implements named registration and priority-first point selection.
-Caller-owned effective line, box and radius queries compose congruent rectangular
-cells. A higher-priority sparse hole masks the lower registration. Blockers and
-Gravitas use resident coverage across layers. Phase 2 now proves upright 3D
-and native planar movement across priority-selected bridge cells. Trailblazer
-map binding is pending. See the
+Named registrations and ordinary world point, line, bounds and radius queries
+select by priority. A sparse hole on the winning layer masks the lower cell.
+On the local develop stack, Trailblazer binds named maps and can route across
+a walkable bridge between sparse banks. A controller pinned to the bank still
+sees its gap. Blockers and independent Gravitas colliders retain coverage in
+every resident layer. See the
 [bridge and live physics fixtures](named-grids-and-priority-lookup-plan.md#phase-2--integrate-effective-coverage-and-real-consumers).
 
 - [Cross-Stack Issue Resolution](issue-tracker.md)

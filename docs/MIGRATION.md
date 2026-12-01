@@ -15,6 +15,19 @@ generation for each binding. `GridEventInfo` carries a managed name reference
 for registration lifecycle changes; rebuild consumers that assume unmanaged
 event storage. See [named grids and overlap](api/guides/World-Changes-and-Composition.md#named-grids-and-overlap).
 
+World-space sampled lines, voxel bounds and occupant radius scans now select
+the visible registration by priority. This includes 2D and 3D, enumerable,
+caller-owned and scratch overloads. A hole on the winning sparse layer masks
+the address. Incompatible overlapping cell lattices raise `NotSupportedException`
+during admission. For the previous all-layer behavior use `GridTracer.Resident`
+or `GridScanManager.Resident.ScanRadiusInto`. Coarse scan-cell enumeration
+continues to return buckets from every resident grid.
+
+When upgrading GridForge-Unity's DLLs, switch both `BlockerComponent.GetPreviewCoverage`
+and `BlockerComponent2d.GetPreviewCoverage` in `Build/Base` to
+`GridTracer.Resident.GetCoveredVoxels` so previews match runtime blockers.
+The trace visualizer can keep the ordinary API to show the visible surface.
+
 For priority-aware physical seams, reuse a `GridEffectiveBoundaryContactCursor`
 and begin it with `BeginEffectiveBoundaryContacts`. Commit its contacts only
 after `Complete`. The existing `BeginBoundaryContacts` still enumerates
