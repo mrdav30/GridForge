@@ -83,9 +83,9 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         }
     }
 
-    public void Reset(VoxelGrid grid)
+    public void Reset(VoxelGrid grid, ref GridChangePublication publication)
     {
-        ReleaseBlocks(grid);
+        ReleaseBlocks(grid, ref publication);
         ReleaseScanCells();
         ReleaseVoxelCache();
         ReleaseClosestVoxelTree();
@@ -226,7 +226,7 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         ConfiguredVoxelCount--;
 
         if (block.Count == 0)
-            ReleaseBlock(grid, cellKey, block);
+            ReleaseBlock(cellKey, block);
 
         ReleaseEmptyStorageMapsIfNeeded();
         return true;
@@ -499,11 +499,10 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         _closestQueryStack = replacement;
     }
 
-    private void ReleaseBlock(VoxelGrid grid, int cellKey, SparseVoxelBlock block)
+    private void ReleaseBlock(int cellKey, SparseVoxelBlock block)
     {
         ScanCells!.Remove(cellKey);
         _blocks!.Remove(cellKey);
-        block.Reset(grid);
         Pools.SparseVoxelBlockPool.Release(block);
     }
 
@@ -542,18 +541,18 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         return scanX + scanY * _scanWidth + scanZ * _scanLayerSize;
     }
 
-    private void ReleaseBlocks(VoxelGrid grid)
+    private void ReleaseBlocks(VoxelGrid grid, ref GridChangePublication publication)
     {
         if (_blocks == null)
             return;
 
         Span<SparseVoxelBlock> blocks = _blocks.Values;
+        // Index lookup in a later callback still reads these blocks. Renting
+        // even one of their voxels elsewhere would invalidate the sorted keys.
         for (int i = 0; i < blocks.Length; i++)
-        {
-            SparseVoxelBlock block = blocks[i];
-            block.Reset(grid);
-            Pools.SparseVoxelBlockPool.Release(block);
-        }
+            blocks[i].ResetVoxels(grid, ref publication);
+        for (int i = 0; i < blocks.Length; i++)
+            Pools.SparseVoxelBlockPool.Release(blocks[i]);
 
         Pools.SparseVoxelBlockMapPool.Release(_blocks);
         _blocks = null;

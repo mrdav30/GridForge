@@ -32,7 +32,9 @@ public sealed class StorageGuardTests
         storage.AddVoxelsInIndexRange(new VoxelIndex(0, 0, 0), new VoxelIndex(1, 1, 1), voxels, voxelRedundancy);
         storage.AddScanCellsInRange(new VoxelGrid(), 0, 0, 0, 1, 1, 1, scanCells, scanCellRedundancy);
         storage.VisitVoxels(ref visitor);
-        storage.Reset(new VoxelGrid());
+        GridChangePublication publication = default;
+        storage.Reset(new VoxelGrid(), ref publication);
+        publication.ThrowIfFailed();
 
         Assert.Empty(voxels);
         Assert.Empty(scanCells);
@@ -92,7 +94,9 @@ public sealed class StorageGuardTests
         storage.AddVoxelsInIndexRange(new VoxelIndex(0, 0, 0), new VoxelIndex(1, 1, 1), voxels, voxelRedundancy);
         storage.AddScanCellsInRange(grid, 0, 0, 0, 1, 1, 1, scanCells, scanCellRedundancy);
         storage.VisitVoxels(ref visitor);
-        storage.Reset(grid);
+        GridChangePublication publication = default;
+        storage.Reset(grid, ref publication);
+        publication.ThrowIfFailed();
 
         Assert.Empty(voxels);
         Assert.Empty(scanCells);
@@ -117,7 +121,9 @@ public sealed class StorageGuardTests
         storage.VisitVoxels(ref visitor);
 
         Assert.Equal(1, visitor.Count);
-        storage.Reset(grid);
+        GridChangePublication publication = default;
+        storage.Reset(grid, ref publication);
+        publication.ThrowIfFailed();
     }
 
     [Fact]
@@ -188,7 +194,9 @@ public sealed class StorageGuardTests
         Assert.True(storage.TryRemoveVoxel(grid, new VoxelIndex(0, 0, 0), out Voxel removed));
         Assert.Same(added, removed);
         Assert.True(storage.TryRemoveVoxel(grid, new VoxelIndex(1, 0, 0), out _));
-        storage.Reset(grid);
+        GridChangePublication publication = default;
+        storage.Reset(grid, ref publication);
+        publication.ThrowIfFailed();
     }
 
     [Fact]
@@ -214,7 +222,10 @@ public sealed class StorageGuardTests
         Assert.Null(removed);
 
         block.AddVoxelsInIndexRange(index, index, voxels, voxelRedundancy);
-        block.Reset(grid);
+        GridChangePublication publication = default;
+        block.ResetVoxels(grid, ref publication);
+        block.Clear();
+        publication.ThrowIfFailed();
 
         Assert.Empty(voxels);
         Assert.Equal(-1, block.CellKey);
@@ -258,7 +269,10 @@ public sealed class StorageGuardTests
             redundancy);
         Assert.Single(voxels);
 
-        block.Reset(grid);
+        GridChangePublication publication = default;
+        block.ResetVoxels(grid, ref publication);
+        block.Clear();
+        publication.ThrowIfFailed();
     }
 
     private static DenseVoxelGridStorage GetDenseStorage(VoxelGrid grid)

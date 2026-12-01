@@ -282,8 +282,12 @@ behind a half-registered partition entry.
 3. if the callback throws, the failure is logged but the partition remains
    removed
 
-That makes removal resilient and prevents a bad cleanup callback from trapping
-the voxel in a stale attached state.
+During bulk teardown, the voxel calls its original partitions in registration
+order. A callback can inspect the partitions still attached to that voxel.
+Attempts to add or remove a partition on the same voxel during those calls
+return false. Each original partition gets its removal callback before the
+voxel clears the provider. A failure in the diagnostic sink is delivered
+after teardown. See [world reset and change stamps](World-Changes-and-Composition.md).
 
 ## When To Use An Occupant Vs A Partition
 

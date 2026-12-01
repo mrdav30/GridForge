@@ -44,9 +44,9 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
         GenerateVoxels(grid);
     }
 
-    public void Reset(VoxelGrid grid)
+    public void Reset(VoxelGrid grid, ref GridChangePublication publication)
     {
-        ReleaseVoxels(grid);
+        ReleaseVoxels(grid, ref publication);
         ReleaseScanCells();
 
         ConfiguredVoxelCount = 0;
@@ -220,7 +220,7 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
         }
     }
 
-    private void ReleaseVoxels(VoxelGrid grid)
+    private void ReleaseVoxels(VoxelGrid grid, ref GridChangePublication publication)
     {
         if (Voxels == null)
             return;
@@ -232,13 +232,25 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
                 for (int z = 0; z < _length; z++)
                 {
                     Voxel voxel = Voxels[x, y, z];
-                    voxel.Reset(grid);
-                    Pools.VoxelPool.Release(voxel);
+                    voxel.Reset(grid, ref publication);
                 }
             }
         }
 
+        // Host callbacks on later cells can rent voxels in a different world.
+        // Keep this grid's references out of the pool until its last callback returns.
+        ReleaseVoxelVisitor release = default;
+        VisitVoxels(ref release);
         Voxels = null;
+    }
+
+    private readonly struct ReleaseVoxelVisitor : IVoxelStorageVisitor
+    {
+        public bool Visit(Voxel voxel)
+        {
+            Pools.VoxelPool.Release(voxel);
+            return true;
+        }
     }
 
     private void ReleaseScanCells()

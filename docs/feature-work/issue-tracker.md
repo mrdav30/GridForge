@@ -41,29 +41,7 @@ resolutions or documented investigation closures.
 
 ## Active Issues
 
-### GF-Issue-022 — A partition diagnostic failure can interrupt world reset after spatial teardown
-
-**Confirmed 2026-11-30 on develop.** On the original local-stack GridForge
-`b59d4fb2f3aa` payloads in Release and ReleaseLean, register three dense unit
-singletons at X=0, 32 and 64. On the middle voxel install a partition that
-throws in `OnRemoveFromVoxel`, and configure the diagnostic error sink to
-throw while logging it. Catch the sink exception from `GridWorld.Reset()`
-and restore the sink. The world remains active. Lookup by the untouched
-third slot succeeds, but `TryGetGrid((64,0,0), ...)` misses it. The first
-slot still references a pooled object and the world sequence remains 3.
-
-`ReleaseActiveGrids` clears the spatial index, bounded ordering and contact
-pairs before it returns individual grids to the pool. An interrupted reset
-can therefore expose only part of the original state without publishing a
-world reset. The [named registration regression](../../tests/GridForge.Tests/Grids/GridRegistrationTests.cs)
-protects surviving names, unique geometry bindings and the released slot
-prefix on retry. It does not restore spatial/contact or voxel state.
-
-**Priority high.** Verify reset and deactivation with a released prefix, a
-partially cleaned grid and an untouched suffix. Define exception delivery so
-authoritative state, pool ownership, registrations, spatial queries and the
-published fence agree, including with a throwing sink. Verify synchronous
-callbacks, stamp reservations and retry before closing this issue.
+None currently.
 
 ## Performance Investigation Queue
 
@@ -82,6 +60,7 @@ identified explicitly below.
 | Issue                                                                                                                                                                                                                                                | Resolved/closed | Outcome                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                    |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="gf-issue-023"></a><a id="gf-issue-023--hex-and-rectangular-prisms-with-positive-overlap-can-report-an-edge"></a>GF-Issue-023 | 2026-11-30 | Exact footprint interior tests distinguish a sub-quantum overlap from a true tangent in both argument orders. | [Manifold and bounded-cursor reproductions](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts) |
+| <a id="gf-issue-022"></a><a id="gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown"></a>GF-Issue-022 | 2026-12-01 | Grid removal, reset and disposal finish cleanup and publish their reserved changes before returning a diagnostic failure to the caller. | [Reproduction, pool balance and teardown regressions](done/world-observation-lifetimes-plan.md#gf-issue-022) |
 | <a id="gf-issue-021"></a><a id="gf-issue-021--a-retiring-change-publisher-can-erase-its-successors-thread-identity"></a>GF-Issue-021 | 2026-11-29 | A publisher retires under the queue lock. Its successor rejects reentrant maintenance, and queued stamps finish delivery even if a diagnostic sink throws. | [Controlled handoff and regressions](done/world-observation-lifetimes-plan.md#gf-issue-021) |
 | <a id="gf-issue-020--closest-grid-can-select-the-farther-of-two-distant-grids"></a>GF-Issue-020 | 2026-11-28 | Closest queries order bounds and physical centers across the full coordinate range. Sparse traversal retains genuine ties. | [Reproducer and verification](done/grid-coordinate-ranges-and-sectors-plan.md#horizontal-hex-projection-and-gf-issue-020) |
 | <a id="gf-issue-019"></a>GF-Issue-019 | 2026-11-28 | Reentrant replacement of a grid or sparse voxel no longer delivers its predecessor's occupant or obstacle event to a new local subscriber. | [Reproduction and lifetime checks](done/world-observation-lifetimes-plan.md#gf-issue-019) |

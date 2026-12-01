@@ -112,36 +112,6 @@ public class GridRegistrationTests
     }
 
     [Fact]
-    public void InterruptedResetRetainsNamesForSurvivorsAndCanBeRetried()
-    {
-        using GridWorld world = GridWorldTestFactory.CreateWorld();
-        Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(Row, "released"), out _));
-        Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(Row, "fault"), out ushort faultSlot));
-        Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(Row, "survivor"), out ushort survivorSlot));
-        Assert.True(world.TryGetNamedGrid("fault", out VoxelGrid grid));
-        Assert.True(grid.TryGetVoxel(0, 0, 0, out Voxel voxel));
-        Assert.True(voxel.TryAddPartition(new ThrowOnRemovePartition()));
-
-        using (DiagnosticCaptureScope diagnostics = new DiagnosticCaptureScope())
-        {
-            InvalidOperationException failure = new InvalidOperationException("diagnostic sink failed");
-            GridForgeLogger.LogHandler = (_, _, _) => throw failure;
-            Assert.Same(failure, Record.Exception(() => world.Reset()));
-        }
-        Assert.False(world.TryGetNamedGrid("released", out _));
-        Assert.True(world.TryGetNamedGrid("fault", out VoxelGrid fault));
-        Assert.Equal(faultSlot, fault.GridIndex);
-        Assert.True(world.TryGetNamedGrid("survivor", out VoxelGrid survivor));
-        Assert.Equal(survivorSlot, survivor.GridIndex);
-        Assert.False(world.TryRegisterGrid(new GridRegistrationDefinition(Row, "survivor"), out ushort existing));
-        Assert.Equal(survivorSlot, existing);
-        Assert.False(world.BoundsTracker.ContainsKey(Row.ToGridKey()));
-        world.Reset();
-        Assert.Empty(world.ActiveGrids);
-        Assert.False(world.TryGetNamedGrid("survivor", out _));
-    }
-
-    [Fact]
     public void ReentrantSameNameReplacementPreservesTheRemovedRegistrationSnapshot()
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();

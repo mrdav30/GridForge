@@ -6,6 +6,7 @@
 //=======================================================================
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
@@ -300,7 +301,7 @@ public sealed partial class GridWorld : IDisposable
     /// Clears all grids and spatial data owned by this world.
     /// </summary>
     /// <param name="deactivate">If true, marks the world inactive and releases its event handlers.</param>
-    /// <remarks>OnReset runs before grid teardown. Ordinary reset keeps the world active and its allocation token, clears registrations and grids, and increments its version; all borrowed grid/voxel/scan-cell references become invalid. Deactivation clears the world token and subscriptions even when the remaining sequence cannot represent teardown. If pre-reset callbacks spend the capacity for detailed clears, an admitted ordinary reset still publishes its reserved WorldReset marker.</remarks>
+    /// <remarks>OnReset runs before grid teardown. Ordinary reset keeps the world active and its allocation token, clears registrations and grids, and increments its version; all borrowed grid/voxel/scan-cell references become invalid. Deactivation clears the world token and subscriptions even when the remaining sequence cannot represent teardown. If pre-reset callbacks spend the capacity for detailed clears, an admitted ordinary reset still publishes its reserved WorldReset marker. If reporting a callback error throws, teardown finishes and the first reporting exception is rethrown after local publication drains.</remarks>
     /// <exception cref="OverflowException">An ordinary reset cannot publish the existing obstacle clears and reset marker. Initial rejection occurs before OnReset.</exception>
     public void Reset(bool deactivate = false)
     {
@@ -318,12 +319,14 @@ public sealed partial class GridWorld : IDisposable
             return;
         }
 
-        bool reservedMarker = NotifyResetHandlers(deactivate);
+        GridChangePublication publication = default;
+        bool reservedMarker = NotifyResetHandlers(deactivate, ref publication);
         // A pre-teardown observer may already have deactivated or disposed this instance.
         if (!IsActive)
         {
             lock (ChangeSyncRoot)
                 ReleaseResetMarker(reservedMarker);
+            publication.ThrowIfFailed();
             return;
         }
         bool publicationWasIdle = false;
@@ -338,8 +341,11 @@ public sealed partial class GridWorld : IDisposable
                     throw ChangeSequenceExhausted();
 
                 publicationWasIdle = _committedPublicationOwnerThreadId == 0;
-                ReleaseActiveGrids(publishClears);
-                GridOccupantManager.ClearTrackedOccupancies(this);
+                if (deactivate)
+                    GridOccupantManager.ReleaseTrackedOccupancies(this);
+                else
+                    GridOccupantManager.ClearTrackedOccupancies(this);
+                ReleaseActiveGrids(publishClears, ref publication);
                 Version++;
 
                 if (publishClears || reservedMarker)
@@ -357,21 +363,19 @@ public sealed partial class GridWorld : IDisposable
                 }
 
                 if (deactivate)
-                {
-                    GridOccupantManager.ReleaseTrackedOccupancies(this);
                     IsActive = false;
-                }
             }
         }
         finally
         {
             _gridLock.ExitWriteLock();
             if (publicationWasIdle && _committedPublicationOwnerThreadId == Environment.CurrentManagedThreadId)
-                DrainCommittedChanges();
+                DrainCommittedChanges(ref publication);
         }
+        publication.ThrowIfFailed();
     }
 
-    private bool NotifyResetHandlers(bool deactivate)
+    private bool NotifyResetHandlers(bool deactivate, ref GridChangePublication publication)
     {
         Action? resetHandlers = _onReset;
         if (resetHandlers == null)
@@ -404,7 +408,7 @@ public sealed partial class GridWorld : IDisposable
             }
             catch (Exception ex)
             {
-                GridForgeLogger.Channel.Error($"World reset notification error: {ex.Message}");
+                publication.Report("World", SpawnToken, "reset notification error", ex);
             }
         }
         return reserveMarker;
@@ -455,53 +459,43 @@ public sealed partial class GridWorld : IDisposable
         }
     }
 
-    private void ReleaseActiveGrids(bool publishClears)
+    private void ReleaseActiveGrids(bool publishClears, ref GridChangePublication publication)
     {
-        _overlappingContactPairs = 0;
-        _spatialIndex.Clear();
-        ReleaseBoundaryContactPairs();
-        _boundedGrids.Clear();
-        _gridSlotsByName.Clear();
-        _sharedGeometry?.Clear();
-
-        if (!publishClears)
-        {
-            // A partition callback on an earlier grid may clear a later grid.
-            foreach (VoxelGrid grid in ActiveGrids)
-                grid.SuppressTeardownObstacleClears = true;
-        }
-        int slot = 0;
+        // Detach every registration before a partition callback can rent a released
+        // grid in another world. CopyTo preserves ascending live-slot teardown order.
+        int count = ActiveGrids.Count;
+        VoxelGrid[] retiring = ArrayPool<VoxelGrid>.Shared.Rent(count);
         try
         {
-            for (; slot < ActiveGrids.PeakCount; slot++)
-            {
-                if (ActiveGrids.TryGetValue(slot, out VoxelGrid grid))
-                    Pools.GridPool.Release(grid);
-            }
-        }
-        catch
-        {
-            // A host diagnostic can throw during partition cleanup. Previous slots have
-            // already returned to the pool; keep the current and remaining registrations
-            // addressable by name, and never release the completed prefix again on retry.
-            for (int released = 0; released < slot; released++)
-                ActiveGrids.TryRemoveAt(released);
+            ActiveGrids.CopyTo(retiring, 0);
+            ActiveGrids.Clear();
+            _overlappingContactPairs = 0;
+            _spatialIndex.Clear();
+            ReleaseBoundaryContactPairs();
+            _boundedGrids.Clear();
+            _gridSlotsByName.Clear();
+            _sharedGeometry?.Clear();
             BoundsTracker.Clear();
-            foreach (VoxelGrid survivor in ActiveGrids)
-            {
-                _gridSlotsByName.Add(survivor.Name!, survivor.GridIndex);
-                AddGeometryMember(survivor.Configuration.ToGridKey(), survivor.GridIndex);
-            }
-            throw;
-        }
+            MaxTopologyCellEdge = Fixed64.Zero;
 
-        ActiveGrids.Clear();
-        BoundsTracker.Clear();
-        MaxTopologyCellEdge = Fixed64.Zero;
+            if (!publishClears)
+            {
+                // A partition callback on an earlier grid may clear a later grid.
+                for (int i = 0; i < count; i++)
+                    retiring[i].SuppressTeardownObstacleClears = true;
+            }
+
+            for (int i = 0; i < count; i++)
+                Pools.ReleaseGrid(retiring[i], ref publication);
+        }
+        finally
+        {
+            ArrayPool<VoxelGrid>.Shared.Return(retiring, clearArray: true);
+        }
     }
 
     /// <summary>Deactivates this world, releases its grids and event handlers, and disposes its lock.</summary>
-    /// <remarks>Repeated disposal is harmless. Disposal requested from a deactivation callback releases the lock when that teardown completes. Other operations must not race with disposal.</remarks>
+    /// <remarks>Repeated disposal is harmless. Disposal requested from a deactivation callback releases the lock when that teardown completes. A diagnostic reporting failure is rethrown after disposal completes. Other operations must not race with disposal.</remarks>
     public void Dispose() => Deactivate(dispose: true);
 
     private void Deactivate(bool dispose)
@@ -1595,6 +1589,7 @@ public sealed partial class GridWorld : IDisposable
     /// </summary>
     /// <param name="removeIndex">The world-local grid slot to remove.</param>
     /// <returns>True if the grid was removed; otherwise false.</returns>
+    /// <remarks>Partition removal callbacks see the detached grid. If reporting a callback error throws, cleanup returns the grid to the pool and finishes any publication owned by this call before rethrowing the first reporting error.</remarks>
     /// <exception cref="OverflowException">The world cannot publish the removal and all obstacle clears for this grid.</exception>
     public bool TryRemoveGrid(ushort removeIndex)
     {
@@ -1647,19 +1642,34 @@ public sealed partial class GridWorld : IDisposable
             _gridLock.ExitWriteLock();
         }
 
+        GridChangePublication publication = default;
         try
         {
-            Pools.GridPool.Release(gridToRemove!);
+            Pools.ReleaseGrid(gridToRemove!, ref publication);
         }
         finally
         {
             if (drainCommittedChanges)
-                DrainCommittedChanges();
+                DrainCommittedChanges(ref publication);
         }
 
-        if (ActiveGrids.Count == 0)
-            ActiveGrids.TrimExcessCapacity();
+        // A callback can register into a freed slot or dispose the world. Preserve
+        // that slot choice and serialize trimming with concurrent registrations.
+        if (IsActive)
+        {
+            _gridLock.EnterWriteLock();
+            try
+            {
+                if (ActiveGrids.Count == 0)
+                    ActiveGrids.TrimExcessCapacity();
+            }
+            finally
+            {
+                _gridLock.ExitWriteLock();
+            }
+        }
 
+        publication.ThrowIfFailed();
         return true;
     }
 
@@ -2906,6 +2916,12 @@ public sealed partial class GridWorld : IDisposable
     internal void DrainCommittedChanges()
     {
         GridChangePublication publication = default;
+        DrainCommittedChanges(ref publication);
+        publication.ThrowIfFailed();
+    }
+
+    internal void DrainCommittedChanges(ref GridChangePublication publication)
+    {
         while (TryDequeueCommittedChange(out GridCommittedChange change))
         {
             GridObstacleManager.NotifyCommittedExact(this, change, ref publication);
@@ -2931,7 +2947,6 @@ public sealed partial class GridWorld : IDisposable
                 Monitor.PulseAll(ChangeSyncRoot);
             }
         }
-        publication.ThrowIfFailed();
     }
 
     private bool TryDequeueCommittedChange(out GridCommittedChange change)

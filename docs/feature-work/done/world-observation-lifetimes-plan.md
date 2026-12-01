@@ -201,3 +201,70 @@ were 694 to 703 ns in Release and 685 to 696 ns in Lean without listeners,
 and 901 to 870 ns and 919 to 862 ns respectively with listeners. Each
 comparison used four processes with reversed baseline/candidate order,
 20 warmup batches and 61 measured batches of 512 pairs per process.
+
+## GF-Issue-022
+
+On develop at `b59d4fb2f3aa`, three dense singletons at X = 0, 32 and 64
+reproduced an interrupted reset in both Release variants. The middle voxel's
+partition threw from `OnRemoveFromVoxel` and the diagnostic sink threw while
+reporting it. After catching the sink exception, the third grid was still
+reachable by slot but missing from position lookup. The sequence was still 3.
+Rebuilding the surviving registration indexes had protected names and geometry
+bindings while leaving spatial lookup, pooled ownership and publication out of
+sync.
+
+The regression uses the same layout with a blocked voxel in each grid. An
+admitted reset detaches every slot, name, geometry binding and spatial entry
+before its first partition removal callback. It visits the grids in ascending
+live slot order and delivers the three clears followed by `WorldReset`.
+Ordinary reset preserves the world token and accepts new registrations.
+Deactivation and disposal complete terminal cleanup. A throwing error sink
+is observable by the caller after the operation has finished its own cleanup
+and publication. The first reporting exception retains its identity even
+when more observers or their diagnostics fail.
+
+The regressions cover three callback orderings.
+
+- An `OnReset` observer throws and the sink throws. A later observer spends
+  the last unreserved change stamp. Reset still delivers its reserved marker.
+- In a single sparse block with cells at local X = 0, 1 and 2, the last cell
+  is blocked. During its removal callback, another world registers a sparse
+  cell at local X = 9. On `d0e2f17`, pool reuse changed the middle key
+  before the retiring grid's binary search, hiding the blocked cell and losing
+  its clear. Reset and explicit removal advanced from sequence 2 to 3. Both
+  now advance to 4.
+  Each grid keeps its voxels and scan cells until its last callback returns.
+- During single-grid removal another thread can finish publishing the removal
+  while a partition callback runs. The thread clearing the remaining voxels
+  then owns their publication. A reporting failure during the first clear
+  must still allow the second voxel to finish. Removal trims empty slots
+  under the world write lock after callbacks return. A replacement registered
+  from a callback retains its normal choice of free slot.
+
+An isolated pool check on `d0e2f17` used two cells per grid, with one blocked
+cell, a throwing partition on the sparse grid and a throwing diagnostic sink.
+The three-grid dense/sparse/dense fixture left two grids, four voxels, two
+scan cells and one sparse block rented after reset, deactivation or disposal.
+It published one of four required stamps. Removing the sparse grid in a
+single-grid fixture left one grid, two voxels, one scan cell and one sparse
+block rented. Fresh processes running the fix returned all four pool counts
+to their starting values and published all four world teardown stamps or both
+single-grid removal stamps in Release and ReleaseLean.
+[Maintained teardown regressions](../../../tests/GridForge.Tests/Grids/GridWorld.TeardownExhaustion.Tests.cs).
+
+The local Windows develop builds passed all 1,643 GridForge tests in each
+Release configuration with 100% reported line, branch and executable-method
+coverage. The isolated pool and sparse callback reproductions also passed
+against both target assemblies (`netstandard2.1` and `net10.0`) in .NET 10
+hosts using the matching local dependencies. Focused Gravitas, Trailblazer
+and Trailblazer.Gravitas lifecycle and partition tests passed in both variants
+with the rebuilt GridForge assembly. DocFX built with zero warnings.
+
+The [16×1×16 lifecycle fixture](named-grids-and-priority-lookup-plan.md#registration-reveal-and-retained-storage)
+measured the cost of keeping dense voxels out of the pool through the last
+callback. Across both layouts and Release variants, median disposal moved
+from 30.8–31.9 µs to 32.9–33.7 µs. Median allocation stayed at 720 bytes
+for disposal and 4,288–4,352 bytes for outgoing sparse-deck removal. Each
+variant used four processes in baseline/fix/fix/baseline order with tiered
+compilation disabled, 24 warmup lifecycles and 33 measured batches of four
+per layout. Tail timings varied across processes.

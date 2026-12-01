@@ -124,12 +124,23 @@ world and grid identities and the change stamp required by the query.
 Removing a grid requires one removal stamp and one clear stamp for each
 blocked voxel. Several tokens stacked on one voxel need a single clear.
 Once the grid is detached, direct token additions and removals through a
-borrowed grid reference return false. Its teardown owns the remaining clears.
+borrowed grid reference return false, as do sparse voxel additions and removals.
+Its teardown owns the remaining clears.
 Ordinary reset requires the same clear budget across the world plus a reset
 marker. If the stamps are already unavailable, ordinary reset rejects the
 request before notifying observers. If an `OnReset` observer spends the
 remaining clear capacity, the reserved `WorldReset` marker still invalidates
 the entire world. Consumers should discard their per-grid state on that marker.
+
+An admitted reset runs `OnReset` while registrations are still live. It then
+detaches all registrations and clears tracked occupancy before invoking any
+partition removal callback. Teardown visits grids in ascending slot order.
+If a callback throws, GridForge reports the error and continues. If the
+diagnostic sink itself throws, the caller receives the first reporting
+exception after cleanup and any committed changes it owns have drained.
+An ordinary reset leaves the active world empty and ready for new grids.
+Deactivation and disposal complete their terminal cleanup before the exception
+reaches the caller.
 
 Explicit deactivation and disposal still release grids, registrations and
 subscriptions when ordered teardown cannot fit. `OnReset` is the pre-teardown

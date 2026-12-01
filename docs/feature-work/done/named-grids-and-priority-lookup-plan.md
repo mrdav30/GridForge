@@ -455,7 +455,7 @@ alone cannot establish a speedup for a three-result composed query.
   into range, padded and reversed sampled lines and incompatible overlap far from
   the query in a world containing a large grid. Interrupted reset cleanup also
   preserves the new registration indexes. An existing spatial-index failure
-  when a diagnostic sink throws during teardown is tracked as
+  when a diagnostic sink threw during teardown was recorded as
   [GF-Issue-022](../issue-tracker.md#gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown).
 
 #### Cost and verification
@@ -765,7 +765,7 @@ The Release DocFX build completed with warnings treated as errors.
   An occupied lower cell retains its identity across masking, failed duplicate
   admission and reveal. Raw diagnostics still resolve it until reset or
   deactivation. Exception recovery when a partition diagnostic throws during
-  world teardown remains tracked in [GF-Issue-022](../issue-tracker.md#gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown).
+  world teardown was subsequently fixed in [GF-Issue-022](../issue-tracker.md#gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown).
   A closed physical pick and a whole-cell visibility query now
   share the precedence contract with the bounded contact and body proofs.
   The visibility check can return the selected address's grid change stamp

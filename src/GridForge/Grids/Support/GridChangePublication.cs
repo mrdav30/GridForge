@@ -11,8 +11,8 @@ using System.Runtime.ExceptionServices;
 
 namespace GridForge.Grids;
 
-// Lives on the publisher's stack. A failed diagnostic sink must not interrupt
-// delivery to other subscribers or leave a queued stamp without a publisher.
+// Kept on the operation's stack through teardown and publication so a failing
+// diagnostic sink cannot interrupt cleanup or strand a queued change.
 internal struct GridChangePublication
 {
     private ExceptionDispatchInfo? _firstFailure;

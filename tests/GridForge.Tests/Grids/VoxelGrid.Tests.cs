@@ -999,12 +999,9 @@ public class VoxelGridTests : IDisposable
 
     private static void InvokeGridReset(VoxelGrid grid)
     {
-        MethodInfo resetMethod = typeof(VoxelGrid).GetMethod(
-            "Reset",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-
-        Assert.NotNull(resetMethod);
-        resetMethod.Invoke(grid, null);
+        GridChangePublication publication = default;
+        grid.Reset(ref publication);
+        publication.ThrowIfFailed();
     }
 
     private static bool InvokeTryAddGridNeighbor(VoxelGrid grid, VoxelGrid neighborGrid)

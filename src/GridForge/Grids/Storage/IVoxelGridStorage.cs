@@ -20,7 +20,7 @@ internal interface IVoxelGridStorage
 
     SwiftSparseMap<ScanCell>? ScanCells { get; }
 
-    void Reset(VoxelGrid grid);
+    void Reset(VoxelGrid grid, ref GridChangePublication publication);
 
     bool TryGetVoxel(int x, int y, int z, out Voxel? result);
 

@@ -19,10 +19,13 @@ internal static class Pools
     /// <summary>
     /// Object pool for reusing <see cref="VoxelGrid"/> instances.
     /// </summary>
-    public static readonly SwiftObjectPool<VoxelGrid> GridPool = new(
-        createFunc: () => new VoxelGrid(),
-        actionOnRelease: grid => grid.Reset()
-    );
+    public static readonly SwiftObjectPool<VoxelGrid> GridPool = new(createFunc: () => new VoxelGrid());
+
+    public static void ReleaseGrid(VoxelGrid grid, ref GridChangePublication publication)
+    {
+        grid.Reset(ref publication);
+        GridPool.Release(grid);
+    }
 
     /// <summary>
     /// Object pool for reusing <see cref="Voxel"/> instances.

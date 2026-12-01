@@ -397,12 +397,7 @@ public class VoxelTests : IDisposable
         Assert.True(grid.TryGetVoxel(new Vector3d(0, 0, 0), out Voxel voxel));
         Assert.True(grid.TryAddObstacle(voxel, obstacleToken));
 
-        MethodInfo resetMethod = typeof(Voxel).GetMethod(
-            "Reset",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-
-        Assert.NotNull(resetMethod);
-        resetMethod.Invoke(voxel, new object[] { grid });
+        voxel.Reset(grid);
 
         Assert.False(voxel.IsAllocated);
         Assert.False(voxel.IsBlocked);
@@ -420,12 +415,7 @@ public class VoxelTests : IDisposable
         Assert.True(grid.TryGetVoxel(new Vector3d(0, 0, 0), out Voxel voxel));
         Assert.True(grid.TryAddObstacle(voxel, obstacleToken));
 
-        MethodInfo resetMethod = typeof(Voxel).GetMethod(
-            "Reset",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-
-        Assert.NotNull(resetMethod);
-        resetMethod.Invoke(voxel, new object[] { null });
+        voxel.Reset();
 
         Assert.False(voxel.IsAllocated);
         Assert.False(voxel.IsBlocked);
@@ -919,7 +909,7 @@ public class VoxelTests : IDisposable
             voxel.WorldIndex.GridSpawnToken,
             voxel.Index);
 
-        InvokeVoxelReset(voxel);
+        voxel.Reset();
 
         Assert.False(voxel.IsAllocated);
         Assert.False(voxel.IsPartioned);
@@ -943,16 +933,6 @@ public class VoxelTests : IDisposable
         Assert.Equal(voxel.WorldIndex.ToString(), voxel.ToString());
         Assert.True(voxel.Equals((object)voxel));
         Assert.False(voxel.Equals((object)new object()));
-    }
-
-    private static void InvokeVoxelReset(Voxel voxel)
-    {
-        MethodInfo resetMethod = typeof(Voxel).GetMethod(
-            "Reset",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-
-        Assert.NotNull(resetMethod);
-        resetMethod.Invoke(voxel, new object[] { null });
     }
 
     private Voxel CreatePartitionLookupVoxel()

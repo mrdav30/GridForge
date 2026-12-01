@@ -241,12 +241,25 @@ public class Voxel : IEquatable<Voxel>
         if (!IsAllocated)
             return;
 
-        RemovePartitions();
-        ReleaseObstacleState(ownerGrid);
+        GridChangePublication publication = default;
+        ResetContents(ownerGrid, ref publication);
+        publication.ThrowIfFailed();
+    }
+
+    internal void Reset(VoxelGrid ownerGrid, ref GridChangePublication publication)
+    {
+        if (IsAllocated)
+            ResetContents(ownerGrid, ref publication);
+    }
+
+    private void ResetContents(VoxelGrid? ownerGrid, ref GridChangePublication publication)
+    {
+        RemovePartitions(ref publication);
+        ReleaseObstacleState(ownerGrid, ref publication);
         ClearRuntimeState();
     }
 
-    private void RemovePartitions()
+    private void RemovePartitions(ref GridChangePublication publication)
     {
         if (!_partitionProvider.IsEmpty)
         {
@@ -262,8 +275,7 @@ public class Voxel : IEquatable<Voxel>
                     }
                     catch (Exception ex)
                     {
-                        GridForgeLogger.Channel.Error(
-                            $"Attempting to call {nameof(partition.OnRemoveFromVoxel)} on {partition.GetType().Name}: {ex.Message}");
+                        publication.Report("Partition", partition.GetType().Name, nameof(partition.OnRemoveFromVoxel), ex);
                     }
                 }
 
@@ -272,10 +284,10 @@ public class Voxel : IEquatable<Voxel>
         }
     }
 
-    private void ReleaseObstacleState(VoxelGrid? ownerGrid)
+    private void ReleaseObstacleState(VoxelGrid? ownerGrid, ref GridChangePublication publication)
     {
         if (ownerGrid != null && ObstacleCount > 0 && !ownerGrid.SuppressTeardownObstacleClears)
-            GridObstacleManager.ClearObstacles(ownerGrid, this, detached: ownerGrid.RemovalWorldToken != 0);
+            GridObstacleManager.ClearObstacles(ownerGrid, this, detached: ownerGrid.RemovalWorldToken != 0, ref publication);
         else if (ObstacleTracker != null)
             SwiftHashSetPool<ObstacleToken>.Shared.Release(ObstacleTracker);
 
@@ -377,11 +389,11 @@ public class Voxel : IEquatable<Voxel>
     /// Adds a partition to this voxel, allowing specialized behaviors.
     /// </summary>
     /// <param name="partition">The partition instance to retain under its exact type key.</param>
-    /// <returns>True after storage, parent assignment, and the add callback succeed; false for null, a duplicate exact type, or a callback failure. Failed callbacks remove the stored entry but cannot undo caller object side effects.</returns>
+    /// <returns>True after storage, parent assignment, and the add callback succeed; false for null, a duplicate exact type, mutation from this voxel's bulk removal callbacks, or a callback failure. Failed callbacks remove the stored entry but cannot undo caller object side effects.</returns>
     /// <remarks>The partition reference is retained on success. A throwing parent/add callback is logged and the stored entry is removed, but any changes the callback already made to the supplied object are not rolled back.</remarks>
     public bool TryAddPartition(IVoxelPartition partition)
     {
-        if (partition == null)
+        if (partition == null || Monitor.IsEntered(_partitionProvider))
             return false;
 
         Type partitionType = partition.GetType();
@@ -413,10 +425,13 @@ public class Voxel : IEquatable<Voxel>
     /// Removes a partition from this voxel.
     /// </summary>
     /// <typeparam name="T">The exact partition type to query or remove.</typeparam>
-    /// <returns>True once the exact type was detached, even if its removal callback throws; false when absent.</returns>
+    /// <returns>True once the exact type was detached, even if its removal callback throws; false when absent or called from this voxel's bulk removal callbacks.</returns>
     /// <remarks>The entry is removed before its callback. Callback exceptions are logged; the removal remains successful and parent identity is not automatically cleared.</remarks>
     public bool TryRemovePartition<T>() where T : IVoxelPartition
     {
+        if (Monitor.IsEntered(_partitionProvider))
+            return false;
+
         Type partitionType = typeof(T);
 
         IVoxelPartition? partition = null;

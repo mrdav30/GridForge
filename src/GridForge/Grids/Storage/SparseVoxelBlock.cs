@@ -169,28 +169,22 @@ internal sealed class SparseVoxelBlock
         }
     }
 
-    public void Reset(VoxelGrid grid)
+    public void ResetVoxels(VoxelGrid grid, ref GridChangePublication publication)
     {
-        if (_voxels != null)
-        {
-            for (int i = 0; i < _count; i++)
-            {
-                Voxel voxel = _voxels[i];
-                voxel.Reset(grid);
-                Pools.VoxelPool.Release(voxel);
-            }
-
-            ArrayPool<Voxel>.Shared.Return(_voxels, clearArray: true);
-        }
-
-        if (ScanCell != null)
-            Pools.ScanCellPool.Release(ScanCell);
-
-        Clear();
+        for (int i = 0; i < _count; i++)
+            _voxels![i].Reset(grid, ref publication);
     }
 
     public void Clear()
     {
+        for (int i = 0; i < _count; i++)
+            Pools.VoxelPool.Release(_voxels![i]);
+
+        if (_voxels != null)
+            ArrayPool<Voxel>.Shared.Return(_voxels, clearArray: true);
+        if (ScanCell != null)
+            Pools.ScanCellPool.Release(ScanCell);
+
         CellKey = -1;
         ScanCell = null;
         _voxels = null;

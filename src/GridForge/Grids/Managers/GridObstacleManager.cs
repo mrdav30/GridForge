@@ -330,10 +330,14 @@ public static class GridObstacleManager
     /// <param name="grid">The grid to query or mutate. Voxel references supplied with it must belong to its current generation.</param>
     /// <param name="targetVoxel">A current physical voxel belonging to the supplied grid.</param>
     /// <remarks>The voxel must be the current physical voxel in the supplied grid and match its world and grid generation. A foreign, unallocated, or mismatched voxel is rejected without changing obstacle state, versions, or publishing events. Do not retain borrowed voxel references across removal, reset, or pooled reuse. For later calls, resolve a saved <see cref="WorldVoxelIndex"/> through its owning world; this validates world/grid generations and identifies a voxel address, not a persistent physical object.</remarks>
-    public static void ClearObstacles(this VoxelGrid grid, Voxel targetVoxel) =>
-        ClearObstacles(grid, targetVoxel, detached: false);
+    public static void ClearObstacles(this VoxelGrid grid, Voxel targetVoxel)
+    {
+        GridChangePublication publication = default;
+        ClearObstacles(grid, targetVoxel, detached: false, ref publication);
+        publication.ThrowIfFailed();
+    }
 
-    internal static void ClearObstacles(VoxelGrid grid, Voxel targetVoxel, bool detached)
+    internal static void ClearObstacles(VoxelGrid grid, Voxel targetVoxel, bool detached, ref GridChangePublication publication)
     {
         byte clearedObstacleCount;
         uint gridVersion;
@@ -389,7 +393,7 @@ public static class GridObstacleManager
         }
 
         if (drainCommittedChanges && canPublish)
-            world.DrainCommittedChanges();
+            world.DrainCommittedChanges(ref publication);
     }
 
     #endregion

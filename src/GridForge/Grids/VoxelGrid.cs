@@ -320,14 +320,14 @@ public class VoxelGrid
     /// <summary>
     /// Resets the grid, clearing all voxels and scan cells.
     /// </summary>
-    internal void Reset()
+    internal void Reset(ref GridChangePublication publication)
     {
         if (!IsActive)
             return;
 
         try
         {
-            _storage!.Reset(this);
+            _storage!.Reset(this, ref publication);
         }
         finally
         {
@@ -741,7 +741,7 @@ public class VoxelGrid
         voxel = null;
         bool drainCommittedChanges;
         GridWorld? world = World;
-        if (world == null)
+        if (world == null || !world.IsActive)
             return false;
 
         world.EnterReadLock();
@@ -795,7 +795,7 @@ public class VoxelGrid
     {
         bool drainCommittedChanges;
         GridWorld? world = World;
-        if (world == null)
+        if (world == null || !world.IsActive)
             return false;
 
         world.EnterReadLock();
@@ -840,6 +840,7 @@ public class VoxelGrid
 
     private bool CanMutateSparseVoxel(VoxelIndex voxelIndex) =>
         IsActive
+        && RemovalWorldToken == 0
         && StorageKind == GridStorageKind.Sparse
         && IsValidVoxelIndex(voxelIndex.x, voxelIndex.y, voxelIndex.z);
 
