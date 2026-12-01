@@ -2857,6 +2857,31 @@ public sealed class GridCellGeometryTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ContainedPointyHex_ShouldKeepCanonicalHorizontalFaceAtCoordinateLimits(bool reverse)
+    {
+        Fixed64 x = Fixed64.MaxValue - new Fixed64(4);
+        Fixed64 z = Fixed64.MinValue + new Fixed64(4);
+        GridCellPrism rectangle = CreateOfflinePrism(GridTopologyKind.RectangularPrism,
+            GridTopologyMetrics.Rectangular(new Fixed64(8), Fixed64.One, new Fixed64(8)),
+            new Vector3d(x, Fixed64.Zero, z));
+        GridCellPrism hex = CreateOfflinePrism(GridTopologyKind.HexPrism,
+            GridTopologyMetrics.Hex(new Fixed64(2), Fixed64.One, HexOrientation.PointyTop),
+            new Vector3d(x, Fixed64.One, z));
+        VoxelContactManifold contact = reverse
+            ? GridCellGeometry.GetContact(hex, rectangle) : GridCellGeometry.GetContact(rectangle, hex);
+
+        Assert.Equal(VoxelContactKind.Face, contact.Kind);
+        Assert.Equal(VoxelContactFaceKind.Horizontal, contact.FaceKind);
+        Assert.Equal(6, contact.HorizontalPolygon.VertexCount);
+        // The pointy hex starts at its minimum Z. The canonical hull starts at minimum X, then Z.
+        Assert.Equal(hex.GetFootprintVertex(5), contact.HorizontalPolygon.GetVertex(0));
+        for (int i = 0; i < 5; i++)
+            Assert.Equal(hex.GetFootprintVertex(i), contact.HorizontalPolygon.GetVertex(i + 1));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void LongPerpendicularRectangles_ShouldRetainExactCrossingPolygon(bool reverse)
     {
         GridCellPrism horizontal = CreateOfflinePrism(GridTopologyKind.RectangularPrism,

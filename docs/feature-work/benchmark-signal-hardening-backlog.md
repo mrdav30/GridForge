@@ -49,30 +49,13 @@ dotnet test GridForge.slnx --configuration ReleaseLean
 
 ## Active Signals
 
-### GF-Benchmark-016 — Cost of certified mixed-topology contact witnesses
-
-**Opened 2026-11-30. Profile when a consumer exercises mixed seams.** The
-radius-two flat hex at the origin and unit rectangle at (1,0,1) went from
-3.83–4.08 to 4.73–5.04 µs per manifold, with 0 B allocated after warmup.
-The former implementation misclassified the GF-Issue-023 sliver and could
-admit a false portal. Use `1c2631c` as the correctness baseline for candidates.
-[Fixture, sampling protocol and revisions](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
-
-First measure how many mixed manifolds a representative seam refresh builds
-and their share of total refresh time. If material, profile the edge-pair
-intersection test and the subsequent [certified crossing](../../src/GridForge/Grids/Topology/GridCellGeometry.Crossing.cs).
-Both compute determinant information. Reuse is worth testing if those
-operations dominate. Compare the complete refresh as well as the isolated
-manifold in Release and ReleaseLean. Require identical contact dimensions,
-contained witnesses and portal decisions in both argument orders, including
-true tangencies, sub-quantum slivers and navigable strips. The
-[geometry regressions](../../tests/GridForge.Tests/Grids/GridCellGeometryTests.cs)
-provide those controls.
+No active signals.
 
 ## Closed Signals
 
 | Signal                                                                                                               | Status                                       | Priority | Tracking                                                                                                                   |
 | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| [GF-Benchmark-016 — Mixed-topology contact witnesses](#gf-benchmark-016--cost-of-certified-mixed-topology-contact-witnesses) | Closed locally | Medium | An 18-portal streamed refresh saved 46–66 µs on this host. |
 | [GF-Benchmark-015 — Exceptional-grid contact discovery](#gf-benchmark-015--one-unrepresentable-grid-expands-bounded-contact-discovery) | Closed locally | High | The full bridge query fell from 800 to 20 probes using the existing spatial index. |
 | [GF-Benchmark-014 — Rectangular walker scratch allocation](#gf-benchmark-014--rectangular-walker-scratch-allocation) | Closed locally | Medium | Bounded small-region scratch and allocation-free attempts on provably impossible sparse walks |
 | [GF-Benchmark-013 — Repeated typed voxel partition lookup](#gf-benchmark-013--repeated-typed-voxel-partition-lookup) | Closed locally; committed `3f34f8b`          | Medium   | Matched lookup benefit; containing-frame controls stable, no frame speedup claimed                                         |
@@ -88,6 +71,98 @@ provide those controls.
 | GF-Benchmark-003 — Debug cursor/contact allocation guards fail                                                       | Closed locally                               | Medium   | SwiftDictionary value-key boxing fixed and verified downstream                                                             |
 | GF-Benchmark-002 — Disjoint swept-body prisms reach expensive exact overlap                                          | Closed locally                               | High     | Trailblazer `TRB-Benchmark-003`                                                                                            |
 | GF-Benchmark-001 — Top-level grid indexing scales with covered hash-cell volume                                      | Closed                                       | High     | [`Two-Tier Grid Spatial Index`](done/2026-08-03-two-tier-grid-spatial-index-plan.md)                                       |
+
+### GF-Benchmark-016 — Cost of certified mixed-topology contact witnesses
+
+**Opened 2026-11-30. Closed locally 2026-12-01.** Certifying mixed crossings
+fixed a false navigation portal on a sub-quantum sliver and raised the ordinary
+hex/rectangle manifold from 3.83–4.08 to 4.73–5.04 µs. The
+[original correctness baseline](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
+was `1c2631c`. The same geometry implementation at `ca2f42c` supplied the
+baseline binaries for this comparison. The paired probes used local develop
+sources, Trailblazer `5856c1982e88`, FixedMathSharp `8fdf889322f1`,
+SwiftCollections `4d22e574c8de` and Chronicler `0281469ecc40`, on Windows
+with .NET 10.0.10 and tiered compilation disabled.
+
+**Consumer workload.** Publish a flat-top radius-two hex map at (0,2,0)
+between rectangular decks centered at Y = 0 and 4. All prisms are two units
+high. Test a centered 2×2 rectangular cell, a unit cell at X = Z = 1, and a
+3×3 deck of unit cells spanning X,Z = −1..1. Start with the two rectangular
+maps live and traversable Solid cells on all three maps. Admit the middle
+map, then run Trailblazer's ordinary `Simulate`/`LateSimulate` through its
+applied receipt. Remove the middle map
+between measurements. One refresh produced 2, 2 and 18 portals respectively,
+all in one frame. Per-refresh allocations stayed at 43,592, 41,768 and
+111,112 B. Initial three-map publication also exercised six mixed manifolds
+for two portals. Placing a rectangle and hex at the same height produced
+volume overlap and zero portals.
+
+Instrumented baseline refreshes spent 11–12%, 22–23% and 21% of elapsed time
+in `GetContact` for those three layouts. The 18-portal deck built 36 mixed
+manifolds. Of its 864 edge-pair tests, 32 went on to crossing certification.
+Timing inside those methods separately attributed 63–70 µs to segment tests
+and 22–26 µs to certification. The runtime now skips crossings for a fully
+contained convex footprint, rejects pairs with disjoint closed segment bounds,
+and takes an exact constant coordinate from either intersecting edge. The
+existing fixed-point certificate still chooses each crossing witness. The
+832 edge tests that never reached certification made early rejection a
+larger target than sharing determinants between the two steps.
+
+**Complete refresh.** Separate-process comparisons varied enough to obscure
+the effect. The table uses uninstrumented baseline and candidate assemblies
+in independent load contexts in the same process. Each context had its own
+live worlds and matching dependency binaries. Warm 80 publications per
+layout and build, then take 49 paired batches of 16. Alternate which build
+runs first in randomized, balanced pairs and repeat with load order reversed.
+Times are µs. Savings are medians of paired differences, which can differ
+from the difference between column medians.
+
+| Streamed layout | Baseline p50 | Optimized p50 | Paired savings across Release and Lean |
+| --- | ---: | ---: | ---: |
+| Two centered portals | 94.7–105.6 | 88.1–94.6 | 7.3–10.0 |
+| Two offset portals | 107.1–125.7 | 106.9–114.1 | 1.2–7.5 |
+| 18 deck portals | 850.8–865.8 | 796.1–809.1 | 45.6–66.0 |
+
+The deck's p95 improved in all four comparisons, from 919–1,038 to
+866–925 µs. One Release offset run's paired 95% bootstrap interval included
+zero. Against edge bounds alone, the full optimization saved a further
+41–84 µs on the Release deck. Both Lean deck intervals overlapped zero.
+Revisit shared determinant arithmetic if profiling a crossing-heavy consumer
+shows certification dominates its refresh.
+
+**Manifold controls.** A unit rectangle at (1,0,1) clips the radius-two hex.
+In two fresh processes per build and variant, 512 warmups and 33 batches of
+64 calls gave p50 of 4.90–5.20 → 4.27–4.86 µs in Release and 4.78–4.95 →
+3.70–3.80 µs in Lean. The centered unit rectangle fell from 3.08–3.18 to
+1.69–1.76 µs. The rectangular control stayed around 0.50 µs. All warmed
+manifold queries allocated 0 B. Isolated p95 varied between processes.
+
+An independent integer separating-axis oracle checked 40,000 seeded prism
+pairs (seed 9129), then the same pairs stacked face-to-face. Baseline and
+candidate matched in both argument orders in Release and Lean, including
+ordered polygon vertices, contained witnesses, area and portal output.
+The stacked set included 3,051 usable portals. Targeted controls covered
+true tangency, the GF-Issue-023 sliver, narrow navigable strips and a
+600-million-radius hex. The [geometry regressions](../../tests/GridForge.Tests/Grids/GridCellGeometryTests.cs)
+also check the canonical six vertices of a contained pointy hex at opposite
+coordinate limits in both orders.
+
+Release and ReleaseLean each passed all 1,652 GridForge tests with full
+reported line, branch and executable-method coverage and all 104 selected
+Trailblazer automatic-seam and flow-field tests against the local provider.
+The maintained benchmark completed all four rows with three measured samples
+each per build. For the clipped hex-to-rectangle row its means were 3.742 µs
+in Release and 3.330 µs in Lean.
+
+Repeat the [mixed manifold benchmark](../../tests/GridForge.Benchmarks/Memory/MixedFootprintContactBenchmarks.cs)
+for both argument orders and offsets with the following commands.
+
+```powershell
+foreach ($c in 'Release', 'ReleaseLean') {
+    dotnet build tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c $c -f net10.0 -p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -p:BuildInParallel=false -m:1
+    dotnet "tests/GridForge.Benchmarks/bin/$c/net10.0/GridForge.Benchmarks.dll" mixed-footprint-contact --filter '*' --inProcess --job short
+}
+```
 
 ### GF-Benchmark-015 — One unrepresentable grid expands bounded contact discovery
 

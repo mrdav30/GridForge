@@ -527,36 +527,17 @@ public static partial class GridCellGeometry
         target.CopyFootprintTo(targetVertices);
         ReadOnlySpan<Vector2d> sourceFootprint = sourceVertices[..source.FootprintVertexCount];
         ReadOnlySpan<Vector2d> targetFootprint = targetVertices[..target.FootprintVertexCount];
-        Span<Vector2d> sourceOffsets = stackalloc Vector2d[6];
-        Span<Vector2d> targetOffsets = stackalloc Vector2d[6];
-        Vector2d sourceOrigin = new Vector2d(source.Center.X, source.Center.Z);
-        Vector2d targetOrigin = new Vector2d(target.Center.X, target.Center.Z);
-        for (int i = 0; i < sourceFootprint.Length; i++)
-            sourceOffsets[i] = sourceFootprint[i] - sourceOrigin;
-        for (int i = 0; i < targetFootprint.Length; i++)
-            targetOffsets[i] = targetFootprint[i] - targetOrigin;
-        ReadOnlySpan<Vector2d> resolvedSourceOffsets = sourceOffsets[..sourceFootprint.Length];
-        ReadOnlySpan<Vector2d> resolvedTargetOffsets = targetOffsets[..targetFootprint.Length];
         Span<Vector2d> candidates = stackalloc Vector2d[MaximumIntersectionCandidateCount];
         int candidateCount = 0;
 
-        for (int i = 0; i < sourceFootprint.Length; i++)
-        {
-            Vector2d vertex = sourceFootprint[i];
-            if (targetRectangular
-                ? IsPlanarPointContained(target, vertex)
-                : FixedConvex2dRelations.ContainsPoint(vertex, targetOrigin, resolvedTargetOffsets))
-                AddUnique(candidates, ref candidateCount, vertex);
-        }
+        // Convexity makes a fully contained footprint the entire intersection.
+        if (CollectContainedVertices(sourceFootprint, target, targetFootprint, targetRectangular, candidates, ref candidateCount)
+            && hasFootprintInterior)
+            return BuildConvexHull(sourceVertices[..sourceFootprint.Length], intersection);
 
-        for (int i = 0; i < targetFootprint.Length; i++)
-        {
-            Vector2d vertex = targetFootprint[i];
-            if (sourceRectangular
-                ? IsPlanarPointContained(source, vertex)
-                : FixedConvex2dRelations.ContainsPoint(vertex, sourceOrigin, resolvedSourceOffsets))
-                AddUnique(candidates, ref candidateCount, vertex);
-        }
+        if (CollectContainedVertices(targetFootprint, source, sourceFootprint, sourceRectangular, candidates, ref candidateCount)
+            && hasFootprintInterior)
+            return BuildConvexHull(targetVertices[..targetFootprint.Length], intersection);
 
         // For a point or a shared boundary segment the endpoints are original vertices.
         // Interpolating the same endpoints along the opposing edge can introduce spurious width.
@@ -567,12 +548,14 @@ public static partial class GridCellGeometry
                 FixedSegment2d sourceSegment = new FixedSegment2d(
                     sourceFootprint[sourceEdge],
                     sourceFootprint[(sourceEdge + 1) % sourceFootprint.Length]);
+                FixedBoundArea sourceBounds = sourceSegment.Bounds;
                 for (int targetEdge = 0; targetEdge < targetFootprint.Length; targetEdge++)
                 {
                     FixedSegment2d targetSegment = new FixedSegment2d(
                         targetFootprint[targetEdge],
                         targetFootprint[(targetEdge + 1) % targetFootprint.Length]);
-                    if (!sourceSegment.TryGetUniqueIntersection(targetSegment, out Fixed64 parameter))
+                    if (!sourceBounds.Intersects(targetSegment.Bounds)
+                        || !sourceSegment.TryGetUniqueIntersection(targetSegment, out Fixed64 parameter))
                         continue;
 
                     if (TryGetContainedCrossing(source, target, sourceSegment, targetSegment, parameter, out Vector2d witness))
@@ -590,6 +573,22 @@ public static partial class GridCellGeometry
         }
 
         return BuildConvexHull(candidates[..candidateCount], intersection);
+    }
+
+    private static bool CollectContainedVertices(ReadOnlySpan<Vector2d> vertices, in GridCellPrism container,
+        ReadOnlySpan<Vector2d> containerVertices, bool rectangular, Span<Vector2d> candidates, ref int count)
+    {
+        bool allContained = true;
+        foreach (Vector2d vertex in vertices)
+        {
+            // Vertices are already in world coordinates. The convex predicate widens their differences.
+            if (rectangular ? IsPlanarPointContained(container, vertex)
+                : FixedConvex2dRelations.ContainsPoint(vertex, Vector2d.Zero, containerVertices))
+                AddUnique(candidates, ref count, vertex);
+            else
+                allContained = false;
+        }
+        return allContained;
     }
 
     private static int BuildConvexHull(Span<Vector2d> candidates, Span<Vector2d> destination)

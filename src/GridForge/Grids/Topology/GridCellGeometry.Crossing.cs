@@ -30,8 +30,10 @@ public static partial class GridCellGeometry
         GetCrossMagnitude(edge.Start, other.Start, other.Start, other.End, numerator);
         // For a confirmed crossing t = numerator / denominator lies in [0,1]. Floor each
         // physical coordinate directly so the four surrounding lattice points are order independent.
-        Fixed64 x = FloorCrossingCoordinate(edge.Start.X, edge.End.X, numerator, denominator, nearestParameter);
-        Fixed64 z = FloorCrossingCoordinate(edge.Start.Y, edge.End.Y, numerator, denominator, nearestParameter);
+        Fixed64 x = FloorCrossingCoordinate(edge.Start.X, edge.End.X, other.Start.X, other.End.X,
+            numerator, denominator, nearestParameter);
+        Fixed64 z = FloorCrossingCoordinate(edge.Start.Y, edge.End.Y, other.Start.Y, other.End.Y,
+            numerator, denominator, nearestParameter);
         for (int corner = 0; corner < 4; corner++)
         {
             witness = new Vector2d((corner & 1) == 0 ? x : x + Fixed64.MinIncrement,
@@ -61,9 +63,15 @@ public static partial class GridCellGeometry
             !(azNegative ^ bxNegative), result);
     }
 
-    private static Fixed64 FloorCrossingCoordinate(Fixed64 start, Fixed64 end, ReadOnlySpan<ulong> numerator,
-        ReadOnlySpan<ulong> denominator, Fixed64 nearestParameter)
+    private static Fixed64 FloorCrossingCoordinate(Fixed64 start, Fixed64 end, Fixed64 otherStart, Fixed64 otherEnd,
+        ReadOnlySpan<ulong> numerator, ReadOnlySpan<ulong> denominator, Fixed64 nearestParameter)
     {
+        // Either edge can fix this coordinate exactly at a confirmed crossing.
+        if (start == end)
+            return start;
+        if (otherStart == otherEnd)
+            return otherStart;
+
         GetSignedDifference(end.m_rawValue, start.m_rawValue, out bool negative, out ulong length);
         Fixed64 estimate = Fixed64.FromRaw((long)length) * nearestParameter;
         ulong estimatedRaw = (ulong)estimate.m_rawValue;
