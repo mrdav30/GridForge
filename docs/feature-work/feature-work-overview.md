@@ -30,30 +30,18 @@ plans instead of burying it in notes.
 
 ## Active Coordination
 
-The following plans are selected for design and bounded investigation.
-The [issue tracker](issue-tracker.md) lists independently confirmed defects.
-
-- [Cross-Stack Issue Resolution](issue-tracker.md)
-  - Resolve defects in dependency order: FixedMathSharp, SwiftCollections, then
-    GridForge, followed by affected Trailblazer, Gravitas and adapter consumers.
-    Package references remain the default. Use `UseLocalLsfStack=true` and
-    global `DisableTransitiveProjectReferences=true` for coordinated validation
-    of unreleased sibling changes; serialize shared-output builds and record the
-    exact source graph.
-- [Benchmark Signal Hardening](benchmark-signal-hardening-backlog.md)
-  - Reproduce measured signals at the existing owner and compare the complete
-    affected operation. Preserve adverse and inconclusive results; do not turn
-    tracker maintenance into speculative optimization work.
+No active coordination items at this time.
 
 ## Deferred Design
 
-The [selected-cell physics inspector](partition-diagnostics-plan.md) can use
-the existing GridForge and Gravitas APIs. Revisit the selection handoff when
+The [selected-cell physics inspector](partition-diagnostics-plan.md) can use the
+existing GridForge and Gravitas APIs. Revisit the selection handoff when
 GridForge-Unity takes the DLLs from the next GridForge release. A future
 Gravitas-aware Unity host can add the collider counts to that selection.
 
 Partial-cell composition remains gated on a consumer that can represent clipped
-geometry. The [named-grid closeout](done/named-grids-and-priority-lookup-plan.md#completion-and-reopening)
+geometry. The
+[named-grid closeout](done/named-grids-and-priority-lookup-plan.md#completion-and-reopening)
 records the supported congruent rectangular overlays.
 
 Richer partition geometry/inspection and additional procedural algorithms remain
@@ -66,25 +54,24 @@ implementation.
 
 - [Named Grids And Priority-Based Position Lookup](done/named-grids-and-priority-lookup-plan.md)
   - Ordinary world queries select the highest-priority registration. Its sparse
-    holes mask lower cells. An automatic Trailblazer navigator crossed a streamed
-    bridge in either working frame. Blockers and independent Gravitas bodies
-    kept their resident coverage through overlay publication and removal.
-    The [phase 3 measurements](done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close)
+    holes mask lower cells. An automatic Trailblazer navigator crossed a
+    streamed bridge in either working frame. Blockers and independent Gravitas
+    bodies kept their resident coverage through overlay publication and removal.
+    The
+    [phase 3 measurements](done/named-grids-and-priority-lookup-plan.md#phase-3--validate-and-close)
     cover registration, hidden layers, sparse mutation, reveal and teardown.
 
 - [Procedural Grid Generation Hardening](done/procedural-grid-generation-hardening-plan.md)
-  - The rectangular and hex walkers produce repeatable sector exits.
-    Canonical sparse arrays skip sorting. The standing, crouched and rolled
-    profiles crossed the three-sector climb in both directions. The
+  - The rectangular and hex walkers produce repeatable sector exits. Canonical
+    sparse arrays skip sorting. The standing, crouched and rolled profiles
+    crossed the three-sector climb in both directions. The
     [Phase 6 handoff](done/procedural-grid-generation-hardening-plan.md#6-handoff-to-trailblazer)
     gives Trailblazer the physical fixture and navigation acceptance checks.
 
 - [Deterministic Procedural Grid Generation](done/deterministic-procedural-grid-generation-plan.md)
-  - The bounded walker produces replayable sparse floor and shared X exits.
-    A host used it to build a three-region volume with body-sized east/north
-    passages and a four-cell climb and descent. The
-    [Trailblazer navigation-map plan](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/generated-grid-navigation-map-plan.md)
-    takes the generated physical cells through Gas and Liquid map publication.
+  - The bounded walker produces replayable sparse floor and shared X exits. A
+    host used it to build a three-region volume with body-sized east/north
+    passages and a four-cell climb and descent.
 
 - [Grid Coordinate Ranges And Sectors](done/grid-coordinate-ranges-and-sectors-plan.md)
   - Hardened finite-grid admission for rectangular grids and both hex
@@ -176,25 +163,3 @@ selected migrations or promises to add another backend.
     repeated regional-query benefits over the current discovery and native
     hash/BVH alternatives. Dynamic conjoined worlds alone do not justify a third
     selectable backend or a new world-bounds contract.
-
-## Recommended Execution Order
-
-1. Audit coordinate admission and settle named-grid identity/replacement and
-   effective-query scope. Use
-   near-limit and small overlap fixtures rather than long soaks or huge grids.
-   Record supported behavior, hypotheses and confirmed defects separately.
-2. Prove named configuration and one composed overlap scene, then carry the same
-   visibility/scope contract through world coverage, navigation, physics and
-   tools. Preserve explicit grid access and resident state; do not declare
-   completion from only a point-query priority sort.
-3. Use the bounded region as the streamed-world consumer. Prove durable
-   addressing, seam queries and continuation when the active frame changes.
-   Check affected physics, navigation and adapter owners before broadening.
-4. Validate accepted changes for both target frameworks and Standard/Lean
-   variants, preserve strict full-coverage and relevant consumer gates, and
-   record exact source graphs and results. Coordinate affected CI source pins
-   after accepted upstream work lands; preserve existing CI policy.
-5. Close and archive completed plans, including explicit no-change/defer
-   decisions. Keep trackers for reproduced defects and measured signals, and
-   update current guides/XML for adopted behavior. Release validation remains
-   separately scoped and uses the released dependency chain before consumers.

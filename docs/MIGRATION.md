@@ -1,6 +1,14 @@
 # GridForge Migration Guide
 
-## Named registrations on develop
+<a id="named-registrations-on-develop"></a>
+
+## Migrating From GridForge v10 To v11
+
+For projects upgrading from v10.2.0, keep the same Standard or Lean
+dependency family. Review callers that trace, scan or bind overlapping grids,
+especially blockers, physics and editor previews.
+
+### Named registrations and grid priority
 
 Existing `GridConfiguration` JSON and Standard MemoryPack records keep their
 original schema. Read those records as `GridConfiguration`. To persist an
@@ -12,14 +20,20 @@ host binding that must survive a change of coordinate frame.
 `BoundsTracker` now contains only geometry keys with exactly one resident.
 Snapshot and cursor consumers should keep the world token and exact grid
 generation for each binding. `GridEventInfo` carries a managed name reference
-for registration lifecycle changes; rebuild consumers that assume unmanaged
-event storage. See [named grids and overlap](api/guides/World-Changes-and-Composition.md#named-grids-and-overlap).
+for registration lifecycle changes. Consumers that stored events in unmanaged
+memory must use managed storage or copy the fields they need into their own
+unmanaged record. See [named grids and overlap](api/guides/World-Changes-and-Composition.md#named-grids-and-overlap).
 
-World-space sampled lines, voxel bounds and occupant radius scans now select
-the visible registration by priority. This includes 2D and 3D, enumerable,
-caller-owned and scratch overloads. A hole on the winning sparse layer masks
-the address. Incompatible overlapping cell lattices raise `NotSupportedException`
-during admission. For the previous all-layer behavior use `GridTracer.Resident`
+Point lookup selects the highest-priority containing grid. Equal priority
+selects the lowest live slot, so assign distinct priorities when load order
+can vary and the same layer must win. World-space sampled lines, voxel bounds
+and occupant radius scans also select the visible registration. This includes
+2D and 3D, enumerable, caller-owned and scratch overloads. A hole on the
+winning sparse layer masks the address. Grids with different lattices can
+still be registered. An effective sampled trace or radius scan throws
+`NotSupportedException` before
+returning results if its query region can include unsupported overlap.
+For the previous all-layer behavior use `GridTracer.Resident`
 or `GridScanManager.Resident.ScanRadiusInto`. Coarse scan-cell enumeration
 continues to return buckets from every resident grid.
 
@@ -30,11 +44,25 @@ The trace visualizer can keep the ordinary API to show the visible surface.
 
 For priority-aware physical seams, reuse a `GridEffectiveBoundaryContactCursor`
 and begin it with `BeginEffectiveBoundaryContacts`. Commit its contacts only
-after `Complete`. The existing `BeginBoundaryContacts` still enumerates
-resident topology addresses, including sparse holes. For horizontal faces,
+after `Complete`. Discard the entire run on `UnsupportedGeometry` or
+`Stale`, including contacts received in earlier chunks. The existing
+`BeginBoundaryContacts` still enumerates resident topology addresses,
+including sparse holes. For horizontal faces,
 check `IsPositiveAreaFace` before compiling a portal. A positive intersection
 can be too small to supply a fixed-point polygon or area.
 See [bounded contacts](api/guides/World-Changes-and-Composition.md#bounded-boundary-contacts).
+
+### Finite grid ranges and world lifetimes
+
+`GridConfiguration.TryNormalize` and `GridWorld.TryAddGrid` can reject a
+layout that v10.2.0 accepted when its snapped center span or address count
+cannot be represented. Split oversized extents into smaller local grids.
+For a corrected layout, normalize the original authored bounds and rebuild
+derived geometry keys and local indices. See [finite coordinate ranges](api/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges).
+
+An ordinary world reset keeps its change sequence. If a long-running
+simulation exhausts that sequence, continue in a fresh `GridWorld` and
+bind observers to the replacement world. See [change-sequence exhaustion](api/guides/World-Changes-and-Composition.md#when-the-change-sequence-is-exhausted).
 
 ## Migrating From GridForge v9 To v10
 
