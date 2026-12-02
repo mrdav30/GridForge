@@ -443,6 +443,7 @@ public class GridObstacleManagerOwnershipTests
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelGrid grid = AddGrid(world, GridStorageKind.Sparse, Vector3d.Zero, out Voxel target);
+        WorldVoxelIndex address = target.WorldIndex;
         ObstacleToken token = world.AllocateObstacleToken();
         uint version = grid.Version;
         int obstacleNotifications = 0;
@@ -476,7 +477,7 @@ public class GridObstacleManagerOwnershipTests
                     () => (worker.ThreadState & ThreadState.WaitSleepJoin) != 0,
                     TimeSpan.FromSeconds(5));
                 if (waitingForLock)
-                    removed = grid.TryRemoveVoxel(target.Index);
+                    removed = grid.TryRemoveVoxel(address.VoxelIndex);
             }
 
             Assert.True(worker.Join(TimeSpan.FromSeconds(5)));
@@ -484,9 +485,8 @@ public class GridObstacleManagerOwnershipTests
             Assert.True(removed);
             Assert.Null(failure);
             Assert.False(added);
-            Assert.False(target.IsAllocated);
-            Assert.False(grid.TryGetVoxel(new VoxelIndex(0, 0, 0), out _));
-            Assert.Equal(0, target.ObstacleCount);
+            // Removal returns target to the shared pool. Inspect the original address through its owner.
+            Assert.False(world.TryGetGridAndVoxel(address, out _, out _));
             Assert.Equal(0, grid.ObstacleCount);
             Assert.Equal(version + 1, grid.Version);
             Assert.Equal(0, obstacleNotifications);
