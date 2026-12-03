@@ -25,6 +25,8 @@ physics partitions.
 - `GetCoveredVoxels(GridWorld world, Vector3d boundsMin, Vector3d boundsMax, ...)`
 - `GetCoveredVoxels(GridWorld world, Vector2d boundsMin, Vector2d boundsMax, layerY: ...)`
 - `GetCoveredVoxelsInto(...)` for caller-owned flat voxel result storage
+- `GridTracer.Resident.GetSegmentCandidatesInto(...)` for resident cell bounds
+  touched by a closed segment
 - `GetCoveredScanCells(GridWorld world, Vector3d boundsMin, Vector3d boundsMax, ...)`
 - `GetCoveredScanCells(GridWorld world, Vector2d boundsMin, Vector2d boundsMax, layerY: ...)`
 - `GetCoveredScanCellsInto(...)` for caller-owned scan-cell result storage
@@ -34,6 +36,28 @@ physics partitions.
   missing addresses
 - `TryTraceRectangularSlabsInto(...)` for observing complete X slabs of a
   qualified original segment
+
+## Find candidates along a segment
+
+Use `GridTracer.Resident.GetSegmentCandidatesInto(world, start, end, results, scratch)`
+to find physical voxels for a ray or another segment query. For example, two
+unit cells centered at Z = 0 and Z = 1 share a face at Z = ½. A segment along
+that face returns both voxels, even if they belong to separate grids. If one
+side is a sparse hole, only the resident side can contribute. Hidden resident
+layers participate too.
+
+Both endpoints are included. Equal endpoints query a point, and endpoints can
+span the full `Fixed64` range. Rectangular cells use their closed bounds with
+half-cell extents rounded outward to the scalar lattice. Hex cells use a box
+extending one radius from the center along X and Z and half a layer along Y.
+Its corners can be outside the hexagon. Test the returned candidates against
+the geometry your application cares about.
+
+Each call clears the caller's result list and returns each matching voxel once.
+A null or inactive world yields an empty list. Reuse a `GridTraceScratch` and
+a result list across calls. Traversal order can change with storage and segment
+direction. For nearest-hit or ordered-hit queries, compute and compare the
+actual hit distances.
 
 ## Bounded exact queries
 

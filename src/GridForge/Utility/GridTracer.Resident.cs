@@ -64,6 +64,33 @@ public static partial class GridTracer
             SwiftList<Voxel> results, GridTraceScratch scratch, Fixed64 layerY = default, Fixed64? padding = null) =>
             GetCoveredVoxelsInto(world, GridPlane2d.ToWorld(boundsMin, layerY), GridPlane2d.ToWorld(boundsMax, layerY), results, scratch, padding);
 
+        /// <summary>Collects resident voxels whose closed cell bounds intersect a world-space segment.</summary>
+        /// <param name="world">World to inspect. A null or inactive world yields an empty result.</param>
+        /// <param name="start">First endpoint in world coordinates, included in the query.</param>
+        /// <param name="end">Last endpoint in world coordinates, included. Equal endpoints query a point.</param>
+        /// <param name="results">Caller-owned list cleared and filled with each matching physical voxel once.</param>
+        /// <param name="scratch">Reusable caller-owned traversal storage for this call.</param>
+        /// <remarks>Searches every resident layer and skips absent sparse cells. The broad phase uses
+        /// enclosing boxes for hex footprints and rounds half-cell extents outward to the scalar lattice.
+        /// Consumers must test candidate geometry and apply their own hit ordering.</remarks>
+        /// <exception cref="ArgumentNullException">The results or scratch argument is null.</exception>
+        public static void GetSegmentCandidatesInto(GridWorld world, Vector3d start, Vector3d end,
+            SwiftList<Voxel> results, GridTraceScratch scratch)
+        {
+            ChronicleGuard.ThrowIfNull(results, nameof(results));
+            ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
+            results.Clear();
+            scratch.Clear();
+            if (world == null || !world.IsActive)
+                return;
+
+            var segment = new ResidentSegment(start, end);
+            (Vector3d min, Vector3d max) = ExpandOrderedBounds(segment.Min, segment.Max, world.MaxTopologyCellEdge);
+            world.CollectGridCandidates(min, max, scratch.CandidateGrids, GridWorld.MaxGrids);
+            foreach (ushort slot in scratch.CandidateGrids)
+                segment.Collect(world.ActiveGrids[slot], results, scratch);
+        }
+
         /// <summary>Collects sampled voxels across every resident grid using the supplied scratch.</summary>
         public static void TraceLineInto(GridWorld world, Vector3d start, Vector3d end, SwiftList<Voxel> results,
             GridTraceScratch scratch, Fixed64? padding = null, bool includeEnd = true)

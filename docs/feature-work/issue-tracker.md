@@ -5,7 +5,7 @@ resolutions or documented investigation closures.
 
 ## Tracker Rules
 
-- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-024`.
+- Issue IDs use `GF-Issue-NNN`. The next available ID is `GF-Issue-025`.
 - Assign an ID at intake and preserve it through closure; never delete or reuse
   IDs. Check Git history before advancing or repairing the counter. Unknown
   historical IDs stay reserved rather than acquiring an inferred cause.
@@ -41,7 +41,27 @@ resolutions or documented investigation closures.
 
 ## Active Issues
 
-None currently.
+#### <a id="gf-issue-024"></a>GF-Issue-024 — Reentrant occupant test assumes immediate voxel pool reuse
+
+Opened 2026-12-02. Confirmed test isolation defect, medium priority. On
+GridForge `0064802`, the [in-flight occupant registration test](../../tests/GridForge.Tests/Grids/GridOccupantManager.Ownership.Tests.cs)
+asserts that the replacement voxel is the same object it just released. All
+worlds share the voxel pool. Another world can rent that object between removal
+and re-addition, even when generation validation and occupant rejection work.
+
+To reproduce on .NET 10, build `GridForge.Tests` in Release with
+`UseLocalLsfStack=true` and `DisableTransitiveProjectReferences=true`. Call
+`new GridOccupantManagerOwnershipTests().IdentityGetterCannotMoveAnInFlightAddOntoAReplacementVoxel(false, true)`
+repeatedly. Concurrently run four workers, each with its own sparse unit grid,
+adding and removing voxel `(0,0,0)` in a loop. The method passed 32 consecutive
+solo calls. Under concurrent rentals its 14th call rejected the in-flight add as
+expected, then failed `Assert.Same(old, replacement)`. The ordinary parallel
+Release coverage suite during GRV-Issue-160 also reproduced that assertion.
+
+Isolate tests that require immediate pool reuse from other pool consumers,
+or control the reuse fixture explicitly. Retain assertions for both
+stale registration rejection and replacement occupancy, including actual
+same-instance reuse. Recheck under concurrent world churn.
 
 ## Resolved Issues
 
