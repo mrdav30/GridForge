@@ -293,19 +293,7 @@ public sealed class PartitionProviderTests
         GC.Collect();
     }
 
-    private abstract class TestPartition : IVoxelPartition
-    {
-        public WorldVoxelIndex WorldIndex { get; private set; }
-
-        public void SetParentIndex(WorldVoxelIndex parentVoxelIndex)
-        {
-            WorldIndex = parentVoxelIndex;
-        }
-
-        public void OnAddToVoxel(Voxel voxel) { }
-
-        public void OnRemoveFromVoxel(Voxel voxel) { }
-    }
+    private abstract class TestPartition : VoxelPartition { }
 
     private sealed class PartitionA : TestPartition { }
 

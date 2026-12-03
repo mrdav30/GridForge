@@ -76,7 +76,7 @@ public class Voxel : IEquatable<Voxel>
     /// <summary>
     /// Holds partitions and serves as their private per-voxel monitor.
     /// </summary>
-    private readonly PartitionProvider<IVoxelPartition> _partitionProvider = new();
+    private readonly PartitionProvider<VoxelPartition> _partitionProvider = new();
 
     /// <summary>
     /// Indicates whether this voxel has any active partitions.
@@ -265,20 +265,28 @@ public class Voxel : IEquatable<Voxel>
         {
             lock (_partitionProvider)
             {
-                PartitionProvider<IVoxelPartition>.Enumerator partitions = _partitionProvider.GetEnumerator();
+                PartitionProvider<VoxelPartition>.Enumerator partitions = _partitionProvider.GetEnumerator();
                 while (partitions.MoveNext())
                 {
-                    IVoxelPartition partition = partitions.Current;
+                    VoxelPartition partition = partitions.Current;
                     try
                     {
-                        partition.OnRemoveFromVoxel(this);
+                        partition.NotifyRemoved(this);
                     }
                     catch (Exception ex)
                     {
-                        publication.Report("Partition", partition.GetType().Name, nameof(partition.OnRemoveFromVoxel), ex);
+                        publication.Report("Partition", partition.GetType().Name, "OnRemoveFromVoxel", ex);
                     }
                 }
 
+                // A later hook may still inspect an earlier entry. Release every instance only
+                // after all hooks have returned, while lookups are excluded by the provider lock.
+                partitions = _partitionProvider.GetEnumerator();
+                while (partitions.MoveNext())
+                {
+                    partitions.Current.Withdraw();
+                    partitions.Current.EndUse();
+                }
                 _partitionProvider.Clear();
             }
         }
@@ -389,35 +397,52 @@ public class Voxel : IEquatable<Voxel>
     /// Adds a partition to this voxel, allowing specialized behaviors.
     /// </summary>
     /// <param name="partition">The partition instance to retain under its exact type key.</param>
-    /// <returns>True after storage, parent assignment, and the add callback succeed; false for null, a duplicate exact type, mutation from this voxel's bulk removal callbacks, or a callback failure. Failed callbacks remove the stored entry but cannot undo caller object side effects.</returns>
-    /// <remarks>The partition reference is retained on success. A throwing parent/add callback is logged and the stored entry is removed, but any changes the callback already made to the supplied object are not rolled back.</remarks>
-    public bool TryAddPartition(IVoxelPartition partition)
+    /// <returns>True if the add hook succeeds and the partition is still attached when it completes.
+    /// Returns false for null, an occupied type slot, an instance already in use by a voxel, mutation
+    /// from this voxel's bulk removal hooks, or a failed or withdrawn attachment.</returns>
+    /// <remarks>One voxel at a time can retain a given instance across all worlds. Offering an
+    /// instance already in use preserves its parent and invokes no hooks. A throwing hook is logged.
+    /// Its entry is withdrawn and its side effects on other objects are preserved.</remarks>
+    public bool TryAddPartition(VoxelPartition partition)
     {
-        if (partition == null || Monitor.IsEntered(_partitionProvider))
+        if (partition == null || Monitor.IsEntered(_partitionProvider) || !partition.TryBeginAdd())
             return false;
-
-        Type partitionType = partition.GetType();
-
-        lock (_partitionProvider)
-        {
-            if (!_partitionProvider.TryAdd(partitionType, partition))
-                return false;
-        }
 
         try
         {
-            partition.SetParentIndex(WorldIndex);
-            partition.OnAddToVoxel(this);
-            return true;
-        }
-        catch (Exception ex)
-        {
+            Type partitionType = partition.GetType();
             lock (_partitionProvider)
-                _partitionProvider.TryRemove(partitionType, out _);
+            {
+                if (!_partitionProvider.TryAdd(partitionType, partition))
+                    return false;
+                partition.Publish(WorldIndex);
+            }
 
-            string partitionName = partitionType.Name;
-            GridForgeLogger.Channel.Error($"Error attempting to attach partition {partitionName}: {ex.Message}");
-            return false;
+            try
+            {
+                partition.NotifyAdded(this);
+                return partition.IsPartitioned;
+            }
+            catch (Exception ex)
+            {
+                lock (_partitionProvider)
+                {
+                    // If the hook withdrew itself, another instance can already occupy its slot.
+                    // This instance cannot move to a new voxel until the enclosing add finishes.
+                    if (partition.IsPartitioned)
+                    {
+                        _partitionProvider.TryRemove(partitionType, out _);
+                        partition.Withdraw();
+                        partition.EndUse();
+                    }
+                }
+                GridForgeLogger.Channel.Error($"Error attempting to attach partition {partitionType.Name}: {ex.Message}");
+                return false;
+            }
+        }
+        finally
+        {
+            partition.EndUse();
         }
     }
 
@@ -426,17 +451,21 @@ public class Voxel : IEquatable<Voxel>
     /// </summary>
     /// <typeparam name="T">The exact partition type to query or remove.</typeparam>
     /// <returns>True once the exact type was detached, even if its removal callback throws; false when absent or called from this voxel's bulk removal callbacks.</returns>
-    /// <remarks>The entry is removed before its callback. Callback exceptions are logged; the removal remains successful and parent identity is not automatically cleared.</remarks>
-    public bool TryRemovePartition<T>() where T : IVoxelPartition
+    /// <remarks>The entry is withdrawn before its removal hook. The instance can be attached again after
+    /// removal and any enclosing add finish. A throwing hook is logged. The last parent index is retained.</remarks>
+    public bool TryRemovePartition<T>() where T : VoxelPartition
     {
         if (Monitor.IsEntered(_partitionProvider))
             return false;
 
         Type partitionType = typeof(T);
 
-        IVoxelPartition? partition = null;
+        VoxelPartition? partition = null;
         lock (_partitionProvider)
+        {
             _partitionProvider.TryRemove(partitionType, out partition);
+            partition?.Withdraw();
+        }
 
         if (partition == null)
         {
@@ -447,12 +476,16 @@ public class Voxel : IEquatable<Voxel>
 
         try
         {
-            partition.OnRemoveFromVoxel(this);
+            partition.NotifyRemoved(this);
         }
         catch (Exception ex)
         {
             string partitionName = partitionType.Name;
-            GridForgeLogger.Channel.Error($"Attempting to call {nameof(partition.OnRemoveFromVoxel)} on {partitionName}: {ex.Message}");
+            GridForgeLogger.Channel.Error($"Attempting to call OnRemoveFromVoxel on {partitionName}: {ex.Message}");
+        }
+        finally
+        {
+            partition.EndUse();
         }
 
         return true;
@@ -464,7 +497,7 @@ public class Voxel : IEquatable<Voxel>
     /// <typeparam name="T">The exact partition type to query or remove.</typeparam>
     /// <returns>True when a partition stored under the exact requested type can be materialized as that type.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool HasPartition<T>() where T : IVoxelPartition
+    public bool HasPartition<T>() where T : VoxelPartition
     {
         return TryGetPartition<T>(out _);
     }
@@ -476,14 +509,14 @@ public class Voxel : IEquatable<Voxel>
     /// <typeparam name="T">The exact partition type to query or remove.</typeparam>
     /// <returns>True when the exact type is attached and the output is valid; otherwise false and the output is default.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryGetPartition<T>(out T? partition) where T : IVoxelPartition
+    public bool TryGetPartition<T>(out T? partition) where T : VoxelPartition
     {
         lock (_partitionProvider)
         {
             // Resolve the exact key through the existing provider without a
             // nested generic lookup. Keep typed materialization under the lock:
-            // reset callbacks can mutate or pool payloads, including boxed structs.
-            if (_partitionProvider.TryGet(typeof(T), out IVoxelPartition? candidate)
+            // reset callbacks can mutate or pool payloads.
+            if (_partitionProvider.TryGet(typeof(T), out VoxelPartition? candidate)
                 && candidate is T typedPartition)
             {
                 partition = typedPartition;
@@ -509,7 +542,7 @@ public class Voxel : IEquatable<Voxel>
     /// <returns>Completed when discovery finished, even if the partition is null; WorkBudgetExceeded when the allowance is insufficient; WorldNotReady when the partition lock is busy.</returns>
     public GridBoundedVoxelStatus TryGetPartitionBounded<T>(
         ulong discoveryLimit, out ulong discoveryWork, out T? partition)
-        where T : class, IVoxelPartition =>
+        where T : VoxelPartition =>
         TryGetPartitionBounded(discoveryLimit, null, null, out discoveryWork, out partition);
 
     /// <summary>Resolves a partition type with up to two exact types excluded from the work allowance.</summary>
@@ -529,15 +562,15 @@ public class Voxel : IEquatable<Voxel>
     /// <returns>Completed when discovery finished, even if the partition is null; WorkBudgetExceeded when the allowance is insufficient; WorldNotReady when the partition lock is busy.</returns>
     public GridBoundedVoxelStatus TryGetPartitionBounded<T, TFirstExcluded, TSecondExcluded>(
         ulong discoveryLimit, out ulong discoveryWork, out T? partition)
-        where T : class, IVoxelPartition
-        where TFirstExcluded : class, IVoxelPartition
-        where TSecondExcluded : class, IVoxelPartition =>
+        where T : VoxelPartition
+        where TFirstExcluded : VoxelPartition
+        where TSecondExcluded : VoxelPartition =>
         TryGetPartitionBounded(discoveryLimit, typeof(TFirstExcluded), typeof(TSecondExcluded), out discoveryWork, out partition);
 
     private GridBoundedVoxelStatus TryGetPartitionBounded<T>(
         ulong discoveryLimit, Type? firstExcludedType, Type? secondExcludedType,
         out ulong discoveryWork, out T? partition)
-        where T : class, IVoxelPartition
+        where T : VoxelPartition
     {
         partition = null;
         discoveryWork = 0;
@@ -547,7 +580,7 @@ public class Voxel : IEquatable<Voxel>
         try
         {
             if (!_partitionProvider.TryGetWithinInspectionLimit(typeof(T), firstExcludedType, secondExcludedType,
-                    discoveryLimit, out discoveryWork, out IVoxelPartition? candidate))
+                    discoveryLimit, out discoveryWork, out VoxelPartition? candidate))
                 return GridBoundedVoxelStatus.WorkBudgetExceeded;
 
             partition = candidate as T;
@@ -565,7 +598,7 @@ public class Voxel : IEquatable<Voxel>
     /// <typeparam name="T">The exact partition type to query or remove.</typeparam>
     /// <returns>The attached reference for the exact requested type, or null. The reference is borrowed until detach or voxel reset.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public T? GetPartitionOrDefault<T>() where T : class, IVoxelPartition
+    public T? GetPartitionOrDefault<T>() where T : VoxelPartition
     {
         return TryGetPartition(out T? partition) ? partition : null;
     }

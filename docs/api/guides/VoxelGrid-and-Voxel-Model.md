@@ -96,7 +96,7 @@ A voxel carries:
 - `ScanCellKey`
 - `ObstacleTracker` and `ObstacleCount`
 - `OccupantCount`
-- partition storage through `PartitionProvider<IVoxelPartition>`
+- partition storage through `PartitionProvider<VoxelPartition>`
 - boundary awareness
 - `CachedGridVersion`
 

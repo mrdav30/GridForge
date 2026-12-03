@@ -253,8 +253,8 @@ public class VoxelTests : IDisposable
         Assert.True(voxel.TryAddPartition(target));
 
         AssertPartitionLookup(voxel, target);
-        // Interface assignability never replaces the provider's exact concrete key.
-        AssertPartitionLookup<IVoxelPartition>(voxel, null);
+        // Base-type assignability never replaces the provider's exact concrete key.
+        AssertPartitionLookup<VoxelPartition>(voxel, null);
         Assert.True(voxel.TryRemovePartition<TestPartition>());
         AssertPartitionLookup<TestPartition>(voxel, null);
         AssertPartitionLookup(voxel, slot >= 1 ? firstPrefix : null);
@@ -279,33 +279,13 @@ public class VoxelTests : IDisposable
         // one through that existing API to retain the voxel's defensive typed guard.
         FieldInfo providerField = typeof(Voxel).GetField("_partitionProvider", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.NotNull(providerField);
-        var provider = Assert.IsType<PartitionProvider<IVoxelPartition>>(providerField.GetValue(voxel));
+        var provider = Assert.IsType<PartitionProvider<VoxelPartition>>(providerField.GetValue(voxel));
         var mismatchedValue = new ThrowOnAddPartition();
         Assert.True(provider.TryAdd(typeof(TestPartition), mismatchedValue));
-        Assert.True(provider.TryGet(typeof(TestPartition), out IVoxelPartition untyped));
+        Assert.True(provider.TryGet(typeof(TestPartition), out VoxelPartition untyped));
         Assert.Same(mismatchedValue, untyped);
         AssertPartitionLookup<TestPartition>(voxel, null);
-    }
-
-    [Fact]
-    public void PartitionLookups_WithBoxedMutableStruct_ShouldReturnIndependentValueCopies()
-    {
-        Voxel voxel = CreatePartitionLookupVoxel();
-        Assert.True(voxel.TryAddPartition(new MutableStructPartition { Value = 37 }));
-        Assert.True(voxel.HasPartition<MutableStructPartition>());
-        Assert.True(voxel.TryGetPartition(out MutableStructPartition first));
-        Assert.Equal(37, first.Value);
-        Assert.Equal(voxel.WorldIndex, first.WorldIndex);
-
-        first.Value = 41;
-        Assert.True(voxel.TryGetPartition(out MutableStructPartition second));
-        Assert.Equal(37, second.Value);
-        Assert.True(voxel.TryRemovePartition<MutableStructPartition>());
-        Assert.Equal(37, second.Value);
-        Assert.False(voxel.HasPartition<MutableStructPartition>());
-        Assert.False(voxel.TryGetPartition(out second));
-        Assert.Equal(default, second.WorldIndex);
-        Assert.Equal(0, second.Value);
+        Assert.True(provider.TryRemove(typeof(TestPartition), out _));
     }
 
     [Theory]
@@ -942,7 +922,7 @@ public class VoxelTests : IDisposable
         return voxel;
     }
 
-    private static void AssertPartitionLookup<T>(Voxel voxel, T expected) where T : class, IVoxelPartition
+    private static void AssertPartitionLookup<T>(Voxel voxel, T expected) where T : VoxelPartition
     {
         T actual = expected;
         Assert.Equal(expected != null, voxel.TryGetPartition(out actual));
@@ -951,32 +931,13 @@ public class VoxelTests : IDisposable
         Assert.Same(expected, voxel.GetPartitionOrDefault<T>());
     }
 
-    private struct MutableStructPartition : IVoxelPartition
-    {
-        public int Value { get; set; }
-
-        public WorldVoxelIndex WorldIndex { get; private set; }
-
-        public void SetParentIndex(WorldVoxelIndex index) => WorldIndex = index;
-
-        public void OnAddToVoxel(Voxel voxel) { }
-
-        public void OnRemoveFromVoxel(Voxel voxel) => Value = 0;
-    }
-
-    private sealed class LookupCallbackPartition : IVoxelPartition
+    private sealed class LookupCallbackPartition : VoxelPartition
     {
         public int Value { get; set; }
 
         public Action<Voxel> Removed { get; set; }
 
-        public WorldVoxelIndex WorldIndex { get; private set; }
-
-        public void SetParentIndex(WorldVoxelIndex index) => WorldIndex = index;
-
-        public void OnAddToVoxel(Voxel voxel) { }
-
-        public void OnRemoveFromVoxel(Voxel voxel) => Removed(voxel);
+        protected override void OnRemoveFromVoxel(Voxel voxel) => Removed(voxel);
     }
 
     private static GridConfiguration CreateSparseConfig(Vector3d min, Vector3d max) =>

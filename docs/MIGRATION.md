@@ -8,6 +8,23 @@ For projects upgrading from v10.2.0, keep the same Standard or Lean
 dependency family. Review callers that trace, scan or bind overlapping grids,
 especially blockers, physics and editor previews.
 
+### Custom voxel partitions
+
+Replace implementations of `IVoxelPartition` with classes derived from
+`GridForge.Spatial.VoxelPartition` and rebuild extensions against GridForge.
+Convert struct payloads to classes, or store the struct in a partition class.
+For a payload with another base class, wrap it in a partition class.
+To copy a partition, create a fresh instance and copy the payload fields.
+Shallow cloning an attached partition also copies its lifecycle state.
+
+Remove the custom `WorldIndex` storage and `SetParentIndex` method. The base
+class records the parent before invoking `OnAddToVoxel(Voxel voxel)`. Use
+protected overrides for this hook and `OnRemoveFromVoxel(Voxel voxel)` when
+needed. Call the voxel's add and remove methods to drive the hooks.
+After removal, the inherited `WorldIndex` keeps its last value and
+`IsPartitioned` reports withdrawal. Reuse the instance after its lifecycle
+hooks finish. See the [partition contract](api/guides/Occupants-and-Partitions.md#the-partition-contract).
+
 ### Named registrations and grid priority
 
 Existing `GridConfiguration` JSON and Standard MemoryPack records keep their

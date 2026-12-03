@@ -234,59 +234,43 @@ current `Position`.
 
 ## The Partition Contract
 
-`IVoxelPartition` is much smaller because partitions do not live in scan cells.
+Derive a class from `VoxelPartition` to attach metadata or behavior to a voxel.
+A partition instance can belong to one voxel at a time across all worlds.
+Each voxel can hold a separate instance of the same concrete class.
 
-It requires:
-
-- `WorldIndex` for the parent voxel identity
-- `SetParentIndex(...)` so the voxel can assign ownership
-- `OnAddToVoxel(...)`
-- `OnRemoveFromVoxel(...)`
-
-A partition is attached directly to a `Voxel`, not routed through a manager-wide
-query overlay.
+GridForge assigns the read-only `WorldIndex` before calling the protected
+`OnAddToVoxel` hook. Removal preserves the last assigned index. Use
+`IsPartitioned` to tell whether the current voxel publishes the instance.
+Override the add or removal hook when the payload needs lifecycle work.
 
 ## How Partitions Are Stored
 
-Partitions are stored in a `PartitionProvider<IVoxelPartition>` on the voxel.
-
-The provider keys partitions by their exact concrete `Type`, which has two
-important consequences:
-
-- only one partition of a given concrete type can be attached at once
-- two different concrete types can coexist even if they happen to share the same
-  simple type name
-
-This exact-type rule shows up clearly in the tests and is an important part of
-the mental model.
+The voxel's `PartitionProvider<VoxelPartition>` stores one instance per exact
+concrete type. Distinct concrete types can coexist, including types with the
+same simple name. Use the concrete type when looking up or removing a partition.
 
 ## Partition Lifecycle Behavior
 
-`Voxel.TryAddPartition(...)` does more than just store the instance.
+`Voxel.TryAddPartition(partition)` returns false when the type slot is
+occupied or the instance is already in use. In either case, the existing
+parent and memberships are preserved and no hook runs. After successful
+storage, the add hook can look up the partition through its voxel.
 
-It:
+If the add hook throws, GridForge logs the error and withdraws its entry.
+A hook can also remove its own partition and install a different instance
+of the same type. The outer add returns false and preserves that replacement.
 
-1. rejects null
-2. reserves the concrete type key in the provider
-3. sets the partition's parent index
-4. calls `OnAddToVoxel(...)`
+`Voxel.TryRemovePartition<T>()` withdraws the entry before calling
+`OnRemoveFromVoxel`. A throwing removal hook is logged and removal remains
+successful. Another voxel can attach the instance after removal and any
+enclosing add finish. An add hook and a removal hook can overlap when
+different threads mutate the same voxel. Serialize those operations in the
+host if hook side effects depend on execution order.
 
-If `OnAddToVoxel(...)` throws, the voxel rolls the provider state back and logs
-the failure. That is a good safety property: failed attachment does not leave
-behind a half-registered partition entry.
-
-`Voxel.TryRemovePartition<T>()` behaves a little differently:
-
-1. it removes the partition from the provider first
-2. it calls `OnRemoveFromVoxel(...)`
-3. if the callback throws, the failure is logged but the partition remains
-   removed
-
-During bulk teardown, the voxel calls its original partitions in registration
-order. A callback can inspect the partitions still attached to that voxel.
-Attempts to add or remove a partition on the same voxel during those calls
-return false. Each original partition gets its removal callback before the
-voxel clears the provider. A failure in the diagnostic sink is delivered
+During bulk teardown, each original partition receives its removal hook in
+registration order. Every original entry remains observable and reserved
+through the last hook. Attempts to add or remove a partition on the same
+voxel during those hooks return false. A diagnostic sink failure is delivered
 after teardown. See [world reset and change stamps](World-Changes-and-Composition.md).
 
 ## When To Use An Occupant Vs A Partition

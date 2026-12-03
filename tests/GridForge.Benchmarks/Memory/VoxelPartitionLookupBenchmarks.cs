@@ -13,7 +13,7 @@ public class VoxelPartitionLookupBenchmarks
 {
     private const int LookupCount = 256;
     private Voxel[] _voxels;
-    private PartitionProvider<IVoxelPartition>[] _providers;
+    private PartitionProvider<VoxelPartition>[] _providers;
     private FirstEntry[] _first;
     private SecondEntry[] _second;
     private ThirdEntry[] _third;
@@ -25,14 +25,14 @@ public class VoxelPartitionLookupBenchmarks
     public void Setup()
     {
         _voxels = new Voxel[VoxelCount];
-        _providers = new PartitionProvider<IVoxelPartition>[VoxelCount];
+        _providers = new PartitionProvider<VoxelPartition>[VoxelCount];
         _first = new FirstEntry[VoxelCount];
         _second = new SecondEntry[VoxelCount];
         _third = new ThirdEntry[VoxelCount];
         for (int i = 0; i < VoxelCount; i++)
         {
             _voxels[i] = new Voxel();
-            _providers[i] = new PartitionProvider<IVoxelPartition>();
+            _providers[i] = new PartitionProvider<VoxelPartition>();
             _first[i] = new FirstEntry();
             _second[i] = new SecondEntry();
             _third[i] = new ThirdEntry();
@@ -64,7 +64,7 @@ public class VoxelPartitionLookupBenchmarks
             throw new InvalidOperationException($"{name} returned {checksum}; expected {LookupCount}.");
     }
 
-    private void Add(int index, IVoxelPartition partition)
+    private void Add(int index, VoxelPartition partition)
     {
         // Both paths contain the very same payload references, in the same order.
         if (!_voxels[index].TryAddPartition(partition)
@@ -179,23 +179,14 @@ public class VoxelPartitionLookupBenchmarks
         for (int i = 0; i < LookupCount; i++)
         {
             int index = i & mask;
-            bool found = _providers[index].TryGet(type, out IVoxelPartition partition);
+            bool found = _providers[index].TryGet(type, out VoxelPartition partition);
             if (found == (expected != null) && ReferenceEquals(partition, expected?[index]))
                 checksum++;
         }
         return checksum;
     }
 
-    private abstract class LookupEntry : IVoxelPartition
-    {
-        public WorldVoxelIndex WorldIndex { get; private set; }
-
-        public void SetParentIndex(WorldVoxelIndex index) => WorldIndex = index;
-
-        public void OnAddToVoxel(Voxel voxel) { }
-
-        public void OnRemoveFromVoxel(Voxel voxel) { }
-    }
+    private abstract class LookupEntry : VoxelPartition { }
 
     private sealed class FirstEntry : LookupEntry { }
 

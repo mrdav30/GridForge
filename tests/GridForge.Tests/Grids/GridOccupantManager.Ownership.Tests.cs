@@ -341,11 +341,8 @@ public sealed class GridOccupantManagerOwnershipTests
         public byte OccupantGroupId => 0;
     }
 
-    private sealed class RemovalPartition(Action<Voxel> onRemove) : IVoxelPartition
+    private sealed class RemovalPartition(Action<Voxel> onRemove) : VoxelPartition
     {
-        public WorldVoxelIndex WorldIndex { get; private set; }
-        public void SetParentIndex(WorldVoxelIndex index) => WorldIndex = index;
-        public void OnAddToVoxel(Voxel voxel) { }
-        public void OnRemoveFromVoxel(Voxel voxel) => onRemove(voxel);
+        protected override void OnRemoveFromVoxel(Voxel voxel) => onRemove(voxel);
     }
 }

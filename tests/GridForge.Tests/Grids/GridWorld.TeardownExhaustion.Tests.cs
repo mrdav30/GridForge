@@ -770,11 +770,8 @@ public sealed class GridWorldTeardownExhaustionTests
 
     private sealed class ThirdRemovalPartition(Action<Voxel> removed) : OnRemovePartition(removed) { }
 
-    private class OnRemovePartition(Action<Voxel> removed) : IVoxelPartition
+    private class OnRemovePartition(Action<Voxel> removed) : VoxelPartition
     {
-        public WorldVoxelIndex WorldIndex { get; private set; }
-        public void SetParentIndex(WorldVoxelIndex worldIndex) => WorldIndex = worldIndex;
-        public void OnAddToVoxel(Voxel voxel) { }
-        public void OnRemoveFromVoxel(Voxel voxel) => removed(voxel);
+        protected override void OnRemoveFromVoxel(Voxel voxel) => removed(voxel);
     }
 }

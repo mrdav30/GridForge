@@ -20,7 +20,7 @@ GridForge is organized as a small set of cooperating layers:
 | Per-grid storage           | `VoxelGrid`, `Voxel`, `ScanCell`, dense/sparse storage strategies                                                            | Core spatial data, local lookup, grid neighbors, occupancy and obstacle state               |
 | Mutation services          | `GridObstacleManager`, `GridOccupantManager`, `Blocker`                                                                      | Safe state changes, events, and higher-level world-space mutations                          |
 | Query services             | `GridScanManager`, `GridTracer`                                                                                              | Radius scans, filtered retrieval, line tracing, coverage enumeration                        |
-| Extension and diagnostics  | `IVoxelOccupant`, `IVoxelPartition`, `PartitionProvider`, `GridForgeLogger`, `GridDiagnostics`                               | Domain integration, metadata hooks, logging, diagnostic cell projection, and dirty tracking |
+| Extension and diagnostics  | `IVoxelOccupant`, `VoxelPartition`, `PartitionProvider`, `GridForgeLogger`, `GridDiagnostics`                               | Domain integration, metadata hooks, logging, diagnostic cell projection, and dirty tracking |
 
 ## Repository Layout By Responsibility
 

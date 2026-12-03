@@ -22,7 +22,7 @@ implemented in a host or companion editor assembly that references both librarie
 A local-stack probe produced the readout with existing public GridForge and
 Gravitas APIs. The first implementation can stay in the tools that select and
 display the cell. A generic exporter, partition enumeration API, new dirty
-event or change to `IVoxelPartition` can wait for a consumer that needs it.
+event or change to `VoxelPartition` can wait for a consumer that needs it.
 [Partition lookup](../../src/GridForge/Grids/Nodes/Voxel.cs) ·
 [Completed world observation work](done/world-observation-lifetimes-plan.md)
 

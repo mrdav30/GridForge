@@ -91,23 +91,14 @@ using GridForge.Grids;
 using GridForge.Spatial;
 using GridForge.Utility;
 
-public sealed class TerrainPartition : IVoxelPartition
+public sealed class TerrainPartition : VoxelPartition
 {
-    public WorldVoxelIndex WorldIndex { get; private set; }
     public string TerrainType { get; }
 
     public TerrainPartition(string terrainType)
     {
         TerrainType = terrainType;
     }
-
-    public void SetParentIndex(WorldVoxelIndex parentVoxelIndex)
-    {
-        WorldIndex = parentVoxelIndex;
-    }
-
-    public void OnAddToVoxel(Voxel voxel) { }
-    public void OnRemoveFromVoxel(Voxel voxel) { }
 }
 ```
 

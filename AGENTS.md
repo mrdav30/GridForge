@@ -220,7 +220,7 @@ The runtime is built around explicit world ownership:
   overlay.
 - `Blocker`, `BoundsBlocker`, and `AreaBlocker` translate world-space boxes or
   layer-locked X/Z areas into obstacle application and removal.
-- `PartitionProvider`, `IVoxelPartition`, and `IVoxelOccupant` are the primary
+- `PartitionProvider`, `VoxelPartition`, and `IVoxelOccupant` are the primary
   extension points for domain-specific behavior.
 
 The library supports a single grid, many conjoined grids, and dynamic
@@ -451,6 +451,10 @@ an ID after resolution, closure, promotion, or removal.
 
 - Start in `src/GridForge/Spatial`, `src/GridForge/Grids/Managers`, or
   `src/GridForge/Grids/Nodes/Voxel.cs`, depending on the responsibility.
+- Keep single-voxel attachment, parent assignment and callback ordering in
+  GridForge. Subclasses of `VoxelPartition` own their payload and hook side
+  effects. A pooled partition becomes available after withdrawal and completion
+  of its active add and removal hooks.
 - Verify registration, removal, scan-cell ticketing, active scan-cell tracking,
   callback failure behavior, and blocked voxel behavior.
 - Add tests around attach/remove behavior and grid mutation side effects.

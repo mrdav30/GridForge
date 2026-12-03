@@ -36,7 +36,7 @@ public static class GridTraversal
         Voxel voxel,
         SwiftHashSet<WorldVoxelIndex> visited,
         out TPartition? partition)
-        where TPartition : class, IVoxelPartition
+        where TPartition : VoxelPartition
     {
         partition = null;
         return visited.Add(voxel.WorldIndex)
