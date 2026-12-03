@@ -283,10 +283,8 @@ public class Voxel : IEquatable<Voxel>
                 // after all hooks have returned, while lookups are excluded by the provider lock.
                 partitions = _partitionProvider.GetEnumerator();
                 while (partitions.MoveNext())
-                {
-                    partitions.Current.Withdraw();
-                    partitions.Current.EndUse();
-                }
+                    partitions.Current.ReleaseEntry();
+
                 _partitionProvider.Clear();
             }
         }
@@ -432,8 +430,7 @@ public class Voxel : IEquatable<Voxel>
                     if (partition.IsPartitioned)
                     {
                         _partitionProvider.TryRemove(partitionType, out _);
-                        partition.Withdraw();
-                        partition.EndUse();
+                        partition.ReleaseEntry();
                     }
                 }
                 GridForgeLogger.Channel.Error($"Error attempting to attach partition {partitionType.Name}: {ex.Message}");
@@ -442,7 +439,7 @@ public class Voxel : IEquatable<Voxel>
         }
         finally
         {
-            partition.EndUse();
+            partition.EndAdd();
         }
     }
 
@@ -485,7 +482,7 @@ public class Voxel : IEquatable<Voxel>
         }
         finally
         {
-            partition.EndUse();
+            partition.ReleaseEntry();
         }
 
         return true;
