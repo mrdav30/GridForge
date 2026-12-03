@@ -33,9 +33,11 @@ public class GridObstacleManagerOwnershipTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ExactObstacleDeliveryShouldRejectRecycledSparseVoxelAfterGlobalCallback(bool clear)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ExactObstacleDeliveryShouldRejectRecycledSparseVoxelAfterGlobalCallback(bool clear, bool reuseHeldInstance)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelGrid grid = AddGrid(world, GridStorageKind.Sparse, Vector3d.Zero, out Voxel original);
@@ -45,17 +47,13 @@ public class GridObstacleManagerOwnershipTests
         Voxel replacement = null;
         ulong globalSequence = 0;
         ulong localSequence = 0;
-        bool removed = false;
 
         void Recycle(ulong sequence)
         {
             globalSequence = sequence;
-            removed = grid.TryRemoveVoxel(address.VoxelIndex);
-            if (grid.TryAddVoxel(address.VoxelIndex, out replacement))
-            {
-                replacement.OnObstacleRemoved += info => localSequence = info.ChangeSequence;
-                replacement.OnObstaclesCleared += info => localSequence = info.ChangeSequence;
-            }
+            replacement = GridWorldTestFactory.ReplaceSparseVoxel(grid, original, reuseHeldInstance);
+            replacement.OnObstacleRemoved += info => localSequence = info.ChangeSequence;
+            replacement.OnObstaclesCleared += info => localSequence = info.ChangeSequence;
         }
 
         void OnRemoved(ObstacleEventInfo info) => Recycle(info.ChangeSequence);
@@ -75,10 +73,11 @@ public class GridObstacleManagerOwnershipTests
             GridObstacleManager.OnObstaclesCleared -= OnCleared;
         }
 
-        Assert.True(removed);
-        Assert.Same(original, replacement);
+        Assert.NotNull(replacement);
         Assert.Equal(address, replacement.WorldIndex);
-        Assert.Equal(globalSequence + 2, world.ChangeSequence);
+        Assert.True(replacement.MaterializationSequence > globalSequence);
+        if (!reuseHeldInstance)
+            Assert.Equal(globalSequence + 2, world.ChangeSequence);
         Assert.False(replacement.IsBlocked);
         Assert.Equal(0UL, localSequence);
         Assert.True(grid.TryAddObstacle(replacement, token));
@@ -89,15 +88,16 @@ public class GridObstacleManagerOwnershipTests
         Assert.Equal(world.ChangeSequence, localSequence);
     }
 
-    [Fact]
-    public void QueuedObstacleChangesShouldBelongToVoxelAtCommitBeforeGlobalDeliveryBegins()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void QueuedObstacleChangesShouldBelongToVoxelAtCommitBeforeGlobalDeliveryBegins(bool reuseHeldInstance)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelGrid grid = AddGrid(world, GridStorageKind.Sparse, Vector3d.Zero, out Voxel original);
         WorldVoxelIndex address = original.WorldIndex;
         ObstacleToken token = world.AllocateObstacleToken();
         bool attached = false;
-        bool removed = false;
         Voxel replacement = null;
         int localDeliveries = 0;
         int committedObstacleChanges = 0;
@@ -106,12 +106,9 @@ public class GridObstacleManagerOwnershipTests
         {
             attached = grid.TryAddObstacle(original, token);
             grid.ClearObstacles(original);
-            removed = grid.TryRemoveVoxel(address.VoxelIndex);
-            if (grid.TryAddVoxel(address.VoxelIndex, out replacement))
-            {
-                replacement.OnObstacleAdded += info => localDeliveries++;
-                replacement.OnObstaclesCleared += info => localDeliveries++;
-            }
+            replacement = GridWorldTestFactory.ReplaceSparseVoxel(grid, original, reuseHeldInstance);
+            replacement.OnObstacleAdded += info => localDeliveries++;
+            replacement.OnObstaclesCleared += info => localDeliveries++;
         }
 
         world.OnActiveGridAdded += QueueAndRecycle;
@@ -124,8 +121,7 @@ public class GridObstacleManagerOwnershipTests
         world.OnActiveGridAdded -= QueueAndRecycle;
 
         Assert.True(attached);
-        Assert.True(removed);
-        Assert.Same(original, replacement);
+        Assert.NotNull(replacement);
         Assert.Equal(address, replacement.WorldIndex);
         Assert.False(replacement.IsBlocked);
         Assert.Equal(2, committedObstacleChanges);

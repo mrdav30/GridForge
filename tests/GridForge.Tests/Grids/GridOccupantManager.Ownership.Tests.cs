@@ -64,16 +64,24 @@ public sealed class GridOccupantManagerOwnershipTests
         Assert.True(gridB.TryRemoveVoxelOccupant(voxelB, foreign));
     }
 
+    public enum Replacement
+    {
+        NewGrid,
+        SparseRemoveAndAdd,
+        ReuseHeldVoxel
+    }
+
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    public void NewVoxelLifetimeDoesNotReceiveThePreviousOccupantNotification(bool sameSparseAddress, bool add)
+    [InlineData(Replacement.NewGrid, true)]
+    [InlineData(Replacement.NewGrid, false)]
+    [InlineData(Replacement.SparseRemoveAndAdd, false)]
+    [InlineData(Replacement.ReuseHeldVoxel, false)]
+    public void NewVoxelLifetimeDoesNotReceiveThePreviousOccupantNotification(Replacement kind, bool add)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelIndex index = new VoxelIndex(0, 0, 0);
         GridConfiguration config = new GridConfiguration(Vector3d.Zero, Vector3d.Zero,
-            storageKind: sameSparseAddress ? GridStorageKind.Sparse : GridStorageKind.Dense);
+            storageKind: kind == Replacement.NewGrid ? GridStorageKind.Dense : GridStorageKind.Sparse);
         Assert.True(world.TryAddGrid(config, new[] { index }, out ushort slot));
         Assert.True(world.TryGetGrid(slot, out VoxelGrid grid));
         Assert.True(grid.TryGetVoxel(index, out Voxel oldVoxel));
@@ -82,23 +90,13 @@ public sealed class GridOccupantManagerOwnershipTests
         if (!add)
             Assert.True(grid.TryAddVoxelOccupant(oldVoxel, occupant));
         Voxel replacement = null;
-        int staleCalls = 0;
+        int localCalls = 0;
         OccupantEventInfo captured = default;
-        void Count(OccupantEventInfo _) => staleCalls++;
+        void Count(OccupantEventInfo _) => localCalls++;
         void Replace(OccupantEventInfo change)
         {
             captured = change;
-            if (sameSparseAddress)
-            {
-                if (!grid.TryRemoveVoxel(index) || !grid.TryAddVoxel(index, out replacement))
-                    return;
-            }
-            else
-            {
-                if (!world.TryRemoveGrid(slot) || !world.TryAddGrid(config, out ushort newSlot)
-                    || !world.TryGetGrid(newSlot, out VoxelGrid newGrid) || !newGrid.TryGetVoxel(index, out replacement))
-                    return;
-            }
+            replacement = ReplaceVoxel(kind, grid, oldVoxel, config);
             if (add)
                 replacement.OnOccupantAdded += Count;
             else
@@ -117,14 +115,18 @@ public sealed class GridOccupantManagerOwnershipTests
             GridOccupantManager.OnOccupantAdded -= Replace;
             GridOccupantManager.OnOccupantRemoved -= Replace;
         }
-        Assert.Same(oldVoxel, replacement);
-        Assert.Equal(sameSparseAddress, oldAddress == replacement.WorldIndex);
+        Assert.NotNull(replacement);
+        Assert.Equal(kind != Replacement.NewGrid, oldAddress == replacement.WorldIndex);
         Assert.Equal(oldAddress, captured.VoxelIndex);
         Assert.Same(occupant, captured.Occupant);
         Assert.True(captured.Ticket.IsValid);
         Assert.Equal(add ? 1 : 0, captured.OccupantCount);
         Assert.Equal(0, replacement.OccupantCount);
-        Assert.Equal(0, staleCalls);
+        Assert.Equal(0, localCalls);
+
+        Assert.True(GridOccupantManager.TryAddVoxelOccupant(world, replacement.WorldIndex, occupant));
+        Assert.True(GridOccupantManager.TryRemoveVoxelOccupant(world, replacement.WorldIndex, occupant));
+        Assert.Equal(1, localCalls);
     }
 
     [Fact]
@@ -227,15 +229,17 @@ public sealed class GridOccupantManagerOwnershipTests
     }
 
     [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    public void IdentityGetterCannotMoveAnInFlightAddOntoAReplacementVoxel(bool byAddress, bool sameSparseAddress)
+    [InlineData(false, Replacement.SparseRemoveAndAdd)]
+    [InlineData(true, Replacement.SparseRemoveAndAdd)]
+    [InlineData(true, Replacement.NewGrid)]
+    [InlineData(false, Replacement.ReuseHeldVoxel)]
+    [InlineData(true, Replacement.ReuseHeldVoxel)]
+    public void IdentityGetterCannotMoveAnInFlightAddOntoAReplacementVoxel(bool byAddress, Replacement kind)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelIndex index = new VoxelIndex(0, 0, 0);
         GridConfiguration config = new GridConfiguration(Vector3d.Zero, Vector3d.Zero,
-            storageKind: sameSparseAddress ? GridStorageKind.Sparse : GridStorageKind.Dense);
+            storageKind: kind == Replacement.NewGrid ? GridStorageKind.Dense : GridStorageKind.Sparse);
         Assert.True(world.TryAddGrid(config, new[] { index }, out ushort slot));
         Assert.True(world.TryGetGrid(slot, out VoxelGrid grid));
         Assert.True(grid.TryGetVoxel(index, out Voxel old));
@@ -248,14 +252,7 @@ public sealed class GridOccupantManagerOwnershipTests
             if (!entered)
             {
                 entered = true;
-                if (sameSparseAddress)
-                {
-                    if (grid.TryRemoveVoxel(index))
-                        grid.TryAddVoxel(index, out replacement);
-                }
-                else if (world.TryRemoveGrid(slot) && world.TryAddGrid(config, out ushort reused)
-                    && world.TryGetGrid(reused, out VoxelGrid live))
-                    live.TryGetVoxel(index, out replacement);
+                replacement = ReplaceVoxel(kind, grid, old, config);
             }
             return id;
         });
@@ -263,10 +260,29 @@ public sealed class GridOccupantManagerOwnershipTests
         Assert.False(byAddress
             ? GridOccupantManager.TryAddVoxelOccupant(world, address, occupant)
             : grid.TryAddVoxelOccupant(old, occupant));
-        Assert.Same(old, replacement);
-        Assert.Equal(sameSparseAddress, address == replacement.WorldIndex);
+        Assert.NotNull(replacement);
+        Assert.Equal(kind != Replacement.NewGrid, address == replacement.WorldIndex);
         Assert.Equal(0, replacement.OccupantCount);
         Assert.Empty(GridOccupantManager.GetOccupiedIndices(world, occupant));
+        Assert.True(GridOccupantManager.TryAddVoxelOccupant(world, replacement.WorldIndex, occupant));
+        Assert.Equal(1, replacement.OccupantCount);
+        Assert.True(GridOccupantManager.TryRemoveVoxelOccupant(world, replacement.WorldIndex, occupant));
+    }
+
+    private static Voxel ReplaceVoxel(Replacement kind, VoxelGrid grid, Voxel voxel, GridConfiguration config)
+    {
+        VoxelIndex index = voxel.Index;
+        if (kind == Replacement.NewGrid)
+        {
+            GridWorld world = grid.World;
+            Assert.True(world.TryRemoveGrid(grid.GridIndex));
+            Assert.True(world.TryAddGrid(config, out ushort slot));
+            Assert.True(world.TryGetGrid(slot, out grid));
+            Assert.True(grid.TryGetVoxel(index, out Voxel replacement));
+            return replacement;
+        }
+
+        return GridWorldTestFactory.ReplaceSparseVoxel(grid, voxel, kind == Replacement.ReuseHeldVoxel);
     }
 
     [Theory]

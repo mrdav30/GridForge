@@ -41,27 +41,7 @@ resolutions or documented investigation closures.
 
 ## Active Issues
 
-#### <a id="gf-issue-024"></a>GF-Issue-024 — Reentrant occupant test assumes immediate voxel pool reuse
-
-Opened 2026-12-02. Confirmed test isolation defect, medium priority. On
-GridForge `0064802`, the [in-flight occupant registration test](../../tests/GridForge.Tests/Grids/GridOccupantManager.Ownership.Tests.cs)
-asserts that the replacement voxel is the same object it just released. All
-worlds share the voxel pool. Another world can rent that object between removal
-and re-addition, even when generation validation and occupant rejection work.
-
-To reproduce on .NET 10, build `GridForge.Tests` in Release with
-`UseLocalLsfStack=true` and `DisableTransitiveProjectReferences=true`. Call
-`new GridOccupantManagerOwnershipTests().IdentityGetterCannotMoveAnInFlightAddOntoAReplacementVoxel(false, true)`
-repeatedly. Concurrently run four workers, each with its own sparse unit grid,
-adding and removing voxel `(0,0,0)` in a loop. The method passed 32 consecutive
-solo calls. Under concurrent rentals its 14th call rejected the in-flight add as
-expected, then failed `Assert.Same(old, replacement)`. The ordinary parallel
-Release coverage suite during GRV-Issue-160 also reproduced that assertion.
-
-Isolate tests that require immediate pool reuse from other pool consumers,
-or control the reuse fixture explicitly. Retain assertions for both
-stale registration rejection and replacement occupancy, including actual
-same-instance reuse. Recheck under concurrent world churn.
+No active issues.
 
 ## Resolved Issues
 
@@ -72,6 +52,7 @@ identified explicitly below.
 
 | Issue                                                                                                                                                                                                                                                | Resolved/closed | Outcome                                                                                                                                                                                                                                        | Evidence                                                                                                                                                                                                                    |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="gf-issue-024"></a>GF-Issue-024 | 2026-12-03 | Fixed a test isolation defect. Public grid replacements may rent any voxel. Separate cases reset and reinitialize the same held voxel at the same address to verify stale registration and event rejection. On `2ed2374`, four other worlds cycling sparse voxels reproduced the old pool-order assertion. With the fix, 512 repetitions of all 15 cases passed under the same churn in both Release and ReleaseLean. | [Occupant registration and notifications](../../tests/GridForge.Tests/Grids/GridOccupantManager.Ownership.Tests.cs) and [immediate and queued obstacle notifications](../../tests/GridForge.Tests/Grids/GridObstacleManager.Ownership.Tests.cs). |
 | <a id="gf-issue-023"></a><a id="gf-issue-023--hex-and-rectangular-prisms-with-positive-overlap-can-report-an-edge"></a>GF-Issue-023                                                                                                                  | 2026-11-30      | Exact footprint interior tests distinguish a sub-quantum overlap from a true tangent in both argument orders.                                                                                                                                  | [Manifold and bounded-cursor reproductions](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)                                                                                                 |
 | <a id="gf-issue-022"></a><a id="gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown"></a>GF-Issue-022                                                                                                      | 2026-12-01      | Grid removal, reset and disposal finish cleanup and publish their reserved changes before returning a diagnostic failure to the caller.                                                                                                        | [Reproduction, pool balance and teardown regressions](done/world-observation-lifetimes-plan.md#gf-issue-022)                                                                                                                |
 | <a id="gf-issue-021"></a><a id="gf-issue-021--a-retiring-change-publisher-can-erase-its-successors-thread-identity"></a>GF-Issue-021                                                                                                                 | 2026-11-29      | A publisher retires under the queue lock. Its successor rejects reentrant maintenance, and queued stamps finish delivery even if a diagnostic sink throws.                                                                                     | [Controlled handoff and regressions](done/world-observation-lifetimes-plan.md#gf-issue-021)                                                                                                                                 |
