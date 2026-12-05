@@ -16,12 +16,7 @@
         "files": ["index.md", "toc.yml"]
       },
       {
-        "files": ["guides/**/*.md"]
-      },
-      {
-        "files": ["*.md"],
-        "src": "legacy-api",
-        "dest": "api"
+        "files": ["guides/**/*.md", "guides/toc.yml"]
       },
       {
         "files": ["**/*.yml"],

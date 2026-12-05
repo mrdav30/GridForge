@@ -199,7 +199,6 @@ The authored site surface lives under `docs/site`:
 - `index.md` is the user-facing landing page
 - `guides` owns conceptual Markdown published beside the API reference
 - `overrides` adds namespace-level orientation and Unity adapter links
-- `legacy-api` keeps migration links at retired API routes
 - `templates/gridforge` supplies the blue/cyan theme and GitHub header icon
 - `.assets/icon_128x128.png` is copied as the site logo and favicon
 - `obj` contains generated metadata and HTML and should not be edited

@@ -1,0 +1,55 @@
+items:
+  - name: Guides
+    href: Home.md
+  - name: Start here
+    items:
+      - name: Getting Started
+        href: Getting-Started.md
+      - name: Core Concepts
+        href: Core-Concepts.md
+      - name: Common Workflows
+        href: Common-Workflows.md
+      - name: FAQ and Troubleshooting
+        href: FAQ-and-Troubleshooting.md
+  - name: Worlds and runtime state
+    items:
+      - name: VoxelGrid and Voxel Model
+        href: VoxelGrid-and-Voxel-Model.md
+      - name: Sparse Grid Storage
+        href: Sparse-Grid-Storage.md
+      - name: Architecture Overview
+        href: Architecture-Overview.md
+      - name: Determinism, Snapping, and Pooling
+        href: Determinism-Snapping-and-Pooling.md
+  - name: Queries and mutations
+    items:
+      - name: GridTracer and Coverage
+        href: GridTracer-and-Coverage.md
+      - name: Scan Cells and Query Flow
+        href: Scan-Cells-and-Query-Flow.md
+      - name: Blockers and Obstacles
+        href: Blockers-and-Obstacles.md
+      - name: Occupants and Partitions
+        href: Occupants-and-Partitions.md
+      - name: Recipes
+        href: Recipes.md
+  - name: Exact geometry and integration
+    items:
+      - name: Cell Geometry and Navigation
+        href: Cell-Geometry-and-Navigation.md
+      - name: Segment Intervals and Slabs
+        href: Segment-Intervals-and-Slabs.md
+      - name: Navigation Body Coverage
+        href: Navigation-Body-Coverage.md
+      - name: World Changes and Composition
+        href: World-Changes-and-Composition.md
+  - name: Tools and development
+    items:
+      - name: Grid Diagnostics and Geometry
+        href: Grid-Diagnostics-and-Geometry.md
+      - name: Diagnostics and Logging
+        href: Diagnostics-and-Logging.md
+      - name: Repository Layout and Build
+        href: Repository-Layout-and-Build.md
+      - name: Testing and Benchmarking
+        href: Testing-and-Benchmarking.md

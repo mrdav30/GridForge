@@ -1,6 +1,6 @@
 # GridForge Migration Guide
 
-## Migrating from GridForge 11.0.0 to 11.1.0
+## Migrating from GridForge 11.0.0 to 12.0.0
 
 ### Dependencies and rebuilds
 
@@ -8,8 +8,8 @@ Upgrade within one package profile:
 
 | Profile  | GridForge               | FixedMathSharp              | SwiftCollections core and fixed-point queries                            | Chronicler                                                                                         |
 | -------- | ----------------------- | --------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| Standard | `GridForge` 11.1.0      | `FixedMathSharp` 9.1.1      | `SwiftCollections` and `SwiftCollections.FixedMathSharp` 9.1.0           | `Chronicler.Diagnostics` and transitive `Chronicler.Core` 2.0.0                                    |
-| Lean     | `GridForge.Lean` 11.1.0 | `FixedMathSharp.Lean` 9.1.1 | `SwiftCollections.Lean` and `SwiftCollections.FixedMathSharp.Lean` 9.1.0 | `Chronicler.Diagnostics`, `Chronicler.MemoryPackShim`, and transitive `Chronicler.Core.Lean` 2.0.0 |
+| Standard | `GridForge` 12.0.0      | `FixedMathSharp` 9.1.1      | `SwiftCollections` and `SwiftCollections.FixedMathSharp` 9.1.0           | `Chronicler.Diagnostics` and transitive `Chronicler.Core` 2.0.0                                    |
+| Lean     | `GridForge.Lean` 12.0.0 | `FixedMathSharp.Lean` 9.1.1 | `SwiftCollections.Lean` and `SwiftCollections.FixedMathSharp.Lean` 9.1.0 | `Chronicler.Diagnostics`, `Chronicler.MemoryPackShim`, and transitive `Chronicler.Core.Lean` 2.0.0 |
 
 Update explicit upstream pins. Hosts that bundle DLLs should refresh
 `GridForge.dll`, `FixedMathSharp.dll`, `SwiftCollections.dll`,
@@ -44,6 +44,11 @@ draws.
 `GridTracer.Resident.GetSegmentCandidatesInto` adds closed-segment queries for
 candidates in resident physical cells, including overlapping grids. See the
 [trace contract](site/guides/GridTracer-and-Coverage.md).
+
+Navigation sweeps report `InvalidOrUnrepresentableGeometry` when an endpoint
+is absent from the retained candidates. Sampled rectangular line traces throw
+`OverflowException` if the step count saturates. Discard caller-owned output
+from that failed trace because it can contain a prefix.
 
 ### Custom voxel partitions
 

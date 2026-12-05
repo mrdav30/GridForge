@@ -6,10 +6,12 @@ and coverage report.
     python3 .assets/scripts/check-pages.py artifacts/pages docs/site/guides
 
 Pass the assembled site root first and the Markdown guide directory second.
-The checker verifies required files, local link targets, and HTML anchors
-without making network requests. It reports failures with a nonzero exit code.
+The checker verifies required files, local link targets, HTML anchors, and
+navbar links without making network requests. It reports failures with a
+nonzero exit code.
 """
 
+import json
 from html.parser import HTMLParser
 from pathlib import Path
 from sys import argv
@@ -47,10 +49,11 @@ def check_site(site, guides):
 
     required = {
         "index.html",
+        "toc.json",
+        "guides/toc.json",
         "api/GridForge.html",
         "api/GridForge.Diagnostics.html",
         "api/GridForge.Generation.html",
-        "api/GridForge.Spatial.IVoxelPartition.html",
         "assets/icon_128x128.png",
         "coverage/index.html",
         "coverage/Summary.json",
@@ -68,9 +71,23 @@ def check_site(site, guides):
     ]
 
     pages = {path: Page(path) for path in site.rglob("*.html")}
-    for path, page in pages.items():
+    links_by_path = {path: page.links for path, page in pages.items()}
+    navbar = site / "toc.json"
+    if navbar.is_file():
+        # DocFX's modern navbar builds links from this JSON after the page loads.
+        links = set()
+        for group in json.loads(navbar.read_text(encoding="utf-8"))["items"]:
+            for item in group.get("items", [group]):
+                href = item.get("href")
+                if href:
+                    links.add(href)
+                else:
+                    problems.append(f"toc.json: navbar entry {item['name']!r} has no link")
+        links_by_path[navbar] = links
+
+    for path, links in links_by_path.items():
         route = path.relative_to(site).as_posix()
-        for link in sorted(page.links):
+        for link in sorted(links):
             authored = urlsplit(link)
             # Resolve links under the published project path as a browser would.
             url = urlsplit(urljoin(PUBLIC_ROOT + route, link))
