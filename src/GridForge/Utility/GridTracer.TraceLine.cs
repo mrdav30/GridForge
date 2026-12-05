@@ -5,6 +5,7 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
@@ -134,6 +135,9 @@ public static partial class GridTracer
 
         Vector3d diff = traceEnd - traceStart;
         Fixed64 steps = CalculateTraceSteps(grid, diff);
+        // The fixed-point counter saturates at this value and could never pass it.
+        if (steps == Fixed64.MaxValue)
+            throw new OverflowException("The rectangular line trace exceeds the representable step count.");
 
         return new TraceLinePlan(
             traceStart,
@@ -256,20 +260,29 @@ public static partial class GridTracer
             return;
         }
 
-        SwiftList<Voxel> voxelList = SwiftListPool<Voxel>.Shared.Rent();
-        AddTraceLineGridVoxels(
-            currentGrid,
-            traceStart,
-            traceEnd,
-            padding,
-            includeEnd || segmentEndsBeforeGlobalEnd,
-            voxelList,
-            voxelRedundancyCheck);
+        SwiftList<Voxel>? voxelList = SwiftListPool<Voxel>.Shared.Rent();
+        try
+        {
+            AddTraceLineGridVoxels(
+                currentGrid,
+                traceStart,
+                traceEnd,
+                padding,
+                includeEnd || segmentEndsBeforeGlobalEnd,
+                voxelList,
+                voxelRedundancyCheck);
 
-        if (voxelList.Count > 0)
-            gridVoxelSets.Add(new GridVoxelSet(currentGrid, voxelList));
-        else
-            SwiftListPool<Voxel>.Shared.Release(voxelList);
+            if (voxelList.Count > 0)
+            {
+                gridVoxelSets.Add(new GridVoxelSet(currentGrid, voxelList));
+                voxelList = null;
+            }
+        }
+        finally
+        {
+            if (voxelList != null)
+                SwiftListPool<Voxel>.Shared.Release(voxelList);
+        }
     }
 
     private static void AddTraceLineVoxelsForGrid(

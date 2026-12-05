@@ -146,15 +146,10 @@ public static partial class GridTracer
         return 0;
     }
 
-    private static GridNavigationBodyTraceStatus ClosePlanarBodyUnion(VoxelGrid sourceGrid, VoxelIndex source, VoxelGrid targetGrid, VoxelIndex target,
+    private static GridNavigationBodyTraceStatus ClosePlanarBodyUnion(VoxelGrid sourceGrid, int sourceCandidate, int targetCandidate,
         Vector2d start, Vector2d end, Fixed64 axis, Fixed64 radius, GridNavigationBodyTraceScratch scratch)
     {
         SwiftList<GridNavigationBodyTraceCandidate> candidates = scratch.AddressCandidates;
-        // Closed endpoint admission places both identities inside the outward-rounded
-        // candidate range; closure retention keeps them even when contact is tangent.
-        // Thus the shared identity lookups visit at most candidates.Count entries.
-        int sourceCandidate = FindNavigationBodyCandidate(candidates, sourceGrid, source);
-        int targetCandidate = FindNavigationBodyCandidate(candidates, targetGrid, target);
         bool pinBoth = targetCandidate != sourceCandidate
             && AreSameNavigationBodyPrism(candidates[sourceCandidate].Prism, candidates[targetCandidate].Prism);
         if (scratch.UnionMembers.Capacity < (pinBoth ? 2 : 1))

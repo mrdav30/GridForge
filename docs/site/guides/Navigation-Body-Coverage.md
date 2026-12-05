@@ -108,9 +108,12 @@ strictly tighter. Raw alternatives consume address/work budget. `outputLimit` is
 preflighted against the full required plus dependency-evidence result, so a
 one-below failure does not publish a partial proof. Checked body-top and query
 bounds failures report `ArithmeticOverflow`; invalid or unrepresentable topology
-and union geometry remain `InvalidOrUnrepresentableGeometry`. Capacity, budget,
-invalid-input, and unrepresentable-geometry failures clear the result; complete
-and incomplete-physical results retain their full canonical evidence.
+and union geometry report `InvalidOrUnrepresentableGeometry`. This also covers an
+endpoint absent from the retained candidates, such as an address outside its
+registered grid. An in-range sparse address can still contribute missing-cell
+evidence. Capacity, budget, invalid-input, and unrepresentable-geometry failures
+clear the result. Complete and incomplete-physical results retain their full
+canonical evidence.
 
 ### Crouching, rolling and changing size
 

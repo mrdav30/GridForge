@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using FixedMathSharp;
 using FixedMathSharp.Geometry;
 using GridForge.Blockers;
@@ -74,6 +75,29 @@ public class GridTracerTests : IDisposable
 
         Assert.Empty(coveredSets);
     }
+
+    [Theory(Timeout = 5000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task SampledTraceRejectsSaturatedStepCount(bool grouped) => Task.Run(() =>
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        Assert.True(world.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out _));
+        Fixed64 padding = new Fixed64(1_100_000_000);
+
+        if (grouped)
+        {
+            Assert.Throws<OverflowException>(() =>
+                GridTracer.Resident.TraceLine(world, Vector3d.Zero, Vector3d.Right, padding).ToArray());
+        }
+        else
+        {
+            SwiftList<Voxel> cells = new SwiftList<Voxel>();
+            Assert.Throws<OverflowException>(() =>
+                GridTracer.TraceLineInto(world, Vector3d.Zero, Vector3d.Right, cells, padding));
+            Assert.Empty(cells);
+        }
+    }, TestContext.Current.CancellationToken);
 
     [Fact]
     public void TraceLine_ShouldIncludeConfiguredSparseEndpointWhenIntermediateVoxelsAreMissing()

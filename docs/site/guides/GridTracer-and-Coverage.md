@@ -37,6 +37,10 @@ physics partitions.
 - `TryTraceRectangularSlabsInto(...)` for observing complete X slabs of a
   qualified original segment
 
+Sampled line queries throw `OverflowException` when the rectangular step count
+reaches the fixed-point limit. This can happen with extreme padding. Discard
+caller-owned output from the failed query, which can contain a prefix.
+
 ## Find candidates along a segment
 
 Use `GridTracer.Resident.GetSegmentCandidatesInto(world, start, end, results, scratch)`

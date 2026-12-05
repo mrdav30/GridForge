@@ -25,6 +25,7 @@ public static partial class GridTracer
     /// <remarks>
     /// The start and end bodies must have closed-set contact with the declared source and target
     /// prisms respectively; exact endpoint tangency is admitted for that identity check.
+    /// An endpoint absent from the retained candidates returns <see cref="GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry"/>.
     /// A prism is claimed only when its planar and vertical interiors overlap the swept body at
     /// one shared continuous parameter. Boundary-only coincidence and tangency are excluded.
     /// Grid, address, output, and combined candidate-work ceilings are independent.
@@ -107,6 +108,7 @@ public static partial class GridTracer
     /// An excluded generation cannot provide prism coverage or cell dependency evidence. Its broad-phase
     /// candidate still counts toward the grid and combined limits, with no address work charged.
     /// An excluded source or target invalidates the trace. An old token never excludes a replacement grid.
+    /// An endpoint absent from the retained candidates returns <see cref="GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry"/>.
     /// The optional `excludedGridCandidates` list is cleared first and receives the configuration keys
     /// of excluded grids encountered during candidate traversal. An aborted trace can leave only a prefix.
     /// </remarks>
@@ -426,16 +428,16 @@ public static partial class GridTracer
             }
 
             scratch.AddressCandidates.SortInPlace(default(GridNavigationBodyTraceCandidateComparer));
-            if (selectByPriority && !KeepWinningNavigationBodyCells(scratch.AddressCandidates, source, target))
+            if (!TryResolveNavigationBodyEndpoints(scratch.AddressCandidates, source, target, selectByPriority,
+                    out int sourceCandidate, out int targetCandidate))
                 return FailNavigationBodyTrace(results, GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry,
                     scratch.CandidateGrids.Count, addressCandidateCount, default);
 
             GridCoveredAddressRunStamp runStamp = SnapshotNavigationBodyCandidates(world, scratch.AddressCandidates);
             if (!HasNavigationBodyUnionCoverage(
                     sourceGrid,
-                    source.VoxelIndex,
-                    targetGrid,
-                    target.VoxelIndex,
+                    sourceCandidate,
+                    targetCandidate,
                     startFoot,
                     endFoot,
                     horizontalRadius,
@@ -740,9 +742,8 @@ public static partial class GridTracer
 
     private static bool HasNavigationBodyUnionCoverage(
         VoxelGrid sourceGrid,
-        VoxelIndex source,
-        VoxelGrid targetGrid,
-        VoxelIndex target,
+        int sourceCandidate,
+        int targetCandidate,
         Vector3d startFoot,
         Vector3d endFoot,
         Fixed64 horizontalRadius,
@@ -751,8 +752,6 @@ public static partial class GridTracer
         SwiftList<GridNavigationBodyTraceCandidate> candidates,
         SwiftList<int> unionMembers)
     {
-        int sourceCandidate = FindNavigationBodyCandidate(candidates, sourceGrid, source);
-        int targetCandidate = FindNavigationBodyCandidate(candidates, targetGrid, target);
         // A connected body intersects a connected set of interiors in the source topology's
         // exact lattice. Closing every positive-overlap neighbor therefore proves containment;
         // exact coincident prisms let aligned adjacent grids continue the same lattice.
@@ -810,17 +809,36 @@ public static partial class GridTracer
         return true;
     }
 
-    private static int FindNavigationBodyCandidate(
+    private static bool TryResolveNavigationBodyEndpoints(
         SwiftList<GridNavigationBodyTraceCandidate> candidates,
-        VoxelGrid grid,
-        VoxelIndex index)
+        in WorldVoxelIndex source,
+        in WorldVoxelIndex target,
+        bool selectByPriority,
+        out int sourceCandidate,
+        out int targetCandidate)
     {
-        for (int i = 0; ; i++)
+        if (selectByPriority)
+            KeepWinningNavigationBodyCells(candidates);
+
+        // Both endpoints have resolved live grid generations under the world read lock.
+        ReadOnlySpan<GridNavigationBodyTraceCandidate> retained = candidates.AsReadOnlySpan();
+        sourceCandidate = FindNavigationBodyCandidate(retained, source);
+        targetCandidate = FindNavigationBodyCandidate(retained, target);
+        return sourceCandidate >= 0 && targetCandidate >= 0;
+    }
+
+    private static int FindNavigationBodyCandidate(
+        ReadOnlySpan<GridNavigationBodyTraceCandidate> candidates,
+        in WorldVoxelIndex endpoint)
+    {
+        for (int i = 0; i < candidates.Length; i++)
         {
-            GridNavigationBodyTraceCandidate candidate = candidates[i];
-            if (candidate.Grid == grid && candidate.Index == index)
+            ref readonly GridNavigationBodyTraceCandidate candidate = ref candidates[i];
+            if (candidate.Grid.GridIndex == endpoint.GridIndex && candidate.Index == endpoint.VoxelIndex)
                 return i;
         }
+
+        return -1;
     }
 
     private static int FindBestMatchingNavigationBodyPrism(
@@ -1026,12 +1044,9 @@ public static partial class GridTracer
         return count;
     }
 
-    private static bool KeepWinningNavigationBodyCells(SwiftList<GridNavigationBodyTraceCandidate> candidates,
-        WorldVoxelIndex source, WorldVoxelIndex target)
+    private static void KeepWinningNavigationBodyCells(SwiftList<GridNavigationBodyTraceCandidate> candidates)
     {
         int count = 0;
-        bool ownsSource = false;
-        bool ownsTarget = false;
         for (int start = 0; start < candidates.Count;)
         {
             int end = GetNavigationBodyPrismGroupEnd(candidates, start);
@@ -1042,13 +1057,10 @@ public static partial class GridTracer
                     winner = candidates[i];
             }
             candidates[count++] = winner;
-            ownsSource |= winner.Grid.GridIndex == source.GridIndex && winner.Index == source.VoxelIndex;
-            ownsTarget |= winner.Grid.GridIndex == target.GridIndex && winner.Index == target.VoxelIndex;
             start = end;
         }
         while (candidates.Count > count)
             candidates.RemoveAt(candidates.Count - 1);
-        return ownsSource && ownsTarget;
     }
 
     private static int GetNavigationBodyPrismGroupEnd(

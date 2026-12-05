@@ -21,6 +21,7 @@ public static partial class GridTracer
     public static class Resident
     {
         /// <summary>Groups sampled voxels from every resident grid by their owning grid.</summary>
+        /// <exception cref="OverflowException">The rectangular sample step count is unrepresentable.</exception>
         public static IEnumerable<GridVoxelSet> TraceLine(GridWorld world, Vector3d start, Vector3d end,
             Fixed64? padding = null, bool includeEnd = true)
         {
@@ -92,6 +93,7 @@ public static partial class GridTracer
         }
 
         /// <summary>Collects sampled voxels across every resident grid using the supplied scratch.</summary>
+        /// <exception cref="OverflowException">The rectangular sample step count is unrepresentable.</exception>
         public static void TraceLineInto(GridWorld world, Vector3d start, Vector3d end, SwiftList<Voxel> results,
             GridTraceScratch scratch, Fixed64? padding = null, bool includeEnd = true)
         {

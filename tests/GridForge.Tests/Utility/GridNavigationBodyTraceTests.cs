@@ -25,6 +25,28 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void ResidentSweepRejectsAnEndpointOutsideItsGrid(bool sourceOutside)
+    {
+        Assert.True(_world.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out ushort slot));
+        VoxelGrid grid = _world.ActiveGrids[slot];
+        WorldVoxelIndex inside = Address(grid, new VoxelIndex(0, 0, 0));
+        WorldVoxelIndex outside = Address(grid, new VoxelIndex(-1, 0, 0));
+        Vector3d outsideFoot = new Vector3d(-1, 0, 0);
+        SwiftList<GridNavigationBodyTraceCell> cells = new SwiftList<GridNavigationBodyTraceCell>(1);
+        GridNavigationBodyTraceScratch scratch = new GridNavigationBodyTraceScratch(1, 1);
+
+        GridNavigationBodyTraceReport report = GridTracer.TraceNavigationBodyInto(
+            _world, sourceOutside ? outside : inside, sourceOutside ? inside : outside,
+            sourceOutside ? outsideFoot : Vector3d.Zero, sourceOutside ? Vector3d.Zero : outsideFoot,
+            Fixed64.Zero, Fixed64.Half, cells, scratch, 1, 1, 1, 2);
+
+        Assert.Equal(GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry, report.Status);
+        Assert.Empty(cells);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void EffectiveSweeps_AllowTangentHexWhenOnlyTheBoundingBoxesOverlap(bool planar)
     {
         GridConfiguration row = new GridConfiguration(new Vector3d(1, 0, 2), new Vector3d(2, 0, 3));

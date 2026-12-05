@@ -62,6 +62,7 @@ public static partial class GridTracer
     /// <param name="includeEnd">Whether to include the end voxel in the traced line.</param>
     /// <returns>Grouped results whose voxel lists are lent until enumeration completes or is disposed.</returns>
     /// <exception cref="System.NotSupportedException">The query region admits unsupported overlapping cell lattices.</exception>
+    /// <exception cref="System.OverflowException">The rectangular sample step count is unrepresentable.</exception>
     public static IEnumerable<GridVoxelSet> TraceLine(
         GridWorld world,
         Vector3d start,
@@ -86,6 +87,7 @@ public static partial class GridTracer
     /// <param name="includeEnd">Whether to include the end voxel in the traced line.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/> is null.</exception>
     /// <exception cref="System.NotSupportedException">The query region admits unsupported overlapping cell lattices.</exception>
+    /// <exception cref="System.OverflowException">The rectangular sample step count is unrepresentable.</exception>
     public static void TraceLineInto(
         GridWorld world,
         Vector3d start,
@@ -117,6 +119,7 @@ public static partial class GridTracer
     /// <param name="includeEnd">Whether to include the end voxel in the traced line.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/>, <paramref name="scratch"/> is null.</exception>
     /// <exception cref="System.NotSupportedException">The query region admits unsupported overlapping cell lattices.</exception>
+    /// <exception cref="System.OverflowException">The rectangular sample step count is unrepresentable.</exception>
     public static void TraceLineInto(
         GridWorld world,
         Vector3d start,
@@ -152,6 +155,7 @@ public static partial class GridTracer
     /// <param name="layerY">The world Y layer to trace. Defaults to zero.</param>
     /// <returns>Grouped results whose voxel lists are lent until enumeration completes or is disposed.</returns>
     /// <exception cref="System.NotSupportedException">The query region admits unsupported overlapping cell lattices.</exception>
+    /// <exception cref="System.OverflowException">The rectangular sample step count is unrepresentable.</exception>
     public static IEnumerable<GridVoxelSet> TraceLine(
         GridWorld world,
         Vector2d start,
@@ -177,6 +181,7 @@ public static partial class GridTracer
     /// <param name="includeEnd">Whether to include the end voxel in the traced line.</param>
     /// <param name="layerY">The world Y layer to trace. Defaults to zero.</param>
     /// <exception cref="System.NotSupportedException">The query region admits unsupported overlapping cell lattices.</exception>
+    /// <exception cref="System.OverflowException">The rectangular sample step count is unrepresentable.</exception>
     public static void TraceLineInto(
         GridWorld world,
         Vector2d start,
@@ -204,6 +209,7 @@ public static partial class GridTracer
     /// <param name="includeEnd">Whether to include the end voxel in the traced line.</param>
     /// <param name="layerY">The world Y layer to trace. Defaults to zero.</param>
     /// <exception cref="System.NotSupportedException">The query region admits unsupported overlapping cell lattices.</exception>
+    /// <exception cref="System.OverflowException">The rectangular sample step count is unrepresentable.</exception>
     public static void TraceLineInto(
         GridWorld world,
         Vector2d start,

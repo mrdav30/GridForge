@@ -192,10 +192,11 @@ public static partial class GridTracer
                     return FailNavigationBodyTrace(results, candidates, gridCount, addressCount, default);
 
                 scratch.AddressCandidates.SortInPlace(default(GridNavigationBodyTraceCandidateComparer));
-                if (selectByPriority && !KeepWinningNavigationBodyCells(scratch.AddressCandidates, source, target))
+                if (!TryResolveNavigationBodyEndpoints(scratch.AddressCandidates, source, target, selectByPriority,
+                        out int sourceCandidate, out int targetCandidate))
                     return FailNavigationBodyTrace(results, invalid, gridCount, addressCount, default);
                 GridCoveredAddressRunStamp stamp = SnapshotNavigationBodyCandidates(world, scratch.AddressCandidates);
-                GridNavigationBodyTraceStatus unionStatus = ClosePlanarBodyUnion(sourceGrid, source.VoxelIndex, targetGrid, target.VoxelIndex,
+                GridNavigationBodyTraceStatus unionStatus = ClosePlanarBodyUnion(sourceGrid, sourceCandidate, targetCandidate,
                     startCenter, endCenter, axisLength, radius, scratch);
                 if (unionStatus != GridNavigationBodyTraceStatus.Complete)
                     return FailNavigationBodyTrace(results, unionStatus, gridCount, addressCount, default);
