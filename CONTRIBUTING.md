@@ -9,6 +9,14 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). See
 [Support](.github/SUPPORT.md) for help and [Security](SECURITY.md) for private
 vulnerability reports.
 
+## Report an issue
+
+Search the [issue tracker](docs/feature-work/issue-tracker.md) and
+[GitHub issues](https://github.com/mrdav30/GridForge/issues) first. Include the
+GridForge version or commit, target framework, package profile, operating
+system, and a minimal reproduction with expected and actual behavior. For
+performance reports, include the workload, command, and measured result.
+
 ## Development setup
 
 Install the SDK selected by `global.json` and the .NET 10 runtime used by the
@@ -58,8 +66,7 @@ Repeat with `ReleaseLean` in both configuration and output path. Preserve the
 source-mode flags described below when validating coordinated sibling sources.
 The same raw Cobertura gate runs in every Windows/Linux build/test lane and
 before Pages publication. It requires the expected assembly, meaningful coverage
-data and zero uncovered lines, branch outcomes or executable methods. The
-existing Pages summary gate remains in place.
+data and zero uncovered lines, branch outcomes or executable methods.
 
 Complexity exceptions justify complexity only. Add behavioral tests for
 reachable paths, or prove and remove unreachable runtime branches; do not waive
@@ -68,7 +75,7 @@ reported gaps through the register or new exclusions.
 ## Documentation
 
 The root README is the concise product introduction. Deeper usage and
-architecture guidance belongs under `docs/api/guides`, published alongside the
+architecture guidance belongs under `docs/site/guides`, published alongside the
 API reference. Keep links between Markdown pages relative and include their
 `.md` extension. The repository is the documentation source of truth; there is
 no wiki synchronization workflow. Keep guides evergreen and preserve completed
@@ -81,13 +88,15 @@ and their incoming links together; retain historical completed filenames.
 Build the API site from a Release assembly:
 
 ```powershell
-dotnet build src/GridForge/GridForge.csproj --configuration Release
+dotnet build src/GridForge/GridForge.csproj --configuration Release -p:CopyLocalLockFileAssemblies=true
 dotnet tool restore
-dotnet tool run docfx docs/api/docfx.json --warningsAsErrors
+dotnet tool run docfx docs/site/docfx.json --warningsAsErrors
 ```
 
-The generated site is disposable under `docs/api/obj`. Do not edit or commit
-generated API metadata or HTML.
+Inspect the rendered pages under `docs/site/obj/_site`. To check the assembled
+artifact for required files, local links, and anchors, follow
+[Assemble Pages](docs/RELEASING.md#assemble-pages). Keep generated metadata and
+HTML out of pull requests.
 
 ### Public XML contracts
 
@@ -107,20 +116,19 @@ include sibling assemblies, Lean output, or `netstandard2.1`. Build both Release
 variants and inspect all four `GridForge.xml` outputs. On develop, retain the
 source-mode flags from the coordinated workflow below throughout restore, build,
 and test. Do not substitute a stale package-mode assembly for the site input.
-Build the site with `--warningsAsErrors` and run the local-link and
-required-page checks in `.github/workflows/coverage.yml`.
+Build with `--warningsAsErrors` and inspect the assembled Pages artifact.
 
 Reconcile source declarations, emitted XML, assembly symbols, and generated
 DocFX members. Count partial shells once per API identity, and account
 separately for implicit constructors, record synthesis, and MemoryPack-generated
-APIs. Start inventory verification with a fresh `docs/api/obj` directory: move
+APIs. Start inventory verification with a fresh `docs/site/obj` directory: move
 any old generated output aside before rebuilding. DocFX can otherwise retain
 metadata and pages for types removed from the current assembly. Compiler
 warnings alone do not detect missing return text or unresolved inherited
 comments. Inspect representative HTML for every family and documentation
 pattern. Record the checked inputs, inventory, decisions, and known generated
 exclusions in the owning documentation work record. See
-[API Documentation and GitHub Pages](docs/api/guides/Repository-Layout-and-Build.md#api-documentation-and-github-pages)
+[API Documentation and GitHub Pages](docs/site/guides/Repository-Layout-and-Build.md#api-documentation-and-github-pages)
 for build commands and site output paths.
 
 Keep documentation passes behavior-preserving. Record confirmed implementation
@@ -191,14 +199,8 @@ truth, and a source-mode build does not establish package compatibility.
 
 ## Branch-Specific CI Dependencies
 
-Develop pushes and PRs targeting `develop` use `UseLocalLsfStack=true` and
-immutable sibling source revisions in `build-and-test.yml`. Main and other
-branches use released packages with no sibling checkouts; a `develop` -> `main`
-PR validates packages. Release upstream dependencies before promotion and update
-source pins deliberately as the coordinated stack changes. Source/package NuGet
-caches are separated, and source graphs build serially to avoid shared-output
-races. Restore, build and test also pass
-`-p:DisableTransitiveProjectReferences=${{ env.UseLocalLsfStack }}` globally, so
-inferred references in sibling projects cannot discard explicit assembly
-identities. Serialization alone does not preserve those identities. Package mode
-sets the flag to false. Both Release/Lean Windows/Linux lanes remain required.
+Develop pushes and PRs targeting `develop` validate immutable sibling source
+revisions. Main and other branches, including PRs from `develop` into `main`,
+validate published NuGet packages. Both lanes run on Linux and Windows in both
+profiles. See the [release procedure](docs/RELEASING.md) for package and source
+pin updates.

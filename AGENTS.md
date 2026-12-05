@@ -35,7 +35,7 @@ Read these in order before making non-trivial changes:
 
 1. [`README.md`](README.md) for package orientation and the public-facing mental
    model.
-2. [`docs/api/guides/Home.md`](docs/api/guides/Home.md), then the matching guide
+2. [`docs/site/guides/Home.md`](docs/site/guides/Home.md), then the matching guide
    for the area being changed.
 3. [`src/GridForge/GridForge.csproj`](src/GridForge/GridForge.csproj) for target
    frameworks, package variants, dependencies, and build behavior.
@@ -67,10 +67,10 @@ Keep these aligned whenever behavior, public API, package shape, or developer
 workflow changes:
 
 - [`README.md`](README.md)
-- [`docs/api/guides`](docs/api/guides), especially pages covering world
+- [`docs/site/guides`](docs/site/guides), especially pages covering world
   ownership, tracing, scan cells, blockers, occupants, partitions, determinism,
   testing, and build workflow.
-- [`docs/api`](docs/api) for the DocFX landing page, guides, navigation, and API
+- [`docs/site`](docs/site) for the DocFX landing page, guides, navigation, and API
   build configuration.
 - [`AGENTS.md`](AGENTS.md)
 - [`src/GridForge/GridForge.csproj`](src/GridForge/GridForge.csproj)
@@ -80,7 +80,7 @@ workflow changes:
 - Workflow files under [`.github/workflows`](.github/workflows), especially
   `build-and-test.yml`, `coverage.yml`, and `publish-nuget.yml`.
 
-Conceptual documentation lives in `docs/api/guides` and publishes alongside the
+Conceptual documentation lives in `docs/site/guides` and publishes alongside the
 API reference. The repository is the source of truth. There is no wiki
 synchronization workflow; keep Markdown links relative and include `.md`.
 
@@ -100,8 +100,8 @@ synchronization workflow; keep Markdown links relative and include `.md`.
 | [`src/GridForge/Utility`](src/GridForge/Utility)               | `GridTracer` and `GridForgeLogger`                                                | Tracing changes can affect many systems.                |
 | [`tests/GridForge.Tests`](tests/GridForge.Tests)               | xUnit v3 test project                                                             | Mirrors subsystem boundaries.                           |
 | [`tests/GridForge.Benchmarks`](tests/GridForge.Benchmarks)     | BenchmarkDotNet project                                                           | Covers allocation and throughput-sensitive scenarios.   |
-| [`docs/api/guides`](docs/api/guides)                           | Developer-facing usage and architecture documentation                             | Keep aligned with public API and workflow changes.      |
-| [`docs/api`](docs/api)                                         | DocFX landing page, navigation, and API build configuration                       | Generated output stays under `docs/api/obj`.            |
+| [`docs/site/guides`](docs/site/guides)                           | Developer-facing usage and architecture documentation                             | Keep aligned with public API and workflow changes.      |
+| [`docs/site`](docs/site)                                         | DocFX landing page, navigation, and API build configuration                       | Generated output stays under `docs/site/obj`.            |
 | [`.assets/scripts`](.assets/scripts)                           | PowerShell release packaging helpers                                              | Requires `GitVersion.Tool` for versioned archives.      |
 | [`.github/workflows`](.github/workflows)                       | CI, coverage, release, and publish automation                                     | Keep workflow names in sync across triggers.            |
 
@@ -384,17 +384,17 @@ shape, or workflow behavior changes.
 
 High-value pages:
 
-- [`docs/api/guides/Home.md`](docs/api/guides/Home.md)
-- [`docs/api/guides/Getting-Started.md`](docs/api/guides/Getting-Started.md)
-- [`docs/api/guides/Core-Concepts.md`](docs/api/guides/Core-Concepts.md)
-- [`docs/api/guides/Architecture-Overview.md`](docs/api/guides/Architecture-Overview.md)
-- [`docs/api/guides/Sparse-Grid-Storage.md`](docs/api/guides/Sparse-Grid-Storage.md)
-- [`docs/api/guides/GridTracer-and-Coverage.md`](docs/api/guides/GridTracer-and-Coverage.md)
-- [`docs/api/guides/Scan-Cells-and-Query-Flow.md`](docs/api/guides/Scan-Cells-and-Query-Flow.md)
-- [`docs/api/guides/Blockers-and-Obstacles.md`](docs/api/guides/Blockers-and-Obstacles.md)
-- [`docs/api/guides/Occupants-and-Partitions.md`](docs/api/guides/Occupants-and-Partitions.md)
-- [`docs/api/guides/Repository-Layout-and-Build.md`](docs/api/guides/Repository-Layout-and-Build.md)
-- [`docs/api/guides/Testing-and-Benchmarking.md`](docs/api/guides/Testing-and-Benchmarking.md)
+- [`docs/site/guides/Home.md`](docs/site/guides/Home.md)
+- [`docs/site/guides/Getting-Started.md`](docs/site/guides/Getting-Started.md)
+- [`docs/site/guides/Core-Concepts.md`](docs/site/guides/Core-Concepts.md)
+- [`docs/site/guides/Architecture-Overview.md`](docs/site/guides/Architecture-Overview.md)
+- [`docs/site/guides/Sparse-Grid-Storage.md`](docs/site/guides/Sparse-Grid-Storage.md)
+- [`docs/site/guides/GridTracer-and-Coverage.md`](docs/site/guides/GridTracer-and-Coverage.md)
+- [`docs/site/guides/Scan-Cells-and-Query-Flow.md`](docs/site/guides/Scan-Cells-and-Query-Flow.md)
+- [`docs/site/guides/Blockers-and-Obstacles.md`](docs/site/guides/Blockers-and-Obstacles.md)
+- [`docs/site/guides/Occupants-and-Partitions.md`](docs/site/guides/Occupants-and-Partitions.md)
+- [`docs/site/guides/Repository-Layout-and-Build.md`](docs/site/guides/Repository-Layout-and-Build.md)
+- [`docs/site/guides/Testing-and-Benchmarking.md`](docs/site/guides/Testing-and-Benchmarking.md)
 
 Keep README engaging and concise; put deep subsystem detail in the DocFX guides.
 Use diagrams and short sections where they clarify ownership or query flow. Keep
@@ -404,11 +404,11 @@ New feature-work plans use descriptive filenames without a date prefix and
 record `**Opened:** YYYY-MM-DD` directly below the title. Preserve historical
 completed-plan filenames and update links when renaming planned records.
 
-The DocFX site under [`docs/api`](docs/api) is the branded API and discovery
+The DocFX site under [`docs/site`](docs/site) is the branded API and discovery
 surface. Keep its GridForge icon, blue/cyan custom template, GitHub header link,
 namespace overviews, Unity adapter links, and landing-page routes intact. Build
 it from the Release `net10.0` assembly with warnings treated as errors;
-generated content under `docs/api/obj` is disposable.
+generated content under `docs/site/obj` is disposable.
 
 For XML documentation passes, follow
 [public XML contracts](CONTRIBUTING.md#public-xml-contracts). The site consumes

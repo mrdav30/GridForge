@@ -124,5 +124,5 @@ matching `Release` and `ReleaseLean` configurations.
 - [Source repository](https://github.com/mrdav30/GridForge)
 - [Unity packages](https://github.com/mrdav30/GridForge-Unity)
 
-Conceptual documentation lives with the API reference in `docs/api/guides`. The
+Conceptual documentation lives with the API reference in `docs/site/guides`. The
 repository Markdown is the source of truth; generated HTML is disposable.

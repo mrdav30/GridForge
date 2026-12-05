@@ -19,6 +19,11 @@
         "files": ["guides/**/*.md"]
       },
       {
+        "files": ["*.md"],
+        "src": "legacy-api",
+        "dest": "api"
+      },
+      {
         "files": ["**/*.yml"],
         "src": "obj/api",
         "dest": "api"

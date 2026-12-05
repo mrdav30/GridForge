@@ -371,8 +371,8 @@ GridForge already exposes the two operations the host needs: register the
 sorted physical addresses and certify each body sweep across the resulting
 world. The host chooses whether a route must work standing, may require a
 crouch, or needs space to change shape in motion. See the
-[generation rule](../../api/guides/Sparse-Grid-Storage.md#size-a-generated-passage-for-its-occupants)
-and [posture checks](../../api/guides/Navigation-Body-Coverage.md#crouching-rolling-and-changing-size).
+[generation rule](../../site/guides/Sparse-Grid-Storage.md#size-a-generated-passage-for-its-occupants)
+and [posture checks](../../site/guides/Navigation-Body-Coverage.md#crouching-rolling-and-changing-size).
 
 **Reproduce the rectangular fixture.** Use the seed, sectors, face order,
 24-cell floor repeated over three layers, and 54 cardinal moves from the

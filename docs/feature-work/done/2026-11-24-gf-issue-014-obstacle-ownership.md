@@ -64,7 +64,7 @@ or valid teardown fails to clear owned state. Revisit identity design only when
 a concrete consumer requires sparse physical-incarnation identity or
 retained-reference concurrency.
 
-The [obstacle guide](../../api/guides/Blockers-and-Obstacles.md) and XML
+The [obstacle guide](../../site/guides/Blockers-and-Obstacles.md) and XML
 comments now describe enforced rejection and these lifetime limits.
 
 ## Regression and review

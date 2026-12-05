@@ -11,7 +11,7 @@ subscriptions. Host code can explicitly dispose it while the world stays
 active. Dropping both objects releases them to the GC, and deactivation
 detaches the session even when the host retains the old world. The public
 session API and intentional cross-world manager events are preserved.
-[Diagnostics guide](../../api/guides/Grid-Diagnostics-and-Geometry.md)
+[Diagnostics guide](../../site/guides/Grid-Diagnostics-and-Geometry.md)
 
 The [runtime counter work](runtime-counter-lifetimes-plan.md) established the
 fresh-world handoff at permanent change-sequence exhaustion. The old session

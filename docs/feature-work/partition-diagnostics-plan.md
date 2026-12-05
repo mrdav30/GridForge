@@ -96,7 +96,7 @@ count reads pending session records without acknowledging them. The selected
 inspector can refresh even when that count is zero, independently of gizmo
 visibility. This preserves the session's reset and acknowledgement semantics
 and consumes no navigation or world change stamps.
-[Session contract](../api/guides/Grid-Diagnostics-and-Geometry.md#dirty-sessions)
+[Session contract](../site/guides/Grid-Diagnostics-and-Geometry.md#dirty-sessions)
 
 ## Local develop evidence
 

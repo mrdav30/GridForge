@@ -10,7 +10,7 @@ keeps two adjacent unit rectangular sectors active for one actor on a known
 route. Gravitas and top-down Trailblazer share the same bounded world.
 The host owns the durable coordinates, residency choice and waypoint handoff.
 Existing public APIs cover this workload. See the [resident-window decision](#resident-window-and-handoff-policy)
-and the [host guide](../../api/guides/Determinism-Snapping-and-Pooling.md#streaming-beyond-the-range-of-one-world).
+and the [host guide](../../site/guides/Determinism-Snapping-and-Pooling.md#streaming-beyond-the-range-of-one-world).
 
 ## Existing Coordinate Contract
 
@@ -39,7 +39,7 @@ implemented.
 checks topology, metrics, dimensions and the `Int32.MaxValue` address-count
 ceiling. On uniform axes it also validates exact outward snapping and the full
 center-to-center span. The
-[determinism guide](../../api/guides/Determinism-Snapping-and-Pooling.md) makes
+[determinism guide](../../site/guides/Determinism-Snapping-and-Pooling.md) makes
 unsaturated intermediates an explicit condition for hex projection. The
 rectangular path also uses finite intermediate spans. Accepted centers do not
 automatically prove that complete prisms, padded bounds, query offsets or
@@ -138,7 +138,7 @@ counts. Normalization orders restored corners before snapping. An out-of-range
 endpoint, positive span beyond Fixed64, or address count beyond Int32 fails
 before storage preparation, slot/generation allocation and change publication.
 An admitted grid uses the same descriptor for sparse input validation and live
-dimensions. The [range guide](../../api/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges)
+dimensions. The [range guide](../../site/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges)
 describes the caller contract and migration.
 
 The original coarse-span regressions failed on all three rectangular axes and

@@ -39,8 +39,8 @@ The root solution file is `GridForge.slnx`.
 | `tests/GridForge.Benchmarks`   | Focused perf and allocation scenarios                                                    |
 | `.github/workflows`            | CI automation                                                                            |
 | `.assets/scripts`              | Release-oriented PowerShell helpers                                                      |
-| `docs/api/guides`              | Conceptual guides published alongside the API reference                                  |
-| `docs/api`                     | DocFX landing page, navigation, and API build configuration                              |
+| `docs/site/guides`             | Conceptual guides published alongside the API reference                                  |
+| `docs/site`                    | DocFX landing page, navigation, and API build configuration                              |
 
 The solution also exposes a small set of root-level "solution items" such as
 `.editorconfig`, `README.md`, `AGENTS.md`, and `LICENSE`. Coverage settings live
@@ -83,17 +83,18 @@ The lean package is built by `ReleaseLean` or `DisableMemoryPack=true` and uses:
 - `Chronicler.Diagnostics` for the same logging and guard surface
 - the `GRIDFORGE_DISABLE_MEMORYPACK` compilation symbol
 
-Both package variants also reference `System.Text.Json` for the `netstandard2.1`
-target only and expose the same core voxel-grid API.
+Both profiles bring in the matching Chronicler Core package through
+SwiftCollections. They also reference `System.Text.Json` for `netstandard2.1`
+and expose the same core voxel-grid API.
 
-The current dependency baseline is FixedMathSharp `9.0.0`, SwiftCollections and
-its FixedMathSharp integration `9.0.1`, and Chronicler diagnostics/shim `1.0.0`.
-The source-mode FixedMathSharp package exclusions in the library, tests, and
-benchmarks use the same `9.0.0` version; compilation and runtime assets come
-from the sibling projects in that mode.
+See the
+[migration guide](https://github.com/mrdav30/GridForge/blob/main/docs/MIGRATION.md)
+for version alignment. Source-mode FixedMathSharp package references in the
+library, tests, and benchmarks share the package-mode pin. They exclude compile
+and runtime assets so the sibling projects supply those assemblies.
 
-Packaging also includes the root `README.md`, `LICENSE`, `NOTICE`, `COPYRIGHT`,
-and `icon.png`.
+Each package includes its profile's README, plus `LICENSE`, `NOTICE`,
+`COPYRIGHT`, and `icon.png`.
 
 ## Versioning Behavior
 
@@ -185,24 +186,28 @@ The Release build produces the assembly and XML documentation consumed by DocFX.
 Build the local documentation site with:
 
 ```bash
-dotnet build src/GridForge/GridForge.csproj --configuration Release
+dotnet build src/GridForge/GridForge.csproj --configuration Release -p:CopyLocalLockFileAssemblies=true
 dotnet tool restore
-dotnet tool run docfx docs/api/docfx.json --warningsAsErrors
+dotnet tool run docfx docs/site/docfx.json --warningsAsErrors
 ```
 
-The authored site surface lives under `docs/api`:
+DocFX resolves referenced assemblies beside the DLL, so the build copies runtime
+dependencies into its output directory.
+
+The authored site surface lives under `docs/site`:
 
 - `index.md` is the user-facing landing page
 - `guides` owns conceptual Markdown published beside the API reference
 - `overrides` adds namespace-level orientation and Unity adapter links
+- `legacy-api` keeps migration links at retired API routes
 - `templates/gridforge` supplies the blue/cyan theme and GitHub header icon
 - `.assets/icon_128x128.png` is copied as the site logo and favicon
 - `obj` contains generated metadata and HTML and should not be edited
 
-The generated site is written to `docs/api/obj/_site`. On successful pushes to
-`main`, `.github/workflows/coverage.yml` validates the landing page, API roots,
-theme, icon, and repository links before publishing the site to GitHub Pages.
-The coverage report is placed beneath `/coverage`.
+The generated site is written to `docs/site/obj/_site`. On successful pushes to
+`main`, `.github/workflows/coverage.yml` checks required files, local links and
+anchors in the assembled artifact before publishing to GitHub Pages. The
+coverage report is placed beneath `/coverage`.
 
 ## CI Expectations
 
@@ -225,19 +230,9 @@ cross-platform safe.
 
 ## Release Helper Script
 
-`.assets/scripts/set-version-and-build.ps1` is the repo helper for version-aware
-release builds.
-
-Its flow is:
-
-1. locate the solution root
-2. ensure GitVersion environment variables are present
-3. build both `Release` and `ReleaseLean`
-4. walk each release target-framework output folder
-5. zip each framework output into a versioned archive under `artifacts/releases`
-
-That makes it the practical handoff script for release packaging, not just a
-convenience wrapper around `dotnet build`.
+See the
+[release procedure](https://github.com/mrdav30/GridForge/blob/main/docs/RELEASING.md)
+for local framework archives, NuGet publishing, and Pages verification.
 
 ## Build And Repo Pitfalls
 

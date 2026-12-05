@@ -105,7 +105,7 @@ This inventory records the phase 0 baseline. See the phase 1 results below for t
 | [GridWorld](../../../src/GridForge/Grids/Managers/GridWorld.cs) and [GridSpatialIndex](../../../src/GridForge/Grids/Managers/GridSpatialIndex.cs)                                                                                                                        | Point candidates sort by slot; registration binds one normalized geometry key to one grid. | Add an auxiliary name-to-slot index and numeric priority selection; resolve geometry-binding multiplicity without converting hot paths to names. |
 | [GridConfiguration](../../../src/GridForge/Configuration/GridConfiguration.cs), [GridConfigurationKey](../../../src/GridForge/Configuration/GridConfigurationKey.cs) and [NormalizedGridConfiguration](../../../src/GridForge/Configuration/NormalizedGridConfiguration.cs) | Value-only configuration and geometry key; normalization reconstructs configuration.       | Preserve all authored fields and separate geometry/congruence from named registration identity.                                                  |
 | [GridTracer](../../../src/GridForge/Utility/GridTracer.cs), [GridScanManager](../../../src/GridForge/Grids/Managers/GridScanManager.cs), [Blocker](../../../src/GridForge/Blockers/Blocker.cs)                                                                              | Traverse independent grids/voxel buckets and expose existing multiplicity.                 | Define effective coverage and mutation scope; do not infer that sorting grid candidates composes shapes.                                         |
-| [Navigation body coverage](../../api/guides/Navigation-Body-Coverage.md)                                                                                                                                                                                              | Exact pinned generations, congruent-prism alternatives, bounded work and reusable proofs.  | A higher sparse hole cannot be filled by a hidden lower OR alternative in an automatic composed proof.                                           |
+| [Navigation body coverage](../../site/guides/Navigation-Body-Coverage.md)                                                                                                                                                                                              | Exact pinned generations, congruent-prism alternatives, bounded work and reusable proofs.  | A higher sparse hole cannot be filled by a hidden lower OR alternative in an automatic composed proof.                                           |
 | Trailblazer Navigator occupancy and map/graph binding                                                                                                                                                                                                              | Position resolution is separately composed; graph keys bind one geometry to one map.       | Preserve caller-specific prism checks, actual registered identities and explicit map scope; migrate binding identity deliberately.               |
 | Gravitas partitions and ray/overlap/sweep/contact/CCD paths                                                                                                                                                                                                        | Broad-phase membership covers grids; narrow phase tests complete collider geometry.        | Prove actual consumer behavior; voxel/partition filtering alone is not proof of masked collider geometry.                                        |
 | GridForge-Unity diagnostics/picking                                                                                                                                                                                                                                | Raw diagnostic traversal and picking have independent ordering.                            | Keep hidden-state inspection and add clearly specified effective selection rather than accidentally changing one picker.                         |
@@ -445,7 +445,7 @@ alone cannot establish a speedup for a three-result composed query.
   occupant's registered address for visibility, then its current position for
   the radius. Incompatible overlapping cell geometry can raise
   `NotSupportedException` before output. Native sampling and endpoint rules
-  still apply. See the [query guide](../../api/guides/World-Changes-and-Composition.md).
+  still apply. See the [query guide](../../site/guides/World-Changes-and-Composition.md).
 - The existing unqualified multi-cell families retain resident behavior during
   migration. Persistent blockers and Gravitas partition membership and candidate
   discovery explicitly request resident coverage. Trailblazer's bounded change
@@ -567,7 +567,7 @@ Removing the bridge staled its identity and exposed the lower sparse gap.
 A stationary radius-5/8 body also detected an opaque missing flank while its
 center was over a valid cell. One fewer unit of candidate work rejected the
 proof and cleared its output. The API is documented in
-[Navigation Body Coverage](../../api/guides/Navigation-Body-Coverage.md#priority-selected-upright-sweeps).
+[Navigation Body Coverage](../../site/guides/Navigation-Body-Coverage.md#priority-selected-upright-sweeps).
 
 A warmed two-cell step measured 0 B/call for both selection modes. On
 Windows net10.0 with tiering disabled, four launches (Release, Lean, Lean,
@@ -888,7 +888,7 @@ either query owner means every loaded registration matching the query,
 including hidden voxels. Sparse holes contribute no physical voxel.
 Both target frameworks retain every published scan and trace signature.
 The two additional top-level tracer methods prove upright and planar body
-coverage. [Choosing a radius scan](../../api/guides/Scan-Cells-and-Query-Flow.md#choose-a-radius-scan)
+coverage. [Choosing a radius scan](../../site/guides/Scan-Cells-and-Query-Flow.md#choose-a-radius-scan)
 
 A closed point at the common corner of 32 congruent rectangular grids touched
 eight addresses per grid. The picker compared these prisms pairwise. Each

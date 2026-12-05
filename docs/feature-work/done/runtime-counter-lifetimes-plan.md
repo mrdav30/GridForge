@@ -139,7 +139,7 @@ admitted reset retains its marker and suppresses the detailed clears as a
 group. The marker invalidates prior observations. Deactivation or disposal can
 release the world, pools and subscriptions when the remaining sequence cannot
 describe teardown. A terminal release emits the pre-reset lifetime notification
-without inventing a sequence. See [world changes and composition](../../api/guides/World-Changes-and-Composition.md).
+without inventing a sequence. See [world changes and composition](../../site/guides/World-Changes-and-Composition.md).
 
 Each voxel attachment or removal by a blocker commits individually. A blocker
 interrupted by exhaustion retains its token for the attachments that survived
@@ -147,7 +147,7 @@ apply, rollback or removal. Its world subscription lets deactivation clear that
 ownership. Recovery also required correcting the world slot lookup. For a live
 grid in slot 2, removing slots 0 and 1 leaves a resident count of one. Resolution
 now checks the supported slot range and actual allocation. The
-[blocker contract](../../api/guides/Blockers-and-Obstacles.md) describes what
+[blocker contract](../../site/guides/Blockers-and-Obstacles.md) describes what
 callers can observe after an interruption.
 
 ### GF-Issue-016

@@ -1,85 +1,145 @@
 # GridForge Migration Guide
 
-<a id="named-registrations-on-develop"></a>
+## Migrating from GridForge 11.0.0 to 11.1.0
 
-## Migrating From GridForge v10 To v11
+### Dependencies and rebuilds
 
-For projects upgrading from v10.2.0, keep the same Standard or Lean
-dependency family. Review callers that trace, scan or bind overlapping grids,
-especially blockers, physics and editor previews.
+Upgrade within one package profile:
+
+| Profile  | GridForge               | FixedMathSharp              | SwiftCollections core and fixed-point queries                            | Chronicler                                                                                         |
+| -------- | ----------------------- | --------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Standard | `GridForge` 11.1.0      | `FixedMathSharp` 9.1.1      | `SwiftCollections` and `SwiftCollections.FixedMathSharp` 9.1.0           | `Chronicler.Diagnostics` and transitive `Chronicler.Core` 2.0.0                                    |
+| Lean     | `GridForge.Lean` 11.1.0 | `FixedMathSharp.Lean` 9.1.1 | `SwiftCollections.Lean` and `SwiftCollections.FixedMathSharp.Lean` 9.1.0 | `Chronicler.Diagnostics`, `Chronicler.MemoryPackShim`, and transitive `Chronicler.Core.Lean` 2.0.0 |
+
+Update explicit upstream pins. Hosts that bundle DLLs should refresh
+`GridForge.dll`, `FixedMathSharp.dll`, `SwiftCollections.dll`,
+`SwiftCollections.FixedMathSharp.dll`, `Chronicler.dll`, and
+`Chronicler.Diagnostics.dll` together. Include the matching MemoryPack runtime
+in Standard or `Chronicler.MemoryPackShim.dll` in Lean. Replace the old plugin
+output with the full set for the host's target framework, then rebuild the
+adapter and host and run their query and save/load checks. Unity hosts should
+use matching
+[Unity adapter releases](https://github.com/mrdav30/GridForge-Unity) to retain
+Unity serialization support.
+
+### Affected calls
+
+GridForge has no calls to the removed `ChronicleGuard.ThrowIfArrayIndexInvalid`.
+Update direct calls in hosts and adapters to
+`ThrowIfElementIndexInvalid(index, count)` for existing elements or
+`ThrowIfCopyOffsetInvalid(offset, destination.Length)` for copy positions. For a
+copy, also require `count >= 0 && count <= destination.Length - offset`. An
+empty copy can start at the end. Rebuild any assembly that called the old guard
+and replace older SwiftCollections binaries with the matching 9.1.0 packages.
+
+Seed `DeterministicRandom` before bounded draws in host code. FixedMathSharp
+9.1.1 throws for unseeded bounded draws. GridForge's walkers already seed their
+draws.
+[Chronicler guard migration](https://github.com/mrdav30/Chronicler/blob/v2.0.0/docs/MIGRATION.md#migrating-to-v200)
+·
+[FixedMathSharp 9.1.1](https://github.com/mrdav30/FixedMathSharp/releases/tag/v9.1.1)
+·
+[SwiftCollections migration](https://github.com/mrdav30/SwiftCollections/blob/v9.1.0/docs/MIGRATION.md#migrating-to-v910)
+
+`GridTracer.Resident.GetSegmentCandidatesInto` adds closed-segment queries for
+candidates in resident physical cells, including overlapping grids. See the
+[trace contract](site/guides/GridTracer-and-Coverage.md).
 
 ### Custom voxel partitions
 
 Replace implementations of `IVoxelPartition` with classes derived from
 `GridForge.Spatial.VoxelPartition` and rebuild extensions against GridForge.
 Convert struct payloads to classes, or store the struct in a partition class.
-For a payload with another base class, wrap it in a partition class.
-To copy a partition, create a fresh instance and copy the payload fields.
-Shallow cloning an attached partition also copies its lifecycle state.
+For a payload with another base class, wrap it in a partition class. To copy a
+partition, create a fresh instance and copy the payload fields. Shallow cloning
+an attached partition also copies its lifecycle state.
 
 Remove the custom `WorldIndex` storage and `SetParentIndex` method. The base
 class records the parent before invoking `OnAddToVoxel(Voxel voxel)`. Use
 protected overrides for this hook and `OnRemoveFromVoxel(Voxel voxel)` when
-needed. Call the voxel's add and remove methods to drive the hooks.
-After removal, the inherited `WorldIndex` keeps its last value and
-`IsPartitioned` reports withdrawal. Reuse the instance after its lifecycle
-hooks finish. See the [partition contract](api/guides/Occupants-and-Partitions.md#the-partition-contract).
+needed. Call the voxel's add and remove methods to drive the hooks. After
+removal, the inherited `WorldIndex` keeps its last value and `IsPartitioned`
+reports withdrawal. A partition can belong to one voxel at a time. Remove it
+from its current voxel and let its lifecycle hooks finish before reusing it. See
+the
+[partition contract](site/guides/Occupants-and-Partitions.md#the-partition-contract).
+
+### Saved data
+
+GridForge 11.0.0 `GridConfiguration` and `GridRegistrationDefinition` records
+carry forward in JSON for both profiles and in MemoryPack for Standard. Load
+authored data and recreate live world registrations. If your application
+serialized a custom partition implementation, recreate the new partition from
+its saved payload fields and reattach it through the voxel API. Validate any
+application-owned serializers or stored CLR type names.
+
+<a id="named-registrations-on-develop"></a>
+
+## Migrating From GridForge v10 To v11
+
+For projects upgrading from v10.2.0, keep the same Standard or Lean dependency
+family. Review callers that trace, scan or bind overlapping grids, especially
+blockers, physics and editor previews.
 
 ### Named registrations and grid priority
 
 Existing `GridConfiguration` JSON and Standard MemoryPack records keep their
 original schema. Read those records as `GridConfiguration`. To persist an
-authored name or priority, serialize the separate v1 `GridRegistrationDefinition`
-and read it with its own typed reader. Lean supports JSON. Generated names
-include chart-local snapped coordinates; use an explicit name for a durable
-host binding that must survive a change of coordinate frame.
+authored name or priority, serialize the separate v1
+`GridRegistrationDefinition` and read it with its own typed reader. Lean
+supports JSON. Generated names include chart-local snapped coordinates; use an
+explicit name for a durable host binding that must survive a change of
+coordinate frame.
 
 `BoundsTracker` now contains only geometry keys with exactly one resident.
 Snapshot and cursor consumers should keep the world token and exact grid
 generation for each binding. `GridEventInfo` carries a managed name reference
 for registration lifecycle changes. Consumers that stored events in unmanaged
 memory must use managed storage or copy the fields they need into their own
-unmanaged record. See [named grids and overlap](api/guides/World-Changes-and-Composition.md#named-grids-and-overlap).
+unmanaged record. See
+[named grids and overlap](site/guides/World-Changes-and-Composition.md#named-grids-and-overlap).
 
 Point lookup selects the highest-priority containing grid. Equal priority
-selects the lowest live slot, so assign distinct priorities when load order
-can vary and the same layer must win. World-space sampled lines, voxel bounds
-and occupant radius scans also select the visible registration. This includes
-2D and 3D, enumerable, caller-owned and scratch overloads. A hole on the
-winning sparse layer masks the address. Grids with different lattices can
-still be registered. An effective sampled trace or radius scan throws
-`NotSupportedException` before
-returning results if its query region can include unsupported overlap.
-For the previous all-layer behavior use `GridTracer.Resident`
-or `GridScanManager.Resident.ScanRadiusInto`. Coarse scan-cell enumeration
+selects the lowest live slot, so assign distinct priorities when load order can
+vary and the same layer must win. World-space sampled lines, voxel bounds and
+occupant radius scans also select the visible registration. This includes 2D and
+3D, enumerable, caller-owned and scratch overloads. A hole on the winning sparse
+layer masks the address. Grids with different lattices can still be registered.
+An effective sampled trace or radius scan throws `NotSupportedException` before
+returning results if its query region can include unsupported overlap. For the
+previous all-layer behavior use `GridTracer.Resident` or
+`GridScanManager.Resident.ScanRadiusInto`. Coarse scan-cell enumeration
 continues to return buckets from every resident grid.
 
-When upgrading GridForge-Unity's DLLs, switch both `BlockerComponent.GetPreviewCoverage`
-and `BlockerComponent2d.GetPreviewCoverage` in `Build/Base` to
-`GridTracer.Resident.GetCoveredVoxels` so previews match runtime blockers.
-The trace visualizer can keep the ordinary API to show the visible surface.
+When upgrading GridForge-Unity's DLLs, switch both
+`BlockerComponent.GetPreviewCoverage` and
+`BlockerComponent2d.GetPreviewCoverage` in `Build/Base` to
+`GridTracer.Resident.GetCoveredVoxels` so previews match runtime blockers. The
+trace visualizer can keep the ordinary API to show the visible surface.
 
 For priority-aware physical seams, reuse a `GridEffectiveBoundaryContactCursor`
 and begin it with `BeginEffectiveBoundaryContacts`. Commit its contacts only
-after `Complete`. Discard the entire run on `UnsupportedGeometry` or
-`Stale`, including contacts received in earlier chunks. The existing
-`BeginBoundaryContacts` still enumerates resident topology addresses,
-including sparse holes. For horizontal faces,
-check `IsPositiveAreaFace` before compiling a portal. A positive intersection
-can be too small to supply a fixed-point polygon or area.
-See [bounded contacts](api/guides/World-Changes-and-Composition.md#bounded-boundary-contacts).
+after `Complete`. Discard the entire run on `UnsupportedGeometry` or `Stale`,
+including contacts received in earlier chunks. The existing
+`BeginBoundaryContacts` still enumerates resident topology addresses, including
+sparse holes. For horizontal faces, check `IsPositiveAreaFace` before compiling
+a portal. A positive intersection can be too small to supply a fixed-point
+polygon or area. See
+[bounded contacts](site/guides/World-Changes-and-Composition.md#bounded-boundary-contacts).
 
 ### Finite grid ranges and world lifetimes
 
-`GridConfiguration.TryNormalize` and `GridWorld.TryAddGrid` can reject a
-layout that v10.2.0 accepted when its snapped center span or address count
-cannot be represented. Split oversized extents into smaller local grids.
-For a corrected layout, normalize the original authored bounds and rebuild
-derived geometry keys and local indices. See [finite coordinate ranges](api/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges).
+`GridConfiguration.TryNormalize` and `GridWorld.TryAddGrid` can reject a layout
+that v10.2.0 accepted when its snapped center span or address count cannot be
+represented. Split oversized extents into smaller local grids. For a corrected
+layout, normalize the original authored bounds and rebuild derived geometry keys
+and local indices. See
+[finite coordinate ranges](site/guides/Determinism-Snapping-and-Pooling.md#finite-coordinate-ranges).
 
-An ordinary world reset keeps its change sequence. If a long-running
-simulation exhausts that sequence, continue in a fresh `GridWorld` and
-bind observers to the replacement world. See [change-sequence exhaustion](api/guides/World-Changes-and-Composition.md#when-the-change-sequence-is-exhausted).
+An ordinary world reset keeps its change sequence. If a long-running simulation
+exhausts that sequence, continue in a fresh `GridWorld` and bind observers to
+the replacement world. See
+[change-sequence exhaustion](site/guides/World-Changes-and-Composition.md#when-the-change-sequence-is-exhausted).
 
 ## Migrating From GridForge v9 To v10
 
@@ -194,9 +254,9 @@ Existing interval and 3D body coverage APIs remain available. The new
 `TracePlanarNavigationBodyInto(...)` explicit-layer coverage API are optional.
 Planar tracing treats existing scratch and output capacities as hard ceilings;
 pre-size them and inspect the returned status before consuming coverage. See
-[Segment Intervals and Slabs](api/guides/Segment-Intervals-and-Slabs.md) and
-[Navigation Body Coverage](api/guides/Navigation-Body-Coverage.md) for the exact
-budget, lifetime, and locking contracts.
+[Segment Intervals and Slabs](site/guides/Segment-Intervals-and-Slabs.md) and
+[Navigation Body Coverage](site/guides/Navigation-Body-Coverage.md) for the
+exact budget, lifetime, and locking contracts.
 
 ---
 
@@ -971,8 +1031,8 @@ reconstructing the world.
 
 ### Related Documentation
 
-- [Sparse Grid Storage](api/guides/Sparse-Grid-Storage.md)
-- [VoxelGrid and Voxel Model](api/guides/VoxelGrid-and-Voxel-Model.md)
-- [GridTracer and Coverage](api/guides/GridTracer-and-Coverage.md)
-- [Scan Cells and Query Flow](api/guides/Scan-Cells-and-Query-Flow.md)
-- [Grid Diagnostics and Geometry](api/guides/Grid-Diagnostics-and-Geometry.md)
+- [Sparse Grid Storage](site/guides/Sparse-Grid-Storage.md)
+- [VoxelGrid and Voxel Model](site/guides/VoxelGrid-and-Voxel-Model.md)
+- [GridTracer and Coverage](site/guides/GridTracer-and-Coverage.md)
+- [Scan Cells and Query Flow](site/guides/Scan-Cells-and-Query-Flow.md)
+- [Grid Diagnostics and Geometry](site/guides/Grid-Diagnostics-and-Geometry.md)

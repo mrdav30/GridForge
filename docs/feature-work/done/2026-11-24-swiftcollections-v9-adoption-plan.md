@@ -80,10 +80,10 @@ evidence before reopening.
 | Fixed quadtree as another top-level backend                                                                                                                                                                                                                                                                                                                                             | **Defer.** Its fixed root/world-bounds ownership does not naturally fit dynamically conjoined/streamed unbounded worlds. Reopen only for a concrete bounded planar consumer whose repeated regional queries beat both existing discovery and native hash/BVH after maintenance cost. Do not add a third selectable backend without that consumer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Existing spatial-index, sparse and hex fixtures are controls; provider quadtree tests cover its own subdivision contract.                                                                                                                                                                                                           |
 
 The contracts above are also described in the current
-[scan guide](../../api/guides/Scan-Cells-and-Query-Flow.md),
-[occupant guide](../../api/guides/Occupants-and-Partitions.md),
-[determinism guide](../../api/guides/Determinism-Snapping-and-Pooling.md) and
-[navigation-body guide](../../api/guides/Navigation-Body-Coverage.md).
+[scan guide](../../site/guides/Scan-Cells-and-Query-Flow.md),
+[occupant guide](../../site/guides/Occupants-and-Partitions.md),
+[determinism guide](../../site/guides/Determinism-Snapping-and-Pooling.md) and
+[navigation-body guide](../../site/guides/Navigation-Body-Coverage.md).
 
 ## Non-negotiable compatibility and lifetime boundaries
 

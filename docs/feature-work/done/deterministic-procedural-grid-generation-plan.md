@@ -22,13 +22,13 @@ physics and navigation policy remain with their existing owners.
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | [GridConfiguration](../../../src/GridForge/Configuration/GridConfiguration.cs) and [NormalizedGridConfiguration](../../../src/GridForge/Configuration/NormalizedGridConfiguration.cs) | Offline normalization, local address validation and cell-prism queries       | Validate the generation domain before materializing a world.                                                                |
 | [GridWorld](../../../src/GridForge/Grids/Managers/GridWorld.cs)                                                                                                                    | Registration, unique normalized configuration keys, identity and publication | Register complete local floor addresses through the existing sparse overload. |
-| [Sparse storage](../../api/guides/Sparse-Grid-Storage.md)                                                                                                                          | Bounds as address space, explicitly configured physical cells                | Missing cells are absent, not implicit blocked walls or empty dense cells.                                                  |
+| [Sparse storage](../../site/guides/Sparse-Grid-Storage.md)                                                                                                                          | Bounds as address space, explicitly configured physical cells                | Missing cells are absent, not implicit blocked walls or empty dense cells.                                                  |
 | FixedMathSharp `Random/DeterministicRandom.cs`                                                                                                                                  | Explicitly seeded deterministic random streams                               | Reuse the existing PRNG; do not add a local random implementation.                                                          |
 | [Partition contract](../../../src/GridForge/Spatial/VoxelPartition.cs)                                                                                                            | Host-defined voxel-local data and lifecycle                                  | Generation tags may drive host partition creation, without imposing a universal floor/wall partition.                       |
 | GridForge-Unity, Gravitas and Trailblazer                                                                                                                                       | Presentation, collision and navigation policy                                | Keep prefab/Tilemap placement, collider construction and traversal authoring outside the core generator.                    |
 
-Use the existing [world/grid model](../../api/guides/Core-Concepts.md) and
-[determinism rules](../../api/guides/Determinism-Snapping-and-Pooling.md). The
+Use the existing [world/grid model](../../site/guides/Core-Concepts.md) and
+[determinism rules](../../site/guides/Determinism-Snapping-and-Pooling.md). The
 [coordinate-range plan](grid-coordinate-ranges-and-sectors-plan.md) owns broader
 admission and sector design. This first recipe stays within an already
 representable bounded domain; it does not wait for a sector system.
@@ -48,7 +48,7 @@ representable bounded domain; it does not wait for a sector system.
   one open edge. The standalone walker remains a useful single-region fixture.
 - **Public contract:** `GridForge.Generation.RectangularWalker` lives in the
   existing GridForge package. Callers supply every setting and own the
-  completed, sorted array. [Sparse grid storage](../../api/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits)
+  completed, sorted array. [Sparse grid storage](../../site/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits)
   shows the complete generation and registration calls.
 
 - **Deferred:** hex, stacked 3D rooms, noise/biomes, world-scale route planning,
@@ -285,7 +285,7 @@ change, FixedMathSharp `8fdf889322f1`, SwiftCollections `4d22e574c8de` and
 Chronicler `0281469ecc40`. Restore, build and test selected
 `UseLocalLsfStack=true` and global `DisableTransitiveProjectReferences=true`,
 with serialized sibling builds. The user guide contains the runnable
-[registration example](../../api/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits).
+[registration example](../../site/guides/Sparse-Grid-Storage.md#generate-connected-floor-with-shared-exits).
 
 Each of the four library builds (netstandard2.1 and net10.0, Release and
 ReleaseLean) reproduced all six replay fixtures on the .NET 10 runtime. The
@@ -334,7 +334,7 @@ this fixture.
 Three 16×7×16 sparse regions gave a unit room to move east, climb four cell
 heights, turn north and descend. The recipe lives in the host. Its signed
 sector address, passage cross-section and elevations can vary independently
-of the public walker version. The [three-layer registration example](../../api/guides/Sparse-Grid-Storage.md#give-a-generated-region-physical-height)
+of the public walker version. The [three-layer registration example](../../site/guides/Sparse-Grid-Storage.md#give-a-generated-region-physical-height)
 shows the smaller case using only public APIs.
 
 ![Physical cells at Y=1 and Y=5, with the unit's elevation over the generated east-then-north route.](../figures/generated-volume-route.png)

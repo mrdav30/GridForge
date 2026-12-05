@@ -33,7 +33,7 @@ pooled reuse, including between query creation and its first enumeration.
 Results are borrowed views, not snapshots. Bucket slot order is preserved;
 pooled slot reuse means this is not necessarily registration order. XML
 contracts and the
-[scan guide](../../api/guides/Scan-Cells-and-Query-Flow.md#current-retrieval-scope)
+[scan guide](../../site/guides/Scan-Cells-and-Query-Flow.md#current-retrieval-scope)
 now describe the corrected scope and lifetime.
 
 Disposition: retain this exact registration-bucket contract and the separate
