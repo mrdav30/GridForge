@@ -36,5 +36,5 @@ profiles in the
 - [Browse the guides and examples](https://mrdav30.github.io/GridForge/guides/Home.html)
 - [Read API contracts](https://mrdav30.github.io/GridForge/api/GridForge.html)
 - [Upgrade an existing application](https://github.com/mrdav30/GridForge/blob/main/docs/MIGRATION.md)
-- [GridForge for Unity](https://github.com/mrdav30/GridForge-Unity).
+- [GridForge for Unity](https://github.com/mrdav30/GridForge-Unity)
 - [Contributing](CONTRIBUTING.md)
