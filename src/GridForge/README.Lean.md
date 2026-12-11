@@ -12,8 +12,8 @@ dotnet add package GridForge.Lean
 ```
 
 GridForge.Lean targets .NET Standard 2.1 and .NET 10. Use the matching Lean
-dependency family. Choose [GridForge](https://www.nuget.org/packages/GridForge)
-if your application uses MemoryPack serialization.
+dependency family. Compare profiles in the
+[package table](https://mrdav30.github.io/GridForge/#package-family).
 
 - [Create your first world and find a voxel](https://mrdav30.github.io/GridForge/guides/Getting-Started.html)
 - [Browse the guides and examples](https://mrdav30.github.io/GridForge/guides/Home.html)

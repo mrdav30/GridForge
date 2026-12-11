@@ -59,14 +59,29 @@ description: API reference and guides for deterministic rectangular and hex-pris
 
 ## Package family
 
-| Package          | Serialization profile                                    |
-| ---------------- | -------------------------------------------------------- |
-| `GridForge`      | Standard package with MemoryPack support                 |
-| `GridForge.Lean` | Same grid APIs without the MemoryPack runtime dependency |
+Both packages target .NET Standard 2.1 and .NET 10. Choose one profile per
+application.
+
+<div class="gf-package-table">
+
+| Package                                                         | Serialization profile                       |
+| --------------------------------------------------------------- | ------------------------------------------- |
+| [GridForge](https://www.nuget.org/packages/GridForge)           | Standard with MemoryPack and JSON support   |
+| [GridForge.Lean](https://www.nuget.org/packages/GridForge.Lean) | JSON support without the MemoryPack runtime |
+
+</div>
 
 Unity projects can use the maintained
 [GridForge-Unity packages](https://github.com/mrdav30/GridForge-Unity) for scene
 authoring, inspectors, gizmos, logging, and samples.
+
+## Join the community
+
+Ask questions, share what you’re building, and talk with other LSF developers.
+
+<div class="gf-actions mb-4">
+  <a href="https://discord.gg/mhwK2QFNBA"><i class="bi bi-discord me-2" aria-hidden="true"></i>Join us on Discord</a>
+</div>
 
 ## Guides
 

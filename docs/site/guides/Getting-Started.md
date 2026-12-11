@@ -30,12 +30,7 @@ dotnet add package GridForge
 GridForge brings in its core math and collection dependencies through NuGet, so
 you do not need to wire those up manually in a normal .NET project.
 
-Choose exactly one package family:
-
-| Package          | Use it when                                                           |
-| ---------------- | --------------------------------------------------------------------- |
-| `GridForge`      | You want the default package with MemoryPack support.                 |
-| `GridForge.Lean` | You want the same grid API without the MemoryPack runtime dependency. |
+Compare the [package profiles](../index.md#package-family). For Lean, install:
 
 ```bash
 dotnet add package GridForge.Lean

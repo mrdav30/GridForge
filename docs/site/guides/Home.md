@@ -105,16 +105,9 @@ a convenience over the same 3D runtime, not a separate grid implementation.
 
 ## Packages and compatibility
 
-GridForge targets `netstandard2.1` and `net10.0` and is published in two
-variants:
-
-| Package          | Profile                                                  |
-| ---------------- | -------------------------------------------------------- |
-| `GridForge`      | Standard package with MemoryPack support                 |
-| `GridForge.Lean` | Same grid APIs without the MemoryPack runtime dependency |
-
-Both variants use FixedMathSharp and SwiftCollections. Source builds use the
-matching `Release` and `ReleaseLean` configurations.
+Compare Standard and Lean in the [package table](../index.md#package-family).
+Both use FixedMathSharp and SwiftCollections. Source builds use the matching
+`Release` and `ReleaseLean` configurations.
 
 ## Project links
 

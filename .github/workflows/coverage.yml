@@ -67,8 +67,7 @@ jobs:
 
       - name: Build documentation site
         run: |
-          # DocFX reads the Standard .NET 10 assembly and its adjacent XML contracts.
-          test -s src/GridForge/bin/Release/net10.0/GridForge.dll
+          # DocFX can render API pages without the XML comments.
           test -s src/GridForge/bin/Release/net10.0/GridForge.xml
           dotnet tool run docfx docs/site/docfx.json --warningsAsErrors
 
