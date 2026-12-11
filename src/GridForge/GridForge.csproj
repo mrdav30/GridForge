@@ -78,20 +78,20 @@
 	<!-- Dependencies and Package References -->
 	<ItemGroup Condition="'$(DisableMemoryPack)' != 'true'">
 		<PackageReference Include="MemoryPack" Version="1.21.4" />
-		<PackageReference Include="FixedMathSharp" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
-		<PackageReference Include="FixedMathSharp" Version="9.1.1" Condition="'$(UseLocalLsfStack)' == 'true'"
+		<PackageReference Include="FixedMathSharp" Version="9.1.2" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="FixedMathSharp" Version="9.1.2" Condition="'$(UseLocalLsfStack)' == 'true'"
 			ExcludeAssets="compile;runtime" />
-		<PackageReference Include="SwiftCollections" Version="9.1.0" Condition="'$(UseLocalLsfStack)' != 'true'" />
-		<PackageReference Include="SwiftCollections.FixedMathSharp" Version="9.1.0" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="SwiftCollections" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="SwiftCollections.FixedMathSharp" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(DisableMemoryPack)' == 'true'">
-		<PackageReference Include="FixedMathSharp.Lean" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
-		<PackageReference Include="FixedMathSharp.Lean" Version="9.1.1" Condition="'$(UseLocalLsfStack)' == 'true'"
+		<PackageReference Include="FixedMathSharp.Lean" Version="9.1.2" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="FixedMathSharp.Lean" Version="9.1.2" Condition="'$(UseLocalLsfStack)' == 'true'"
 			ExcludeAssets="compile;runtime" />
-		<PackageReference Include="SwiftCollections.Lean" Version="9.1.0" Condition="'$(UseLocalLsfStack)' != 'true'" />
-		<PackageReference Include="SwiftCollections.FixedMathSharp.Lean" Version="9.1.0" Condition="'$(UseLocalLsfStack)' != 'true'" />
-		<PackageReference Include="Chronicler.MemoryPackShim" Version="2.0.0" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="SwiftCollections.Lean" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="SwiftCollections.FixedMathSharp.Lean" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="Chronicler.MemoryPackShim" Version="2.0.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(UseLocalLsfStack)' == 'true'">
@@ -111,7 +111,7 @@
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">
-		<PackageReference Include="System.Text.Json" Version="10.0.9" />
+		<PackageReference Include="System.Text.Json" Version="10.0.16" />
 	</ItemGroup>
 
 	<!-- Ensure LICENSE, README, & icon files are included in the NuGet package -->
@@ -131,7 +131,7 @@
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(UseLocalLsfStack)' != 'true'">
-		<PackageReference Include="Chronicler.Diagnostics" Version="2.0.0" />
+		<PackageReference Include="Chronicler.Diagnostics" Version="2.0.1" />
 	</ItemGroup>
 	<ItemGroup Condition="'$(UseLocalLsfStack)' == 'true'">
 		<ProjectReference Include="..\..\..\Chronicler\src\Chronicler.Diagnostics\Chronicler.Diagnostics.csproj"
