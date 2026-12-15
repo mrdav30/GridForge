@@ -46,18 +46,39 @@ and anchors. Compare them with the assembled artifact. The site source lives in
 `docs/site` and publishes `guides/` and `api/`. Coverage publishes under
 `coverage/`. Generated coverage source anchors can move with the code.
 
+## Build the release ZIPs
+
+Run [set-version-and-build.ps1](../.assets/scripts/set-version-and-build.ps1)
+from the reviewed `main` checkout with GitVersion.Tool installed. GitVersion
+can report different versions for the same commit on `develop` and `main`.
+Check `MajorMinorPatch` against the migration heading and planned tag.
+
+```powershell
+dotnet-gitversion -output json -nofetch
+./.assets/scripts/set-version-and-build.ps1 -OutputDirectory artifacts/candidate
+```
+
+Use a fresh destination for each candidate. Relative paths start at the
+repository root. The default is `artifacts/releases`. The helper replaces only
+the four matching ZIPs, so older versions and retired frameworks can remain
+in a reused destination.
+
+The helper uses published dependencies even in a source-mode shell. It builds
+each profile in isolation and verifies assembly versions, XML documentation,
+dependency pins and MemoryPack selection before copying any ZIPs. Attach only
+the `netstandard2.1` and `net10.0` archives for `Release` and `ReleaseLean`.
+Ordinary `bin` and `obj` outputs stay untouched. For NuGet inspection, use the
+package builds from candidate validation. The ZIP helper skips NuGet packing.
+
 ## Package and publish
 
-- Use [set-version-and-build.ps1](../.assets/scripts/set-version-and-build.ps1)
-  with GitVersion.Tool installed to create both profiles' framework archives
-  under `artifacts/releases`.
 - Promote the validated code to `main`. A successful main push through
   `build-and-test` triggers
   [Pages publishing](../.github/workflows/coverage.yml). Verify the deployed
   site after the run.
 - Publish a GitHub release for the approved `vMAJOR.MINOR.PATCH` tag.
   [publish-nuget](../.github/workflows/publish-nuget.yml) checks the tag against
-  GitVersion, builds both profiles, and verifies the two `.nupkg` and two
+  GitVersion, builds and tests both profiles, and verifies the two `.nupkg` and two
   `.snupkg` files. It uploads those files, pushes the NuGet packages via trusted
   publishing, and announces the release to Discord after publishing.
 - Verify that both package IDs and versions appear on NuGet and that their

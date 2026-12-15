@@ -1,5 +1,16 @@
 # GridForge Migration Guide
 
+## Migrating from GridForge 12.0.1 to 12.0.2
+
+If you pin dependencies directly, update FixedMathSharp to 9.2.0 and both
+`SwiftCollections` and `SwiftCollections.FixedMathSharp` to 9.1.2. For
+`GridForge.Lean`, use the corresponding `.Lean` packages at those versions.
+Chronicler stays at 2.0.1.
+
+Hosts that bundle DLLs should refresh GridForge and all three upstream
+assemblies together for the same profile and target framework, then rebuild
+the adapter. GridForge's public APIs and saved data formats are unchanged.
+
 ## Migrating from GridForge 11.0.0 to 12.0.0
 
 ### Dependencies and rebuilds

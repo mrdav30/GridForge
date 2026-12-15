@@ -48,14 +48,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: mrdav30/FixedMathSharp
-          ref: 63b8f598ce791fab6df537c2388aebb384a5d5c0
+          ref: d261756fec687c76590d92753be6a6b469001c4f
           path: FixedMathSharp
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'
         uses: actions/checkout@v6
         with:
           repository: mrdav30/SwiftCollections
-          ref: 4f07acb0009febc2923c9ad174e49aeaacb2c7ef
+          ref: 0f3a5349bf2b41d33144aa884271f5c4007545fa
           path: SwiftCollections
           persist-credentials: false
 

@@ -14,6 +14,8 @@ concurrency:
 
 env:
   DOTNET_NOLOGO: true
+  UseLocalLsfStack: 'false'
+  DisableTransitiveProjectReferences: 'false'
   NUGET_OUTPUT: ${{ github.workspace }}/artifacts/nuget
   NUGET_SOURCE: https://api.nuget.org/v3/index.json
 
@@ -128,6 +130,9 @@ jobs:
             -p:GitVersion_AssemblySemFileVer="$FILE_VERSION" \
             -p:GitVersion_InformationalVersion="$INFORMATIONAL_VERSION" \
             -p:PackageOutputPath="$NUGET_OUTPUT"
+
+      - name: Run ReleaseLean tests
+        run: dotnet test GridForge.slnx --configuration ReleaseLean --no-build --verbosity normal
 
       - name: Validate package artifacts
         shell: bash

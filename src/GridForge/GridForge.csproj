@@ -19,7 +19,7 @@
 		<IncludeSymbols>true</IncludeSymbols>
 		<DebugType>portable</DebugType>
 		<GenerateDocumentationFile>true</GenerateDocumentationFile>
-		<DocumentationFile>bin\$(Configuration)\$(TargetFramework)\GridForge.xml</DocumentationFile>
+		<DocumentationFile Condition="'$(ArtifactsPath)' == ''">bin\$(Configuration)\$(TargetFramework)\GridForge.xml</DocumentationFile>
 	</PropertyGroup>
 
 	<!-- Output Settings -->
@@ -27,7 +27,7 @@
 		<AssemblyName>GridForge</AssemblyName>
 		<RootNamespace>GridForge</RootNamespace>
 		<ProjectGuid>{30876934-77AD-43EA-83C0-B55B7F15BB4A}</ProjectGuid>
-		<OutputPath>bin\$(Configuration)\</OutputPath>
+		<OutputPath Condition="'$(ArtifactsPath)' == ''">bin\$(Configuration)\</OutputPath>
 	</PropertyGroup>
 
 	<!-- NuGet Packaging Metadata -->
@@ -78,19 +78,19 @@
 	<!-- Dependencies and Package References -->
 	<ItemGroup Condition="'$(DisableMemoryPack)' != 'true'">
 		<PackageReference Include="MemoryPack" Version="1.21.4" />
-		<PackageReference Include="FixedMathSharp" Version="9.1.2" Condition="'$(UseLocalLsfStack)' != 'true'" />
-		<PackageReference Include="FixedMathSharp" Version="9.1.2" Condition="'$(UseLocalLsfStack)' == 'true'"
+		<PackageReference Include="FixedMathSharp" Version="9.2.0" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="FixedMathSharp" Version="9.2.0" Condition="'$(UseLocalLsfStack)' == 'true'"
 			ExcludeAssets="compile;runtime" />
-		<PackageReference Include="SwiftCollections" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
-		<PackageReference Include="SwiftCollections.FixedMathSharp" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="SwiftCollections" Version="9.1.2" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="SwiftCollections.FixedMathSharp" Version="9.1.2" Condition="'$(UseLocalLsfStack)' != 'true'" />
 	</ItemGroup>
 
 	<ItemGroup Condition="'$(DisableMemoryPack)' == 'true'">
-		<PackageReference Include="FixedMathSharp.Lean" Version="9.1.2" Condition="'$(UseLocalLsfStack)' != 'true'" />
-		<PackageReference Include="FixedMathSharp.Lean" Version="9.1.2" Condition="'$(UseLocalLsfStack)' == 'true'"
+		<PackageReference Include="FixedMathSharp.Lean" Version="9.2.0" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="FixedMathSharp.Lean" Version="9.2.0" Condition="'$(UseLocalLsfStack)' == 'true'"
 			ExcludeAssets="compile;runtime" />
-		<PackageReference Include="SwiftCollections.Lean" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
-		<PackageReference Include="SwiftCollections.FixedMathSharp.Lean" Version="9.1.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="SwiftCollections.Lean" Version="9.1.2" Condition="'$(UseLocalLsfStack)' != 'true'" />
+		<PackageReference Include="SwiftCollections.FixedMathSharp.Lean" Version="9.1.2" Condition="'$(UseLocalLsfStack)' != 'true'" />
 		<PackageReference Include="Chronicler.MemoryPackShim" Version="2.0.1" Condition="'$(UseLocalLsfStack)' != 'true'" />
 	</ItemGroup>
 
