@@ -77,7 +77,7 @@
 
 	<!-- Dependencies and Package References -->
 	<ItemGroup Condition="'$(DisableMemoryPack)' != 'true'">
-		<PackageReference Include="MemoryPack" Version="1.21.4" />
+		<PackageReference Include="MemoryPack" Version="1.22.0" />
 		<PackageReference Include="FixedMathSharp" Version="9.2.0" Condition="'$(UseLocalLsfStack)' != 'true'" />
 		<PackageReference Include="FixedMathSharp" Version="9.2.0" Condition="'$(UseLocalLsfStack)' == 'true'"
 			ExcludeAssets="compile;runtime" />

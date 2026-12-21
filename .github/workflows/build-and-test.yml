@@ -41,21 +41,21 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: mrdav30/Chronicler
-          ref: 0f0b7e444466da97c1fcccbd8e9b28e5ab902da6
+          ref: 90df7ac9b48d9201bc3d55cb98d998a5cb0d8200
           path: Chronicler
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'
         uses: actions/checkout@v6
         with:
           repository: mrdav30/FixedMathSharp
-          ref: d261756fec687c76590d92753be6a6b469001c4f
+          ref: 6e6a8e0009ee08852b45ce8389eb3f8135fa95ea
           path: FixedMathSharp
           persist-credentials: false
       - if: env.UseLocalLsfStack == 'true'
         uses: actions/checkout@v6
         with:
           repository: mrdav30/SwiftCollections
-          ref: 0f3a5349bf2b41d33144aa884271f5c4007545fa
+          ref: f30b46f70cce8ed607e6d2f93d7a40a020cd73cd
           path: SwiftCollections
           persist-credentials: false
 
