@@ -7,13 +7,13 @@ Several higher-level systems depend on the same answer:
 
 "Which cells does this world-space region touch in this world?"
 
-Ordinary sampled lines and voxel bounds resolve priority. A missing sparse cell on
-the winning grid masks lower cells. Grouped results identify the actual owner of
-each returned voxel. `GridTracer.Resident` searches every loaded grid that matches
-the line or bounds, including grids hidden by an overlay. A sparse hole has no
-physical voxel to return. Use this scope for blocker previews and independent
-physics partitions.
-`GetCoveredScanCells` always returns coarse resident buckets.
+Ordinary sampled lines and voxel bounds resolve priority. A missing sparse cell
+on the winning grid masks lower cells. Grouped results identify the actual owner
+of each returned voxel. `GridTracer.Resident` searches every loaded grid that
+matches the line or bounds, including grids hidden by an overlay. A sparse hole
+has no physical voxel to return. Use this scope for blocker previews and
+independent physics partitions. `GetCoveredScanCells` always returns coarse
+resident buckets.
 [Named grids and overlap](World-Changes-and-Composition.md#named-grids-and-overlap)
 
 ## The Core Outputs
@@ -43,7 +43,8 @@ caller-owned output from the failed query, which can contain a prefix.
 
 ## Find candidates along a segment
 
-Use `GridTracer.Resident.GetSegmentCandidatesInto(world, start, end, results, scratch)`
+Use
+`GridTracer.Resident.GetSegmentCandidatesInto(world, start, end, results, scratch)`
 to find physical voxels for a ray or another segment query. For example, two
 unit cells centered at Z = 0 and Z = 1 share a face at Z = ½. A segment along
 that face returns both voxels, even if they belong to separate grids. If one
@@ -53,13 +54,13 @@ layers participate too.
 Both endpoints are included. Equal endpoints query a point, and endpoints can
 span the full `Fixed64` range. Rectangular cells use their closed bounds with
 half-cell extents rounded outward to the scalar lattice. Hex cells use a box
-extending one radius from the center along X and Z and half a layer along Y.
-Its corners can be outside the hexagon. Test the returned candidates against
-the geometry your application cares about.
+extending one radius from the center along X and Z and half a layer along Y. Its
+corners can be outside the hexagon. Test the returned candidates against the
+geometry your application cares about.
 
 Each call clears the caller's result list and returns each matching voxel once.
-A null or inactive world yields an empty list. Reuse a `GridTraceScratch` and
-a result list across calls. Traversal order can change with storage and segment
+A null or inactive world yields an empty list. Reuse a `GridTraceScratch` and a
+result list across calls. Traversal order can change with storage and segment
 direction. For nearest-hit or ordered-hit queries, compute and compare the
 actual hit distances.
 
@@ -162,35 +163,35 @@ pooled grouped-list lifetime costs while still resolving the owning grid from
 recyclable slot; longer-lived runtime references should copy `voxel.WorldIndex`
 and revalidate it through the owning world.
 
-`GridWorld.CollectCoveredVoxelsBounded(...)` collects physical voxels into a fixed
-span without waiting on world publication. It supports dense and sparse
+`GridWorld.CollectCoveredVoxelsBounded(...)` collects physical voxels into a
+fixed span without waiting on world publication. It supports dense and sparse
 rectangular, pointy-top hex, and flat-top hex grids. It charges one unit per
 live grid in normalized configuration order, including fixed range setup, and
 one per voxel address. Sparse addresses also reserve the maximum binary-search
 comparisons based on the live voxel count of the storage block. Vacant blocks
-need only the address inspection. Removed slots and recycled slot IDs have
-no effect on that order or charge.
+need only the address inspection. Removed slots and recycled slot IDs have no
+effect on that order or charge.
 
 Hex coverage uses the same X/Z center bounds as conventional voxel coverage.
-Planar mode also applies the grid's planar cell-edge padding at the supplied
-Y layer. One additional unit per written reference reserves clearing it.
+Planar mode also applies the grid's planar cell-edge padding at the supplied Y
+layer. One additional unit per written reference reserves clearing it.
 Insufficient work or a full span makes the result incomplete. Discard the
 incomplete results and clear the written prefix.
 
-Use `Voxel.TryGetPartitionBounded<T>(...)` to resolve a typed partition with
-an inspection allowance and a non-waiting lock. The lookup reserves one unit
-for the requested type and one per other attached partition, including
-overflow entries. A missing requested type and an attached requested type cost
-the same with the same other payloads. An exhausted lookup charges the supplied
+Use `Voxel.TryGetPartitionBounded<T>(...)` to resolve a typed partition with an
+inspection allowance and a non-waiting lock. The lookup reserves one unit for
+the requested type and one per other attached partition, including overflow
+entries. A missing requested type and an attached requested type cost the same
+with the same other payloads. An exhausted lookup charges the supplied
 allowance. Keep voxel and partition references within a serialized world phase.
 `CheckBoundedVoxelSnapshot(...)` checks the collected sequence without waiting.
 
 If the caller owns independent partition caches, use
-`Voxel.TryGetPartitionBounded<T, TFirstExcluded, TSecondExcluded>(...)` to exclude
-up to two exact cache types from the allowance. Each excluded type can add at
-most one fixed inspection. The requested type and all other attached payloads
-keep their usual discovery charges. This allows equivalent queries to reuse the
-same allowance regardless of which of those caches are attached.
+`Voxel.TryGetPartitionBounded<T, TFirstExcluded, TSecondExcluded>(...)` to
+exclude up to two exact cache types from the allowance. Each excluded type can
+add at most one fixed inspection. The requested type and all other attached
+payloads keep their usual discovery charges. This allows equivalent queries to
+reuse the same allowance regardless of which of those caches are attached.
 
 ## Traversal Padding And Duplicate Suppression
 

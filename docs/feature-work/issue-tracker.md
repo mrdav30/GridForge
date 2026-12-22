@@ -30,7 +30,7 @@ identified explicitly below.
 
 | Issue                                                                                                                                                                                                                                                | Resolved/closed | Outcome                                                                                                                                                                                                                                                                                                                                                                                                               | Evidence                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="gf-issue-025"></a>GF-Issue-025 | 2026-12-15 | Fixed release ZIPs containing local identities and obsolete framework output. Both profiles now finish validation before any archive is replaced. | [Reproduction and verification](#gf-issue-025---release-archive-isolation) |
+| <a id="gf-issue-025"></a>GF-Issue-025                                                                                                                                                                                                                | 2026-12-15      | Fixed release ZIPs containing local identities and obsolete framework output. Both profiles now finish validation before any archive is replaced.                                                                                                                                                                                                                                                                     | [Reproduction and verification](#gf-issue-025---release-archive-isolation)                                                                                                                                                                                                                                                                   |
 | <a id="gf-issue-024"></a>GF-Issue-024                                                                                                                                                                                                                | 2026-12-03      | Fixed a test isolation defect. Public grid replacements may rent any voxel. Separate cases reset and reinitialize the same held voxel at the same address to verify stale registration and event rejection. On `2ed2374`, four other worlds cycling sparse voxels reproduced the old pool-order assertion. With the fix, 512 repetitions of all 15 cases passed under the same churn in both Release and ReleaseLean. | [Occupant registration and notifications](../../tests/GridForge.Tests/Grids/GridOccupantManager.Ownership.Tests.cs) and [immediate and queued obstacle notifications](../../tests/GridForge.Tests/Grids/GridObstacleManager.Ownership.Tests.cs).                                                                                             |
 | <a id="gf-issue-023"></a><a id="gf-issue-023--hex-and-rectangular-prisms-with-positive-overlap-can-report-an-edge"></a>GF-Issue-023                                                                                                                  | 2026-11-30      | Exact footprint interior tests distinguish a sub-quantum overlap from a true tangent in both argument orders.                                                                                                                                                                                                                                                                                                         | [Manifold and bounded-cursor reproductions](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)                                                                                                                                                                                                                  |
 | <a id="gf-issue-022"></a><a id="gf-issue-022--a-partition-diagnostic-failure-can-interrupt-world-reset-after-spatial-teardown"></a>GF-Issue-022                                                                                                      | 2026-12-01      | Grid removal, reset and disposal finish cleanup and publish their reserved changes before returning a diagnostic failure to the caller.                                                                                                                                                                                                                                                                               | [Reproduction, pool balance and teardown regressions](done/world-observation-lifetimes-plan.md#gf-issue-022)                                                                                                                                                                                                                                 |
@@ -67,12 +67,12 @@ its historical artifact directory was absent at the last check.
 
 **Resolved 2026-12-15, high priority.** On Windows with SDK 10.0.405 at
 `b77c2de`, the old helper inherited source mode, ran an unqualified
-`dotnet clean`, built in shared directories and zipped every framework folder
-as soon as each profile finished. The release filenames used GitVersion even
-when the assemblies used local identities.
+`dotnet clean`, built in shared directories and zipped every framework folder as
+soon as each profile finished. The release filenames used GitVersion even when
+the assemblies used local identities.
 
-Reproduce in a disposable GridForge checkout with its sibling projects.
-The original probe used Chronicler `0f0b7e4`, FixedMathSharp `d261756` and
+Reproduce in a disposable GridForge checkout with its sibling projects. The
+original probe used Chronicler `0f0b7e4`, FixedMathSharp `d261756` and
 SwiftCollections `0f3a534`. In a fresh PowerShell process on `develop`, run
 
 ```powershell
@@ -85,10 +85,10 @@ Set-Content src/GridForge/bin/Release/net8.0/stale.txt 'stale'
 ```
 
 Both supported Standard ZIPs labeled 12.1.0 contained
-`GridForge/0.0.0-gf-local-lsf` in their dependency manifests. The extra
-`net8.0` archive contained the marker. A CS2012 file lock during Lean left
-this partial set in place. The lock was timing dependent and also occurred
-during Standard in a separate run.
+`GridForge/0.0.0-gf-local-lsf` in their dependency manifests. The extra `net8.0`
+archive contained the marker. A CS2012 file lock during Lean left this partial
+set in place. The lock was timing dependent and also occurred during Standard in
+a separate run.
 
 The [helper](../../.assets/scripts/set-version-and-build.ps1) now builds
 serially with published packages in fresh profile directories. With conflicting

@@ -74,13 +74,13 @@ if (!maskWorld.TryAddGrid(config, mask, out ushort maskGridIndex))
 Configured indices outside the normalized grid dimensions fail grid
 registration. The world takes a private copy of an input array and enumerates
 other index sources once. It checks every admitted index against the grid
-dimensions. An array in strictly increasing `VoxelIndex.CompareTo` order,
-as returned by `RectangularWalker.Generate` and `HexWalker.Generate`, lets
+dimensions. An array in strictly increasing `VoxelIndex.CompareTo` order, as
+returned by `RectangularWalker.Generate` and `HexWalker.Generate`, lets
 registration skip sorting and duplicate removal. Other orders and duplicate
-indices are also supported.
-A successful registration is independent of later changes to the caller's array.
-Configured indices are topology-local: rectangular grids read them as
-`(x, y, z)`, while hex-prism grids read them as `(q, layer, r)`.
+indices are also supported. A successful registration is independent of later
+changes to the caller's array. Configured indices are topology-local:
+rectangular grids read them as `(x, y, z)`, while hex-prism grids read them as
+`(q, layer, r)`.
 
 Sparse hex grids use the same storage rules. The grid bounds remain a
 world-space address space, while the configured indices identify the physical
@@ -156,41 +156,42 @@ static void AddRegion(GridWorld world, long sectorX, long anchorX, WalkerExits e
 }
 ```
 
-Each example grid contains exactly 96 physical cells. The two interiors
-connect through west local `(31,0,1)` and east local `(0,0,1)`.
-An exit flag guarantees a connection. The random walk may also reach other
-boundary cells. Hosts that require sealed borders must account for those cells.
+Each example grid contains exactly 96 physical cells. The two interiors connect
+through west local `(31,0,1)` and east local `(0,0,1)`. An exit flag guarantees
+a connection. The random walk may also reach other boundary cells. Hosts that
+require sealed borders must account for those cells.
 
 The walker can move north and south inside a region. Version 1 derives shared
-exits only for west/east neighbors. The guaranteed corridor can be just one
-cell wide. Check the unit's swept footprint along its approach and through
-the opening when it needs more space. See [navigation body coverage](Navigation-Body-Coverage.md).
+exits only for west/east neighbors. The guaranteed corridor can be just one cell
+wide. Check the unit's swept footprint along its approach and through the
+opening when it needs more space. See
+[navigation body coverage](Navigation-Body-Coverage.md).
 
-The start is free and counts toward the fill. Required corridors are carved
-west first, then east, each from the start along Z and then X. The random
-walk resumes at the start. Every attempted move consumes one step, including
-revisits and attempts to leave the grid. A zero budget can therefore complete
-a one-cell floor at the start. Work limits govern moves.
+The start is free and counts toward the fill. Required corridors are carved west
+first, then east, each from the start along Z and then X. The random walk
+resumes at the start. Every attempted move consumes one step, including revisits
+and attempts to leave the grid. A zero budget can therefore complete a one-cell
+floor at the start. Work limits govern moves.
 
 ### Hex regions along Q or R
 
-`GridForge.Generation.HexWalker` walks in six directions on layer zero.
-Its footprint spans four boundaries of an axial Q×R region. Q maps to
-`VoxelIndex.x` and R to `VoxelIndex.z`. To join two sectors, give both
-the same world seed and recipe version. Each sector supplies its own signed
-`(sectorQ, sectorR)` address and requests its side of the shared edge.
+`GridForge.Generation.HexWalker` walks in six directions on layer zero. Its
+footprint spans four boundaries of an axial Q×R region. Q maps to `VoxelIndex.x`
+and R to `VoxelIndex.z`. To join two sectors, give both the same world seed and
+recipe version. Each sector supplies its own signed `(sectorQ, sectorR)` address
+and requests its side of the shared edge.
 
-| Adjacent sectors | Exit on lower sector | Exit on higher sector | Extent both must share |
-| --- | --- | --- | --- |
-| `(q, r)` and `(q + 1, r)` | `QPositive` | `QNegative` | R length |
-| `(q, r)` and `(q, r + 1)` | `RPositive` | `RNegative` | Q width |
+| Adjacent sectors          | Exit on lower sector | Exit on higher sector | Extent both must share |
+| ------------------------- | -------------------- | --------------------- | ---------------------- |
+| `(q, r)` and `(q + 1, r)` | `QPositive`          | `QNegative`           | R length               |
+| `(q, r)` and `(q, r + 1)` | `RPositive`          | `RNegative`           | Q width                |
 
-The edge's axis and lower sector address determine which cell along that
-edge must open. The regions can have different depths perpendicular to the
-edge. To make their openings physical neighbors, use the same orientation,
-cell metrics and layer, and place both on one normalized lattice so their
-tangent coordinates line up. This example builds adjacent regions from
-cell centers on that lattice. Either sector can load first.
+The edge's axis and lower sector address determine which cell along that edge
+must open. The regions can have different depths perpendicular to the edge. To
+make their openings physical neighbors, use the same orientation, cell metrics
+and layer, and place both on one normalized lattice so their tangent coordinates
+line up. This example builds adjacent regions from cell centers on that lattice.
+Either sector can load first.
 
 ```csharp
 using System;
@@ -232,51 +233,51 @@ void AddSector(long sectorQ, int firstQ, int width, VoxelIndex start, HexWalkerE
 
 Version 1 produces two 24-cell floors here in 58 and 84 steps. The required
 opening connects local `(6,0,2)` to `(0,0,2)` in either orientation. Other
-boundary cells may open during the walk. A host moving a body with
-radius or height must also provide clearance along the approach, through bends
-and across the opening. [Navigation body coverage](Navigation-Body-Coverage.md)
+boundary cells may open during the walk. A host moving a body with radius or
+height must also provide clearance along the approach, through bends and across
+the opening. [Navigation body coverage](Navigation-Body-Coverage.md)
 
-With multiple flags, version 1 carves connectors in Q−, Q+, R−, R+ order.
-Each starts at the supplied start cell and follows R, then Q. A shared corridor cell
+With multiple flags, version 1 carves connectors in Q−, Q+, R−, R+ order. Each
+starts at the supplied start cell and follows R, then Q. A shared corridor cell
 counts once toward the fill. Every move along it counts toward the budget,
-including retracing it for another exit. The interior walk resumes at the
-start and spends one step per 64-bit random word. Words 0 through 3 leave
-the walker in place so that the remaining words select all six directions
-uniformly. Revisits and attempts to leave the domain also consume a step.
+including retracing it for another exit. The interior walk resumes at the start
+and spends one step per 64-bit random word. Words 0 through 3 leave the walker
+in place so that the remaining words select all six directions uniformly.
+Revisits and attempts to leave the domain also consume a step.
 
 ### Generation cost and results
 
 For regions of up to 1,024 addresses (`width * length`), both walkers record
 visits in at most 128 bytes on the stack. Each scans the bits in X/Z order to
 produce the caller-owned floor array. For larger regions, the walker first
-counts the required connector moves, including revisits, and adds one move
-for each target cell still missing after the connectors. If the budget falls
-below that minimum, the walker attempts the moves without allocating a floor.
-It returns `WorkLimitReached` after exactly `maxSteps` attempts.
+counts the required connector moves, including revisits, and adds one move for
+each target cell still missing after the connectors. If the budget falls below
+that minimum, the walker attempts the moves without allocating a floor. It
+returns `WorkLimitReached` after exactly `maxSteps` attempts.
 
 When the budget meets the minimum, the sparse set grows with the number of
 distinct cells visited. Random revisits and boundary rejections can still
-exhaust the budget. On completion the walker copies and sorts the N cells
-in O(N log N) time.
+exhaust the budget. On completion the walker copies and sorts the N cells in O(N
+log N) time.
 
-| Status | Output |
-| --- | --- |
-| `Complete` | Caller-owned array of distinct cells sorted by `VoxelIndex.CompareTo`. |
-| `InvalidSettings` | Empty floor, zero steps. Check dimensions, layer-zero start, fill, budget, flags and neighbor key range. |
-| `ExitDoesNotFit` | Empty floor, zero steps. The required corridors alone exceed the unique-cell target. |
-| `WorkLimitReached` | Empty floor after exactly `maxSteps` attempts. Increase the budget or reduce the requested work. |
+| Status             | Output                                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `Complete`         | Caller-owned array of distinct cells sorted by `VoxelIndex.CompareTo`.                                   |
+| `InvalidSettings`  | Empty floor, zero steps. Check dimensions, layer-zero start, fill, budget, flags and neighbor key range. |
+| `ExitDoesNotFit`   | Empty floor, zero steps. The required corridors alone exceed the unique-cell target.                     |
+| `WorkLimitReached` | Empty floor after exactly `maxSteps` attempts. Increase the budget or reduce the requested work.         |
 
-Check the status before registration because an empty cell array is valid
-sparse input. For replay, save the walker name and its `AlgorithmVersion`,
-world seed, signed sector address, dimensions, start, exit flags, target
-and budget. Persist runtime terrain edits separately. Frame placement and
-world/grid generation tokens have no part in the random stream.
+Check the status before registration because an empty cell array is valid sparse
+input. For replay, save the walker name and its `AlgorithmVersion`, world seed,
+signed sector address, dimensions, start, exit flags, target and budget. Persist
+runtime terrain edits separately. Frame placement and world/grid generation
+tokens have no part in the random stream.
 
 ### Give a generated region physical height
 
-For a flying or swimming unit, register every Y layer its body can occupy.
-This example repeats a nine-cell generated footprint over three layers. The
-27 physical addresses leave room to ascend or descend within each column.
+For a flying or swimming unit, register every Y layer its body can occupy. This
+example repeats a nine-cell generated footprint over three layers. The 27
+physical addresses leave room to ascend or descend within each column.
 
 ```csharp
 using System;
@@ -314,36 +315,35 @@ configuration and assign air or water to the physical cells.
 
 ### Size a generated passage for its occupants
 
-Decide which promise each passage makes. A main route usable by every unit
-needs clearance for every required body. A low shortcut can require a crouch
-if the unit can enter that posture before the low section, travel through it
-and return to standing where the route requires it. Give both sectors the same
-opening, foot line and posture requirement. Include the approaches, the inside
-of each bend, and any shaft between elevations.
+Decide which promise each passage makes. A main route usable by every unit needs
+clearance for every required body. A low shortcut can require a crouch if the
+unit can enter that posture before the low section, travel through it and return
+to standing where the route requires it. Give both sectors the same opening,
+foot line and posture requirement. Include the approaches, the inside of each
+bend, and any shaft between elevations.
 
-For a rectangular example, use unit prisms, cardinal moves between adjacent
-cell centers and a foot fixed ¾ unit below each center. A standing cylinder of
-radius ¾ and height 1½ extends ¾ unit on either side of the center in Y.
-At every waypoint, reserve the center column and its eight XZ neighbors on
-layers `y−1`, `y` and `y+1`. A half-height crouch with the same radius still
-needs all nine columns, but only layers `y−1` and `y`. A ball of diameter ¾
-on that foot line fits inside a cylinder occupying just the center column on
-those two layers. At other radii, a rectangular stamp can reserve extra
-corner cells.
+For a rectangular example, use unit prisms, cardinal moves between adjacent cell
+centers and a foot fixed ¾ unit below each center. A standing cylinder of radius
+¾ and height 1½ extends ¾ unit on either side of the center in Y. At every
+waypoint, reserve the center column and its eight XZ neighbors on layers `y−1`,
+`y` and `y+1`. A half-height crouch with the same radius still needs all nine
+columns, but only layers `y−1` and `y`. A ball of diameter ¾ on that foot line
+fits inside a cylinder occupying just the center column on those two layers. At
+other radii, a rectangular stamp can reserve extra corner cells.
 
-To derive the stamp for another size on this lattice, take the body's X/Z
-bounds from its radius and its Y bounds from foot through foot plus height. Include the cells
-whose interiors overlap those bounds. Count each candidate inspection against
-the work budget, even when it repeats a cell or falls across a sector face.
-Count each distinct emitted address once against the fill limit. At a shared
-face, each sector emits its own side. A clipped outer boundary needs another
-resident region to supply any space the body occupies beyond it.
+To derive the stamp for another size on this lattice, take the body's X/Z bounds
+from its radius and its Y bounds from foot through foot plus height. Include the
+cells whose interiors overlap those bounds. Count each candidate inspection
+against the work budget, even when it repeats a cell or falls across a sector
+face. Count each distinct emitted address once against the fill limit. At a
+shared face, each sector emits its own side. A clipped outer boundary needs
+another resident region to supply any space the body occupies beyond it.
 
 After registration, sweep each leg in its required posture with
 `GridTracer.TraceNavigationBodyInto`. This also checks coverage between
 waypoints and across the seam. On hex grids, diagonal moves and off-center
-paths, use the actual projected prisms and foot path. A successful check at
-each waypoint alone can miss a hole halfway between them. See
+paths, use the actual projected prisms and foot path. A successful check at each
+waypoint alone can miss a hole halfway between them. See
 [crouching, rolling and changing size](Navigation-Body-Coverage.md#crouching-rolling-and-changing-size).
 
 ## Lookup Semantics
@@ -411,14 +411,14 @@ unblocked.
 
 Sparse behavior is storage-neutral from the caller's point of view:
 
-| Workflow                                                        | Sparse behavior                                                     |
-| --------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `GridTracer.GetCoveredVoxels(...)`                              | Returns configured voxels on the winning registration                              |
-| `GridTracer.GetCoveredScanCells(...)`                           | Returns scan cells that exist for configured sparse blocks          |
-| `BoundsBlocker.ApplyBlockage()` / `AreaBlocker.ApplyBlockage()` | Applies obstacle state only to covered configured voxels            |
-| Occupant registration                                           | Requires the target configured voxel to exist and have vacancy      |
-| Partitions                                                      | Attach to configured voxels only                                    |
-| Neighbor lookup                                                 | Missing sparse neighbors are absent                                 |
+| Workflow                                                        | Sparse behavior                                                           |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `GridTracer.GetCoveredVoxels(...)`                              | Returns configured voxels on the winning registration                     |
+| `GridTracer.GetCoveredScanCells(...)`                           | Returns scan cells that exist for configured sparse blocks                |
+| `BoundsBlocker.ApplyBlockage()` / `AreaBlocker.ApplyBlockage()` | Applies obstacle state only to covered configured voxels                  |
+| Occupant registration                                           | Requires the target configured voxel to exist and have vacancy            |
+| Partitions                                                      | Attach to configured voxels only                                          |
+| Neighbor lookup                                                 | Missing sparse neighbors are absent                                       |
 | Radius scans                                                    | Filter by registration visibility before occupant predicates and distance |
 
 Sparse scan cells are block buckets for configured voxels, not proof that every

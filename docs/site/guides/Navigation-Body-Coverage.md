@@ -1,15 +1,15 @@
 # Navigation Body Coverage
 
-GridForge provides bounded body-coverage queries that publish exact
-identities, physical-presence evidence, and revision stamps. Consumers use that
-evidence alongside their navigation maps and traversal rules.
+GridForge provides bounded body-coverage queries that publish exact identities,
+physical-presence evidence, and revision stamps. Consumers use that evidence
+alongside their navigation maps and traversal rules.
 
-| Contract                             | Geometry and selection                                       | Capacity behavior                                        |
-| ------------------------------------ | ------------------------------------------------------------ | -------------------------------------------------------- |
-| `TraceNavigationBodyInto(...)`       | Upright 3D cylindrical body over candidate grids             | Scratch may grow; caller budgets still apply             |
-| `TraceEffectiveNavigationBodyInto(...)` | Upright 3D body on priority-selected rectangular cells | Same scratch and work budgets as the 3D body trace |
-| `TraceEffectivePlanarNavigationBodyInto(...)` | Native XZ circle/capsule on priority-selected rectangular footprints at a world Y | Preallocated scratch and output are hard ceilings |
-| `TracePlanarNavigationBodyInto(...)` | Native planar circle/capsule over explicitly selected layers | Existing scratch and output capacities are hard ceilings |
+| Contract                                      | Geometry and selection                                                            | Capacity behavior                                        |
+| --------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `TraceNavigationBodyInto(...)`                | Upright 3D cylindrical body over candidate grids                                  | Scratch may grow; caller budgets still apply             |
+| `TraceEffectiveNavigationBodyInto(...)`       | Upright 3D body on priority-selected rectangular cells                            | Same scratch and work budgets as the 3D body trace       |
+| `TraceEffectivePlanarNavigationBodyInto(...)` | Native XZ circle/capsule on priority-selected rectangular footprints at a world Y | Preallocated scratch and output are hard ceilings        |
+| `TracePlanarNavigationBodyInto(...)`          | Native planar circle/capsule over explicitly selected layers                      | Existing scratch and output capacities are hard ceilings |
 
 ## Swept Navigation Bodies
 
@@ -44,9 +44,9 @@ Use `TraceEffectiveNavigationBodyInto` to check a step onto a bridge or another
 priority overlay. Supply the exact source and target identities. Both must win
 their respective physical cells. The sweep charges every candidate grid and
 address, including hidden cells, against the caller's budgets. Among identical
-rectangular prisms it selects the highest priority, then the lowest live slot.
-A sparse hole in that winner produces required missing evidence. A hidden
-endpoint or a contributing prism outside the shared rectangular lattice yields
+rectangular prisms it selects the highest priority, then the lowest live slot. A
+sparse hole in that winner produces required missing evidence. A hidden endpoint
+or a contributing prism outside the shared rectangular lattice yields
 `InvalidOrUnrepresentableGeometry` and empty output.
 
 Check the world run stamp when reusing a proof across overlay add/remove events.
@@ -85,19 +85,18 @@ evidence stales when any satisfying alternative changes without staling a trace
 that depends only on an unrelated grid.
 
 Pass `excludedGridSpawnTokens` when a caller needs to keep exact grid
-generations out of a 3D proof. Supply spawn tokens from the trace's world
-and keep the caller-owned set unchanged during the trace. An excluded
-generation supplies neither required coverage nor alternative cell evidence.
-Its broad-phase grid inspection still counts
-against the grid and combined budgets. A replacement grid has a new token,
-so a stale exclusion cannot hide it. Source and target grids must remain
-eligible.
+generations out of a 3D proof. Supply spawn tokens from the trace's world and
+keep the caller-owned set unchanged during the trace. An excluded generation
+supplies neither required coverage nor alternative cell evidence. Its
+broad-phase grid inspection still counts against the grid and combined budgets.
+A replacement grid has a new token, so a stale exclusion cannot hide it. Source
+and target grids must remain eligible.
 
-Pass a reusable `excludedGridCandidates` list to collect the configuration
-keys of excluded grids encountered by the same candidate traversal. The trace
-clears the list before writing. It retains the list for a coverage miss so the
-caller can track its exclusion dependencies. A budget or other early abort
-can leave a prefix and carries no complete proof.
+Pass a reusable `excludedGridCandidates` list to collect the configuration keys
+of excluded grids encountered by the same candidate traversal. The trace clears
+the list before writing. It retains the list for a coverage miss so the caller
+can track its exclusion dependencies. A budget or other early abort can leave a
+prefix and carries no complete proof.
 
 ### Budgets and terminal outcomes
 
@@ -108,8 +107,8 @@ strictly tighter. Raw alternatives consume address/work budget. `outputLimit` is
 preflighted against the full required plus dependency-evidence result, so a
 one-below failure does not publish a partial proof. Checked body-top and query
 bounds failures report `ArithmeticOverflow`; invalid or unrepresentable topology
-and union geometry report `InvalidOrUnrepresentableGeometry`. This also covers an
-endpoint absent from the retained candidates, such as an address outside its
+and union geometry report `InvalidOrUnrepresentableGeometry`. This also covers
+an endpoint absent from the retained candidates, such as an address outside its
 registered grid. An in-range sparse address can still contribute missing-cell
 evidence. Capacity, budget, invalid-input, and unrepresentable-geometry failures
 clear the result. Complete and incomplete-physical results retain their full
@@ -117,38 +116,38 @@ canonical evidence.
 
 ### Crouching, rolling and changing size
 
-Describe each posture by its horizontal radius, height and foot position.
-Use a stationary trace (the same source, target and foot) to check room to
-change posture. Use a moving trace for each leg traveled in that posture.
-For an upright cylinder, the foot is the center of its bottom face. Keeping
-the foot fixed when changing height keeps the unit on the same floor.
+Describe each posture by its horizontal radius, height and foot position. Use a
+stationary trace (the same source, target and foot) to check room to change
+posture. Use a moving trace for each leg traveled in that posture. For an
+upright cylinder, the foot is the center of its bottom face. Keeping the foot
+fixed when changing height keeps the unit on the same floor.
 
 For a fixed foot path, a cylinder that contains every allowed radius and height
-can certify clearance for the whole range. Use endpoint cells that each
-posture still contacts. For example, a standing body and a half-height crouch
-with the same radius are nested. A successful standing sweep covers the
-intermediate heights. A crouch-only passage needs space to lower at the entry,
-move through the low section, and stand again at the exit. Check the return
-journey if the passage must work both ways.
+can certify clearance for the whole range. Use endpoint cells that each posture
+still contacts. For example, a standing body and a half-height crouch with the
+same radius are nested. A successful standing sweep covers the intermediate
+heights. A crouch-only passage needs space to lower at the entry, move through
+the low section, and stand again at the exit. Check the return journey if the
+passage must work both ways.
 
 A ball can be shorter **and wider** than the standing unit. For a sphere of
-radius `r`, an upright cylinder of radius `r` and height `2r` encloses it
-when the foot is directly below its center. A successful cylinder trace is
-sufficient physical coverage for that sphere. A failed trace can include
-space the sphere never occupies.
+radius `r`, an upright cylinder of radius `r` and height `2r` encloses it when
+the foot is directly below its center. A successful cylinder trace is sufficient
+physical coverage for that sphere. A failed trace can include space the sphere
+never occupies.
 
 For a continuous change of shape, also cover the intermediate poses. In a bay
-with a low side shelf, a tall narrow body can stand beside the shelf and a
-short wide body can fit underneath it. Widening too early can hit the shelf
-even when both final poses fit. Lower first at the narrow radius, then widen
-at the low height, and check the containing cylinder for each stage. If the
-foot also moves, include that motion in the sweep. A single cylinder combining
-maximum radius and height is a conservative first check.
+with a low side shelf, a tall narrow body can stand beside the shelf and a short
+wide body can fit underneath it. Widening too early can hit the shelf even when
+both final poses fit. Lower first at the narrow radius, then widen at the low
+height, and check the containing cylinder for each stage. If the foot also
+moves, include that motion in the sweep. A single cylinder combining maximum
+radius and height is a conservative first check.
 
-The host chooses the permitted postures, where to switch, and whether a
-change is atomic or animated. A `Complete` trace certifies physical voxel
-coverage at the captured revisions. The navigation and collision owners
-still decide whether the unit may occupy that space. See
+The host chooses the permitted postures, where to switch, and whether a change
+is atomic or animated. A `Complete` trace certifies physical voxel coverage at
+the captured revisions. The navigation and collision owners still decide whether
+the unit may occupy that space. See
 [body-sized generated passages](Sparse-Grid-Storage.md#size-a-generated-passage-for-its-occupants).
 
 ## Native Planar Navigation Bodies
@@ -177,12 +176,12 @@ selected layer heights differ. Incompatible or unaligned footprints cannot fill
 a required source-lattice cell. Virtual positive-overlap neighbors outside all
 eligible bounds invalidate the proof instead of silently clipping the body.
 
-`GridTracer.ArePlanarCoverageNeighborsOrCoincident(...)` checks the same
-exact footprint relationship between two grid addresses. Use it to classify
-an additional closed contact against a retained coverage member. It uses the
-source topology's forward neighbor offsets and ignores vertical layers and
-physical voxel presence. Callers still validate generation, layer, and contact
-before treating an address as evidence.
+`GridTracer.ArePlanarCoverageNeighborsOrCoincident(...)` checks the same exact
+footprint relationship between two grid addresses. Use it to classify an
+additional closed contact against a retained coverage member. It uses the source
+topology's forward neighbor offsets and ignores vertical layers and physical
+voxel presence. Callers still validate generation, layer, and contact before
+treating an address as evidence.
 
 Results reuse the navigation-body evidence contract above: canonical identities,
 physical presence, committed grid revisions, pinned endpoints, and missing
@@ -193,20 +192,21 @@ layers and noneligible grids cannot satisfy missing coverage.
 ### Priority-selected planar movement
 
 Use `TraceEffectivePlanarNavigationBodyInto` for one planar leg across
-world-owned layers. Pass the embedding Y and exact endpoint identities.
-The query discovers candidate grids from the body bounds, including grids
-without navigation maps. It uses the nearest physical Y layer in each candidate
-grid and ignores layers separated from the embedding plane. A contributing
-horizontal layer face is ambiguous for this query and yields
-`InvalidOrUnrepresentableGeometry`. Use an explicitly selected layer when
-the host owns that choice.
+world-owned layers. Pass the embedding Y and exact endpoint identities. The
+query discovers candidate grids from the body bounds, including grids without
+navigation maps. It uses the nearest physical Y layer in each candidate grid and
+ignores layers separated from the embedding plane. A contributing horizontal
+layer face is ambiguous for this query and yields
+`InvalidOrUnrepresentableGeometry`. Use an explicitly selected layer when the
+host owns that choice.
 
 Priority selection composes rectangular cells with matching X/Z dimensions
 across different layer heights. A sparse winning hole emits required missing
 evidence. A hidden endpoint or an incompatible footprint affecting the leg
 invalidates it. A closed endpoint can touch a foreign cell that overlaps its
 declared cell even when the swept interiors miss. Both effective body queries
-check that case. Cells that only share an edge or face can still admit the endpoint.
+check that case. Cells that only share an edge or face can still admit the
+endpoint.
 
 The grid ceiling counts broad-phase candidates, including candidates later
 discarded by layer and footprint checks. With a tight ceiling the world can

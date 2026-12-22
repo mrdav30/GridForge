@@ -7,7 +7,6 @@
 
 using System.Diagnostics;
 using GridForge.Grids.Topology;
-using GridForge.Spatial;
 using SwiftCollections;
 using SwiftCollections.Query;
 

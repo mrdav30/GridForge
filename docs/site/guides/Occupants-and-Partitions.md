@@ -58,12 +58,13 @@ Continue to dispose worlds explicitly to release grids and other owned
 resources.
 
 When you own a moving registration, keep its `WorldVoxelIndex` and the
-`OccupantTicket` returned by `grid.TryAddVoxelOccupant(voxel, occupant, out ticket)`.
-This ticket identifies your add even if a synchronous handler replaces it.
-When retiring that registration, pass both to
-`GridOccupantManager.TryRemoveVoxelOccupant(world, index, occupant, ticket)`
-to release the exact previous registration. A callback can remove and
-re-register the same occupant at the same address between the two operations.
+`OccupantTicket` returned by
+`grid.TryAddVoxelOccupant(voxel, occupant, out ticket)`. This ticket identifies
+your add even if a synchronous handler replaces it. When retiring that
+registration, pass both to
+`GridOccupantManager.TryRemoveVoxelOccupant(world, index, occupant, ticket)` to
+release the exact previous registration. A callback can remove and re-register
+the same occupant at the same address between the two operations.
 
 Occupant tickets are `OccupantTicket` values, not raw bucket indices. Each
 ticket combines a recyclable O(1) `Slot` with a nonzero process-wide
@@ -101,14 +102,14 @@ That means occupants are both:
 The direct `VoxelGrid` add and remove overloads require the physical voxel
 currently stored at its address in the receiving grid. A foreign voxel,
 including one with a copied address, is rejected before changing counts or
-registration tickets. Store a `WorldVoxelIndex` and resolve it through its
-world when a caller needs the address across grid changes.
+registration tickets. Store a `WorldVoxelIndex` and resolve it through its world
+when a caller needs the address across grid changes.
 
-Global occupant subscribers receive the captured address, ticket and count.
-The owning world's diagnostics then record the cell. Voxel-local delivery
-requires the same physical lifetime. A callback can remove a grid or
-recreate a sparse voxel at the same address, and a subscriber on that
-replacement will receive only changes from its own lifetime.
+Global occupant subscribers receive the captured address, ticket and count. The
+owning world's diagnostics then record the cell. Voxel-local delivery requires
+the same physical lifetime. A callback can remove a grid or recreate a sparse
+voxel at the same address, and a subscriber on that replacement will receive
+only changes from its own lifetime.
 
 ### Add behavior
 
@@ -235,8 +236,8 @@ current `Position`.
 ## The Partition Contract
 
 Derive a class from `VoxelPartition` to attach metadata or behavior to a voxel.
-A partition instance can belong to one voxel at a time across all worlds.
-Each voxel can hold a separate instance of the same concrete class.
+A partition instance can belong to one voxel at a time across all worlds. Each
+voxel can hold a separate instance of the same concrete class.
 
 GridForge assigns the read-only `WorldIndex` before calling the protected
 `OnAddToVoxel` hook. Removal preserves the last assigned index. Use
@@ -251,27 +252,27 @@ same simple name. Use the concrete type when looking up or removing a partition.
 
 ## Partition Lifecycle Behavior
 
-`Voxel.TryAddPartition(partition)` returns false when the type slot is
-occupied or the instance is already in use. In either case, the existing
-parent and memberships are preserved and no hook runs. After successful
-storage, the add hook can look up the partition through its voxel.
+`Voxel.TryAddPartition(partition)` returns false when the type slot is occupied
+or the instance is already in use. In either case, the existing parent and
+memberships are preserved and no hook runs. After successful storage, the add
+hook can look up the partition through its voxel.
 
-If the add hook throws, GridForge logs the error and withdraws its entry.
-A hook can also remove its own partition and install a different instance
-of the same type. The outer add returns false and preserves that replacement.
+If the add hook throws, GridForge logs the error and withdraws its entry. A hook
+can also remove its own partition and install a different instance of the same
+type. The outer add returns false and preserves that replacement.
 
 `Voxel.TryRemovePartition<T>()` withdraws the entry before calling
 `OnRemoveFromVoxel`. A throwing removal hook is logged and removal remains
 successful. Another voxel can attach the instance after removal and any
-enclosing add finish. An add hook and a removal hook can overlap when
-different threads mutate the same voxel. Serialize those operations in the
-host if hook side effects depend on execution order.
+enclosing add finish. An add hook and a removal hook can overlap when different
+threads mutate the same voxel. Serialize those operations in the host if hook
+side effects depend on execution order.
 
 During bulk teardown, each original partition receives its removal hook in
-registration order. Every original entry remains observable and reserved
-through the last hook. Attempts to add or remove a partition on the same
-voxel during those hooks return false. A diagnostic sink failure is delivered
-after teardown. See [world reset and change stamps](World-Changes-and-Composition.md).
+registration order. Every original entry remains observable and reserved through
+the last hook. Attempts to add or remove a partition on the same voxel during
+those hooks return false. A diagnostic sink failure is delivered after teardown.
+See [world reset and change stamps](World-Changes-and-Composition.md).
 
 ## When To Use An Occupant Vs A Partition
 

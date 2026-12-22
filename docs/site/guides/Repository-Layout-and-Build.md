@@ -11,15 +11,14 @@ and benchmark projects before running repository commands.
 
 ## Solution Shape
 
-The solution contains three projects:
+The projects in `GridForge.slnx` serve these roles.
 
 | Project                | Path                                                     | Purpose                                               |
 | ---------------------- | -------------------------------------------------------- | ----------------------------------------------------- |
 | `GridForge`            | `src/GridForge/GridForge.csproj`                         | Main deterministic voxel-grid library                 |
 | `GridForge.Tests`      | `tests/GridForge.Tests/GridForge.Tests.csproj`           | xUnit validation suite                                |
+| `NativeAot`            | `tests/Consumers/NativeAot/NativeAot.csproj`             | Native serialization and ordered replay checks        |
 | `GridForge.Benchmarks` | `tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj` | BenchmarkDotNet performance and allocation benchmarks |
-
-The root solution file is `GridForge.slnx`.
 
 ## Repository Layout
 
@@ -167,8 +166,8 @@ When iterating across sibling LSF repositories, set
 `$env:UseLocalLsfStack = 'true'` and pass
 `-p:DisableTransitiveProjectReferences=true` on restore, build and test
 commands. The global property preserves explicit dependency identities in
-sibling projects. Library, test and benchmark projects then use sibling
-FixedMathSharp, SwiftCollections and Chronicler projects, plus the local
+sibling projects. All four projects then use sibling FixedMathSharp,
+SwiftCollections and Chronicler projects, plus the local
 `Chronicler.MemoryPackShim` in Lean builds. Without that switch, normal package
 references and versions remain authoritative.
 
@@ -222,7 +221,9 @@ At a high level it:
 - installs and executes GitVersion
 - restores dependencies
 - builds the solution in both `Release` and `ReleaseLean`
-- runs the test suite in both `Release` and `ReleaseLean`
+- runs the test suite, enforces full coverage and checks
+  [NativeAOT replay](Testing-and-Benchmarking.md#nativeaot-replay) in each
+  profile
 
 This is a useful sanity check when deciding whether a change is likely to be
 cross-platform safe.

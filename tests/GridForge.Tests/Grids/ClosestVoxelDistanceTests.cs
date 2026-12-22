@@ -27,9 +27,9 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
         VoxelIndex[] corners = new VoxelIndex[8];
         int count = 0;
         for (int x = 0; x <= 8; x += 8)
-        for (int y = 0; y <= 8; y += 8)
-        for (int z = 0; z <= 8; z += 8)
-            corners[count++] = new VoxelIndex(x, y, z);
+            for (int y = 0; y <= 8; y += 8)
+                for (int z = 0; z <= 8; z += 8)
+                    corners[count++] = new VoxelIndex(x, y, z);
         Assert.True(_world.TryAddGrid(configuration, corners, out ushort slot));
         VoxelGrid grid = _world.ActiveGrids[slot];
 

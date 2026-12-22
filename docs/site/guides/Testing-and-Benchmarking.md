@@ -9,11 +9,12 @@ The short version is:
   allocation-sensitive code
 - treat `GridWorld` boundaries as part of the validation story
 
-## The Two Validation Tracks
+## Validation Tracks
 
 | Track      | Project                      | Best for                                                                       |
 | ---------- | ---------------------------- | ------------------------------------------------------------------------------ |
 | Tests      | `tests/GridForge.Tests`      | Behavioral correctness, regressions, edge cases, and event semantics           |
+| NativeAOT  | `tests/Consumers/NativeAot`  | Cold loads, snapshot compatibility and ordered replay                          |
 | Benchmarks | `tests/GridForge.Benchmarks` | Allocation trends, warm-vs-cold pool effects, and throughput-sensitive changes |
 
 ## Test Harness Shape
@@ -80,6 +81,37 @@ dotnet restore GridForge.slnx
 dotnet build GridForge.slnx --configuration Debug
 dotnet test GridForge.slnx --configuration Debug --no-build
 ```
+
+## NativeAOT replay
+
+The native consumer saves a registration definition, normalized topology metrics
+and host-owned occupant records. It compares each payload with a frozen fixture.
+Each load starts in a fresh process and builds a new world from those fixtures.
+Both paths check named registration, fixed-point cell boundaries, ordered 2D and
+3D radius scans and voxel traces before and after replacing an occupant.
+
+Both profiles use source-generated JSON with reflection disabled. Standard also
+checks MemoryPack for the definition and metrics. Occupants always use host
+JSON. The fixtures exclude live worlds, runtime tickets and pooled results.
+
+Run from the repository root in PowerShell on Windows x64 with the NativeAOT
+toolchain installed.
+
+```powershell
+dotnet publish tests/Consumers/NativeAot/NativeAot.csproj -c Release -r win-x64 -p:GeneratePackageOnBuild=false -o artifacts/native
+if ($LASTEXITCODE) { throw "NativeAOT publish failed" }
+foreach ($operation in 'load', 'save', 'binary-load', 'binary-save') {
+    ./artifacts/native/NativeAot.exe $operation
+    if ($LASTEXITCODE) { throw "NativeAOT $operation failed" }
+}
+```
+
+For `ReleaseLean`, change the configuration and run only `load` and `save`. On
+Linux x64, publish for `linux-x64` and run `./artifacts/native/NativeAot`. For
+sibling sources, set `$env:UseLocalLsfStack = 'true'` and add
+`-p:UseLocalLsfStack=true -p:DisableTransitiveProjectReferences=true -m:1 -p:BuildInParallel=false`
+to the publish command. CI fails on GridForge trimming and NativeAOT warnings
+and keeps dependency warnings visible.
 
 ## Coverage Notes
 
@@ -149,9 +181,9 @@ baseline, after, and confirmation roots.
 
 The `bounded-boundary-contact` alias drains resident and effective cursors over
 a three-cell bank, its bridge and 128 distant grids. It also measures the same
-scene with a distant grid whose width cannot be bisected in Q32.32. Setup
-checks the three resident contacts and the two visible bridge faces before
-timing. Each advance allows 16 candidate probes and four output contacts.
+scene with a distant grid whose width cannot be bisected in Q32.32. Setup checks
+the three resident contacts and the two visible bridge faces before timing. Each
+advance allows 16 candidate probes and four output contacts.
 
 The `grid-planar-interval` alias isolates exact planar interval solving on
 rectangular, pointy-top hex and flat-top hex cell footprints. Each layout has a

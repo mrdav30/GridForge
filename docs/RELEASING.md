@@ -49,9 +49,9 @@ and anchors. Compare them with the assembled artifact. The site source lives in
 ## Build the release ZIPs
 
 Run [set-version-and-build.ps1](../.assets/scripts/set-version-and-build.ps1)
-from the reviewed `main` checkout with GitVersion.Tool installed. GitVersion
-can report different versions for the same commit on `develop` and `main`.
-Check `MajorMinorPatch` against the migration heading and planned tag.
+from the reviewed `main` checkout with GitVersion.Tool installed. GitVersion can
+report different versions for the same commit on `develop` and `main`. Check
+`MajorMinorPatch` against the migration heading and planned tag.
 
 ```powershell
 dotnet-gitversion -output json -nofetch
@@ -60,8 +60,8 @@ dotnet-gitversion -output json -nofetch
 
 Use a fresh destination for each candidate. Relative paths start at the
 repository root. The default is `artifacts/releases`. The helper replaces only
-the four matching ZIPs, so older versions and retired frameworks can remain
-in a reused destination.
+the four matching ZIPs, so older versions and retired frameworks can remain in a
+reused destination.
 
 The helper uses published dependencies even in a source-mode shell. It builds
 each profile in isolation and verifies assembly versions, XML documentation,
@@ -78,8 +78,8 @@ package builds from candidate validation. The ZIP helper skips NuGet packing.
   site after the run.
 - Publish a GitHub release for the approved `vMAJOR.MINOR.PATCH` tag.
   [publish-nuget](../.github/workflows/publish-nuget.yml) checks the tag against
-  GitVersion, builds and tests both profiles, and verifies the two `.nupkg` and two
-  `.snupkg` files. It uploads those files, pushes the NuGet packages via trusted
-  publishing, and announces the release to Discord after publishing.
+  GitVersion, builds and tests both profiles, and verifies the two `.nupkg` and
+  two `.snupkg` files. It uploads those files, pushes the NuGet packages via
+  trusted publishing, and announces the release to Discord after publishing.
 - Verify that both package IDs and versions appear on NuGet and that their
   README files and dependency groups match the candidates.

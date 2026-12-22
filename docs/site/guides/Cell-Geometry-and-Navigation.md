@@ -27,12 +27,13 @@ agent-independent `GridNavigationPortal` with conservative fixed-point radius
 and height capacity; its constant-time profile resolution returns directed foot
 anchors without retaining or querying live grid state.
 
-A positive footprint intersection may be smaller than one Q32.32 quantum.
-`Kind` still reports a horizontal face or a volume overlap according to the
-vertical interval. For mixed or hex footprints, the returned polygon is the
-convex hull of retained, representable points inside both prisms. Its edges
-can lie inside the mathematical intersection. If the hull cannot span a polygon, `HorizontalPolygon` is empty and `IsAreaRepresentable`
-is false. Check `IsPositiveAreaFace` before treating a face as a possible portal.
+A positive footprint intersection may be smaller than one Q32.32 quantum. `Kind`
+still reports a horizontal face or a volume overlap according to the vertical
+interval. For mixed or hex footprints, the returned polygon is the convex hull
+of retained, representable points inside both prisms. Its edges can lie inside
+the mathematical intersection. If the hull cannot span a polygon,
+`HorizontalPolygon` is empty and `IsAreaRepresentable` is false. Check
+`IsPositiveAreaFace` before treating a face as a possible portal.
 
 ## Body clearance and endpoint allowances
 
@@ -94,10 +95,10 @@ both normalized grid keys, while `cursor.RunStamp` lets callers reject contacts
 captured across different committed world revisions.
 
 For visible physical seams, `BeginEffectiveBoundaryContacts(...)` and its
-key-filtered counterpart use the same bounded advance loop. A higher sparse
-hole can suppress an otherwise valid resident face. See [bounded boundary
-contacts](World-Changes-and-Composition.md#bounded-boundary-contacts) for
-unsupported geometry and when the run's output can be published.
+key-filtered counterpart use the same bounded advance loop. A higher sparse hole
+can suppress an otherwise valid resident face. See
+[bounded boundary contacts](World-Changes-and-Composition.md#bounded-boundary-contacts)
+for unsupported geometry and when the run's output can be published.
 
 Prism construction fails closed when a normalized cell metric cannot be bisected
 exactly in the fixed-point scalar domain; this prevents a rounded half extent

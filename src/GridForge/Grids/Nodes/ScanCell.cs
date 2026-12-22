@@ -9,8 +9,8 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using FixedMathSharp;
-using GridForge.Spatial;
 using GridForge.Grids.Topology;
+using GridForge.Spatial;
 using SwiftCollections;
 using SwiftCollections.Utility;
 

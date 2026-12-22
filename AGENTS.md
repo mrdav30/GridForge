@@ -35,8 +35,8 @@ Read these in order before making non-trivial changes:
 
 1. [`README.md`](README.md) for package orientation and the public-facing mental
    model.
-2. [`docs/site/guides/Home.md`](docs/site/guides/Home.md), then the matching guide
-   for the area being changed.
+2. [`docs/site/guides/Home.md`](docs/site/guides/Home.md), then the matching
+   guide for the area being changed.
 3. [`src/GridForge/GridForge.csproj`](src/GridForge/GridForge.csproj) for target
    frameworks, package variants, dependencies, and build behavior.
 4. [`src/GridForge/Grids/Managers/GridWorld.cs`](src/GridForge/Grids/Managers/GridWorld.cs),
@@ -70,11 +70,12 @@ workflow changes:
 - [`docs/site/guides`](docs/site/guides), especially pages covering world
   ownership, tracing, scan cells, blockers, occupants, partitions, determinism,
   testing, and build workflow.
-- [`docs/site`](docs/site) for the DocFX landing page, guides, navigation, and API
-  build configuration.
+- [`docs/site`](docs/site) for the DocFX landing page, guides, navigation, and
+  API build configuration.
 - [`AGENTS.md`](AGENTS.md)
 - [`src/GridForge/GridForge.csproj`](src/GridForge/GridForge.csproj)
 - [`tests/GridForge.Tests`](tests/GridForge.Tests)
+- [`tests/Consumers/NativeAot`](tests/Consumers/NativeAot)
 - [`tests/GridForge.Benchmarks`](tests/GridForge.Benchmarks) when performance
   claims or hot paths change.
 - Workflow files under [`.github/workflows`](.github/workflows), especially
@@ -90,7 +91,7 @@ synchronization workflow; keep Markdown links relative and include `.md`.
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | [`src/GridForge`](src/GridForge)                               | Main library project                                                              | Multi-targets `netstandard2.1` and `net10.0`.           |
 | [`src/GridForge/Configuration`](src/GridForge/Configuration)   | Grid creation input and bounds identity                                           | `GridConfiguration` is normalized by the owning world.  |
-| [`src/GridForge/Generation`](src/GridForge/Generation)         | Versioned, bounded rectangular walker and shared X exits                         | Generates local floor indices for explicit publication. |
+| [`src/GridForge/Generation`](src/GridForge/Generation)         | Versioned, bounded rectangular walker and shared X exits                          | Generates local floor indices for explicit publication. |
 | [`src/GridForge/Grids`](src/GridForge/Grids)                   | Core world, grid, voxel, scan-cell, manager, storage, topology, and pool logic    | Highest-risk runtime area.                              |
 | [`src/GridForge/Grids/Storage`](src/GridForge/Grids/Storage)   | Dense and sparse physical voxel storage                                           | Keep storage-specific layout behind `VoxelGrid`.        |
 | [`src/GridForge/Grids/Topology`](src/GridForge/Grids/Topology) | Topology metrics, snapping, dimensions, and world/index projection                | Keep coordinate math deterministic and storage-neutral. |
@@ -100,8 +101,8 @@ synchronization workflow; keep Markdown links relative and include `.md`.
 | [`src/GridForge/Utility`](src/GridForge/Utility)               | `GridTracer` and `GridForgeLogger`                                                | Tracing changes can affect many systems.                |
 | [`tests/GridForge.Tests`](tests/GridForge.Tests)               | xUnit v3 test project                                                             | Mirrors subsystem boundaries.                           |
 | [`tests/GridForge.Benchmarks`](tests/GridForge.Benchmarks)     | BenchmarkDotNet project                                                           | Covers allocation and throughput-sensitive scenarios.   |
-| [`docs/site/guides`](docs/site/guides)                           | Developer-facing usage and architecture documentation                             | Keep aligned with public API and workflow changes.      |
-| [`docs/site`](docs/site)                                         | DocFX landing page, navigation, and API build configuration                       | Generated output stays under `docs/site/obj`.            |
+| [`docs/site/guides`](docs/site/guides)                         | Developer-facing usage and architecture documentation                             | Keep aligned with public API and workflow changes.      |
+| [`docs/site`](docs/site)                                       | DocFX landing page, navigation, and API build configuration                       | Generated output stays under `docs/site/obj`.           |
 | [`.assets/scripts`](.assets/scripts)                           | PowerShell release packaging helpers                                              | Requires `GitVersion.Tool` for versioned archives.      |
 | [`.github/workflows`](.github/workflows)                       | CI, coverage, release, and publish automation                                     | Keep workflow names in sync across triggers.            |
 
@@ -174,12 +175,12 @@ The runtime is built around explicit world ownership:
 - `GridConfiguration` carries per-grid storage and topology intent through
   `GridStorageKind`, `GridTopologyKind`, and `GridTopologyMetrics`.
 - `GridRegistrationDefinition` adds an immutable ordinal name and signed
-  priority to the existing configuration wire type. Keep the unique-name
-  index and the unique-geometry view coherent at lifecycle publication. Retain
-  the world token, slot and generation for exact bindings across slot reuse.
+  priority to the existing configuration wire type. Keep the unique-name index
+  and the unique-geometry view coherent at lifecycle publication. Retain the
+  world token, slot and generation for exact bindings across slot reuse.
 - Position queries rank containing grids by descending priority and ascending
-  live slot before checking presence. Ordinary sampled traces, voxel bounds and radius
-  scans mask whole congruent rectangular cells, including sparse holes.
+  live slot before checking presence. Ordinary sampled traces, voxel bounds and
+  radius scans mask whole congruent rectangular cells, including sparse holes.
   Use explicit resident queries for blockers and independent physics bodies.
   PickPhysicalCell includes the closed outer half-cells. GetCellVisibility
   checks a generation-scoped address against masks within a hard probe limit.
@@ -201,12 +202,13 @@ The runtime is built around explicit world ownership:
   occupant entries for efficient removal and exact lookup.
 - `GridTracer` converts lines and bounds into covered voxels or scan cells
   across the active grids in one `GridWorld`.
-- Native planar navigation-body traces either use explicit ordered generation/layer
-  selections or discover resident grids at an embedding Y for priority-selected
-  rectangular coverage. Both preserve closed endpoint versus strict swept
-  coverage and treat existing scratch/output capacities as hard ceilings. They hold world
-  read -> committed-change locks for the bounded proof; do not introduce grid
-  obstacle/occupant locks or host callbacks inside that scope.
+- Native planar navigation-body traces either use explicit ordered
+  generation/layer selections or discover resident grids at an embedding Y for
+  priority-selected rectangular coverage. Both preserve closed endpoint versus
+  strict swept coverage and treat existing scratch/output capacities as hard
+  ceilings. They hold world read -> committed-change locks for the bounded
+  proof; do not introduce grid obstacle/occupant locks or host callbacks inside
+  that scope.
 - `GridObstacleManager` mutates obstacle state and emits obstacle events.
 - `GridOccupantManager` manages each world's lazily created occupant registry,
   add/remove flows, ticket lookup, and occupant events. Ordinary reset clears
@@ -214,8 +216,9 @@ The runtime is built around explicit world ownership:
   clearing it. Occupant mutation takes the world change lock, then the grid
   occupant lock, then the captured registry lock. On add/remove admission, read
   host identity getters before locking and publish callbacks after unlocking.
-- `GridDiagnosticSession` observes its world. Publish exact occupant and obstacle
-  dirt after global manager callbacks and before eligible voxel-local handlers.
+- `GridDiagnosticSession` observes its world. Publish exact occupant and
+  obstacle dirt after global manager callbacks and before eligible voxel-local
+  handlers.
 - `GridScanManager` performs radius and typed scans through the scan-cell
   overlay.
 - `Blocker`, `BoundsBlocker`, and `AreaBlocker` translate world-space boxes or
@@ -313,8 +316,9 @@ storage callers.
 - The library project enables nullable analysis; tests and benchmarks disable
   it. Follow the project being edited.
 - `.editorconfig` disables implicit `new(...)`; prefer explicit construction.
-- Public API surface should have XML documentation. Each companion file for a public
-  static partial class uses a `<content>` tag describing that file's purpose.
+- Public API surface should have XML documentation. Each companion file for a
+  public static partial class uses a `<content>` tag describing that file's
+  purpose.
 - Preserve existing `#region` organization in files that already use it.
 - Route diagnostics through `GridForgeLogger`, not ad hoc console output.
 - Keep interfaces small, deterministic, and engine-agnostic.
@@ -355,6 +359,11 @@ The complexity exception register justifies complexity only and cannot waive
 reported coverage gaps. Add behavioral tests for reachable paths, or prove and
 remove unreachable runtime branches; do not retain uncovered guards or add
 exclusions. See [coverage validation](CONTRIBUTING.md#coverage-validation).
+
+For changes to registration, serialization, fixed-point lookup, scans or
+tracing, run the
+[NativeAOT replay](docs/site/guides/Testing-and-Benchmarking.md#nativeaot-replay)
+in both profiles. Keep loads independent of saves and persist host inputs only.
 
 Run benchmarks when changing pooling, tracing, scan cells, occupant
 registration, blocker application, grid registration, neighbor caching, or other

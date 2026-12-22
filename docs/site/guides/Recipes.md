@@ -102,7 +102,8 @@ public sealed class TerrainPartition : VoxelPartition
 }
 ```
 
-With a registered `GridWorld world`, apply one road partition to each visible voxel:
+With a registered `GridWorld world`, apply one road partition to each visible
+voxel:
 
 ```csharp
 Vector3d roadMin = new Vector3d(4, 0, 4);

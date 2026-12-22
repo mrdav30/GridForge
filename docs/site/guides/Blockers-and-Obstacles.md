@@ -98,14 +98,14 @@ When `ApplyBlockage()` succeeds, the flow is roughly:
 8. record which grids were covered so reapply logic knows what to watch
 9. publish the blocker-level apply event if coverage was found and applied
 
-An obstacle notification can call `RemoveBlockage()` on the same blocker
-while `ApplyBlockage()` is attaching its token. This cancels the application.
-Once the notification returns, the outer call stops attaching the token and
-rolls back the attachments it made. For a removal requested on the first
-attachment, observers see an `ObstacleAdded` followed by an `ObstacleRemoved`
-for that voxel. A completed cancellation leaves `IsBlocking` false, clears
-the token and emits no blocker-level apply or remove event. A later
-`ApplyBlockage()` obtains a fresh token.
+An obstacle notification can call `RemoveBlockage()` on the same blocker while
+`ApplyBlockage()` is attaching its token. This cancels the application. Once the
+notification returns, the outer call stops attaching the token and rolls back
+the attachments it made. For a removal requested on the first attachment,
+observers see an `ObstacleAdded` followed by an `ObstacleRemoved` for that
+voxel. A completed cancellation leaves `IsBlocking` false, clears the token and
+emits no blocker-level apply or remove event. A later `ApplyBlockage()` obtains
+a fresh token.
 
 ## Remove Flow
 
@@ -117,8 +117,8 @@ world runs out of stamps partway through applying, rolling back, or removing a
 multi-cell blocker, the operation throws `OverflowException`. Earlier stamped
 changes remain visible. The blocker keeps its token and reports `IsBlocking`
 while it still owns any attachments. An interrupted operation emits no blocker
-apply or remove notification. Retrying removal skips already cleared voxels
-and still requires a stamp for each remaining attachment. Disposing or explicitly
+apply or remove notification. Retrying removal skips already cleared voxels and
+still requires a stamp for each remaining attachment. Disposing or explicitly
 deactivating the world releases the remaining attachments and clears the
 blocker's token.
 
@@ -127,8 +127,8 @@ There are two removal strategies:
 ### Retrace removal
 
 If covered-voxel caching is disabled, the blocker re-runs
-`GridTracer.Resident.GetCoveredVoxels(...)` over the cached bounds and removes its token
-from the currently covered voxels.
+`GridTracer.Resident.GetCoveredVoxels(...)` over the cached bounds and removes
+its token from the currently covered voxels.
 
 ### Cached-index removal
 
@@ -170,12 +170,12 @@ drift out of sync as grids change.
 ### What happens on grid add
 
 If a new grid overlaps the blocker's cached bounds, the blocker reapplies its
-existing token across the current coverage. When registration happens inside
-an attachment callback, the watcher requests a fresh pass. The outer call
-rolls back its earlier attachments, retraces the current grids and applies the
-same token to every covered physical voxel, including those on the new grid.
-A callback that explicitly removes the blocker cancels the pending pass.
-A later explicit application receives a fresh token.
+existing token across the current coverage. When registration happens inside an
+attachment callback, the watcher requests a fresh pass. The outer call rolls
+back its earlier attachments, retraces the current grids and applies the same
+token to every covered physical voxel, including those on the new grid. A
+callback that explicitly removes the blocker cancels the pending pass. A later
+explicit application receives a fresh token.
 
 ### What happens on grid removal
 
@@ -295,9 +295,9 @@ reuse. A recycled reference can represent a new voxel even when validation
 succeeds. For later mutations, save a `WorldVoxelIndex` and resolve it through
 the owning world. That identity protects world/grid generations; within the same
 sparse grid, removing and re-adding a coordinate gives the new physical voxel
-the same address identity. Exact voxel notifications also check the lifetime
-of the physical voxel. If a callback recreates the sparse cell before delivery,
-the replacement's subscribers receive only changes from the new lifetime.
+the same address identity. Exact voxel notifications also check the lifetime of
+the physical voxel. If a callback recreates the sparse cell before delivery, the
+replacement's subscribers receive only changes from the new lifetime.
 
 The direct obstacle APIs also accept `Vector2d` positions. `Vector2d.X` maps to
 world X, `Vector2d.Y` maps to world Z, and `layerY` selects the world Y layer to

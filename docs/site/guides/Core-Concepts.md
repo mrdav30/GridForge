@@ -98,7 +98,8 @@ Important details:
   voxels
 - `ToBoundsKey()` creates an exact bounds geometry key
 - `ToGridKey()` creates an exact key from the current bounds and topology; use
-  the normalized descriptor key for geometry binding. Named registrations can share this key
+  the normalized descriptor key for geometry binding. Named registrations can
+  share this key
 - `TryNormalize(...)` validates and snaps an offline configuration through the
   same topology rules used by grid registration, returning a
   `NormalizedGridConfiguration` with the exact binding key, dimensions, address
@@ -129,11 +130,11 @@ blockers, occupants, partitions, scan cells, and neighbor resolution.
 Closest-voxel lookup is center-based and only considers physical voxels, while
 closest-grid lookup is based on registered grid bounds. Distance ordering
 remains exact even when the squared distances are too large for `Fixed64` or
-differ by less than one raw unit of squared distance. On a finite hex grid,
-the nearest physical center can lie along a slanted edge some distance from
-the independently clamped axial address. `GridWorld` closest
-query methods can also take an optional `GridTopologyKind` filter when
-mixed-topology worlds should resolve only rectangular-prism or hex-prism grids.
+differ by less than one raw unit of squared distance. On a finite hex grid, the
+nearest physical center can lie along a slanted edge some distance from the
+independently clamped axial address. `GridWorld` closest query methods can also
+take an optional `GridTopologyKind` filter when mixed-topology worlds should
+resolve only rectangular-prism or hex-prism grids.
 
 A single `GridWorld` can own rectangular-prism and hex-prism grids together.
 Ordinary world/grid/voxel queries do not require callers to branch on topology.

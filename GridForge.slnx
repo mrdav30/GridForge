@@ -18,6 +18,7 @@
     <File Path="README.md" />
   </Folder>
   <Project Path="src/GridForge/GridForge.csproj" />
+  <Project Path="tests/Consumers/NativeAot/NativeAot.csproj" />
   <Project Path="tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj" />
   <Project Path="tests/GridForge.Tests/GridForge.Tests.csproj" />
 </Solution>

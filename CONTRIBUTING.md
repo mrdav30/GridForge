@@ -72,6 +72,11 @@ Complexity exceptions justify complexity only. Add behavioral tests for
 reachable paths, or prove and remove unreachable runtime branches; do not waive
 reported gaps through the register or new exclusions.
 
+Run the
+[NativeAOT replay](docs/site/guides/Testing-and-Benchmarking.md#nativeaot-replay)
+in both profiles when changing registration, serialization, cell lookup, scans
+or tracing. CI runs each operation in a fresh native process after coverage.
+
 ## Documentation
 
 The root README is the concise product introduction. Deeper usage and
@@ -149,27 +154,30 @@ Run cleanup explicitly before review using the SDK from `global.json` and
 Node.js/npm for Prettier:
 
 ```powershell
+$env:Configuration='Debug'
 $env:TargetFramework='net10.0'
 dotnet format GridForge.slnx --severity error
-Remove-Item Env:TargetFramework
+Remove-Item Env:TargetFramework, Env:Configuration
 npx --yes prettier@3.9.5 --write .
 ```
 
-Select one target framework for formatting to avoid competing fixes in shared
-multi-target files. Clear that selection before normal builds and validate both
-target frameworks. If workspace loading reports unmatched project/metadata
-references, stop semantic fixes and clean/rebuild before retrying. The formatter
-follows `.editorconfig`; it does not reproduce a Visual Studio cleanup profile.
-Prettier is pinned in the command and may download on first use;
-`.prettierignore` excludes generated output. No commit hook rewrites or stages
-files.
+Set the configuration so restore and the formatter use the same project assets.
+Missing references can make required imports look unused. Select one target
+framework to avoid competing fixes in shared multi-target files. Clear both
+settings before normal builds and validate both target frameworks. If workspace
+loading reports unmatched project/metadata references, stop semantic fixes and
+clean/rebuild before retrying. The formatter follows `.editorconfig`; it does
+not reproduce a Visual Studio cleanup profile. Prettier is pinned in the command
+and may download on first use; `.prettierignore` excludes generated output. No
+commit hook rewrites or stages files.
 
 Check without rewriting files:
 
 ```powershell
+$env:Configuration='Debug'
 $env:TargetFramework='net10.0'
 dotnet format GridForge.slnx --severity error --verify-no-changes
-Remove-Item Env:TargetFramework
+Remove-Item Env:TargetFramework, Env:Configuration
 npx --yes prettier@3.9.5 --check .
 ```
 

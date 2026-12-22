@@ -1,6 +1,7 @@
 # Resolved Benchmark Evidence
 
-Detailed workloads, commands and results for the [benchmark backlog](benchmark-signal-hardening-backlog.md).
+Detailed workloads, commands and results for the
+[benchmark backlog](benchmark-signal-hardening-backlog.md).
 
 ### GF-Benchmark-016 — Cost of certified mixed-topology contact witnesses
 
@@ -11,80 +12,80 @@ hex/rectangle manifold from 3.83–4.08 to 4.73–5.04 µs. The
 was `1c2631c`. The same geometry implementation at `ca2f42c` supplied the
 baseline binaries for this comparison. The paired probes used local develop
 sources, Trailblazer `5856c1982e88`, FixedMathSharp `8fdf889322f1`,
-SwiftCollections `4d22e574c8de` and Chronicler `0281469ecc40`, on Windows
-with .NET 10.0.10 and tiered compilation disabled.
+SwiftCollections `4d22e574c8de` and Chronicler `0281469ecc40`, on Windows with
+.NET 10.0.10 and tiered compilation disabled.
 
-**Consumer workload.** Publish a flat-top radius-two hex map at (0,2,0)
-between rectangular decks centered at Y = 0 and 4. All prisms are two units
-high. Test a centered 2×2 rectangular cell, a unit cell at X = Z = 1, and a
-3×3 deck of unit cells spanning X,Z = −1..1. Start with the two rectangular
-maps live and traversable Solid cells on all three maps. Admit the middle
-map, then run Trailblazer's ordinary `Simulate`/`LateSimulate` through its
-applied receipt. Remove the middle map
-between measurements. One refresh produced 2, 2 and 18 portals respectively,
-all in one frame. Per-refresh allocations stayed at 43,592, 41,768 and
-111,112 B. Initial three-map publication also exercised six mixed manifolds
-for two portals. Placing a rectangle and hex at the same height produced
-volume overlap and zero portals.
+**Consumer workload.** Publish a flat-top radius-two hex map at (0,2,0) between
+rectangular decks centered at Y = 0 and 4. All prisms are two units high. Test a
+centered 2×2 rectangular cell, a unit cell at X = Z = 1, and a 3×3 deck of unit
+cells spanning X,Z = −1..1. Start with the two rectangular maps live and
+traversable Solid cells on all three maps. Admit the middle map, then run
+Trailblazer's ordinary `Simulate`/`LateSimulate` through its applied receipt.
+Remove the middle map between measurements. One refresh produced 2, 2 and 18
+portals respectively, all in one frame. Per-refresh allocations stayed at
+43,592, 41,768 and 111,112 B. Initial three-map publication also exercised six
+mixed manifolds for two portals. Placing a rectangle and hex at the same height
+produced volume overlap and zero portals.
 
-Instrumented baseline refreshes spent 11–12%, 22–23% and 21% of elapsed time
-in `GetContact` for those three layouts. The 18-portal deck built 36 mixed
+Instrumented baseline refreshes spent 11–12%, 22–23% and 21% of elapsed time in
+`GetContact` for those three layouts. The 18-portal deck built 36 mixed
 manifolds. Of its 864 edge-pair tests, 32 went on to crossing certification.
-Timing inside those methods separately attributed 63–70 µs to segment tests
-and 22–26 µs to certification. The runtime now skips crossings for a fully
-contained convex footprint, rejects pairs with disjoint closed segment bounds,
-and takes an exact constant coordinate from either intersecting edge. The
-existing fixed-point certificate still chooses each crossing witness. The
-832 edge tests that never reached certification made early rejection a
-larger target than sharing determinants between the two steps.
+Timing inside those methods separately attributed 63–70 µs to segment tests and
+22–26 µs to certification. The runtime now skips crossings for a fully contained
+convex footprint, rejects pairs with disjoint closed segment bounds, and takes
+an exact constant coordinate from either intersecting edge. The existing
+fixed-point certificate still chooses each crossing witness. The 832 edge tests
+that never reached certification made early rejection a larger target than
+sharing determinants between the two steps.
 
-**Complete refresh.** Separate-process comparisons varied enough to obscure
-the effect. The table uses uninstrumented baseline and candidate assemblies
-in independent load contexts in the same process. Each context had its own
-live worlds and matching dependency binaries. Warm 80 publications per
-layout and build, then take 49 paired batches of 16. Alternate which build
-runs first in randomized, balanced pairs and repeat with load order reversed.
-Times are µs. Savings are medians of paired differences, which can differ
-from the difference between column medians.
+**Complete refresh.** Separate-process comparisons varied enough to obscure the
+effect. The table uses uninstrumented baseline and candidate assemblies in
+independent load contexts in the same process. Each context had its own live
+worlds and matching dependency binaries. Warm 80 publications per layout and
+build, then take 49 paired batches of 16. Alternate which build runs first in
+randomized, balanced pairs and repeat with load order reversed. Times are µs.
+Savings are medians of paired differences, which can differ from the difference
+between column medians.
 
-| Streamed layout | Baseline p50 | Optimized p50 | Paired savings across Release and Lean |
-| --- | ---: | ---: | ---: |
-| Two centered portals | 94.7–105.6 | 88.1–94.6 | 7.3–10.0 |
-| Two offset portals | 107.1–125.7 | 106.9–114.1 | 1.2–7.5 |
-| 18 deck portals | 850.8–865.8 | 796.1–809.1 | 45.6–66.0 |
+| Streamed layout      | Baseline p50 | Optimized p50 | Paired savings across Release and Lean |
+| -------------------- | -----------: | ------------: | -------------------------------------: |
+| Two centered portals |   94.7–105.6 |     88.1–94.6 |                               7.3–10.0 |
+| Two offset portals   |  107.1–125.7 |   106.9–114.1 |                                1.2–7.5 |
+| 18 deck portals      |  850.8–865.8 |   796.1–809.1 |                              45.6–66.0 |
 
-The deck's p95 improved in all four comparisons, from 919–1,038 to
-866–925 µs. One Release offset run's paired 95% bootstrap interval included
-zero. Against edge bounds alone, the full optimization saved a further
-41–84 µs on the Release deck. Both Lean deck intervals overlapped zero.
-Revisit shared determinant arithmetic if profiling a crossing-heavy consumer
-shows certification dominates its refresh.
+The deck's p95 improved in all four comparisons, from 919–1,038 to 866–925 µs.
+One Release offset run's paired 95% bootstrap interval included zero. Against
+edge bounds alone, the full optimization saved a further 41–84 µs on the Release
+deck. Both Lean deck intervals overlapped zero. Revisit shared determinant
+arithmetic if profiling a crossing-heavy consumer shows certification dominates
+its refresh.
 
-**Manifold controls.** A unit rectangle at (1,0,1) clips the radius-two hex.
-In two fresh processes per build and variant, 512 warmups and 33 batches of
-64 calls gave p50 of 4.90–5.20 → 4.27–4.86 µs in Release and 4.78–4.95 →
-3.70–3.80 µs in Lean. The centered unit rectangle fell from 3.08–3.18 to
-1.69–1.76 µs. The rectangular control stayed around 0.50 µs. All warmed
-manifold queries allocated 0 B. Isolated p95 varied between processes.
+**Manifold controls.** A unit rectangle at (1,0,1) clips the radius-two hex. In
+two fresh processes per build and variant, 512 warmups and 33 batches of 64
+calls gave p50 of 4.90–5.20 → 4.27–4.86 µs in Release and 4.78–4.95 → 3.70–3.80
+µs in Lean. The centered unit rectangle fell from 3.08–3.18 to 1.69–1.76 µs. The
+rectangular control stayed around 0.50 µs. All warmed manifold queries allocated
+0 B. Isolated p95 varied between processes.
 
-An independent integer separating-axis oracle checked 40,000 seeded prism
-pairs (seed 9129), then the same pairs stacked face-to-face. Baseline and
-candidate matched in both argument orders in Release and Lean, including
-ordered polygon vertices, contained witnesses, area and portal output.
-The stacked set included 3,051 usable portals. Targeted controls covered
-true tangency, the GF-Issue-023 sliver, narrow navigable strips and a
-600-million-radius hex. The [geometry regressions](../../tests/GridForge.Tests/Grids/GridCellGeometryTests.cs)
+An independent integer separating-axis oracle checked 40,000 seeded prism pairs
+(seed 9129), then the same pairs stacked face-to-face. Baseline and candidate
+matched in both argument orders in Release and Lean, including ordered polygon
+vertices, contained witnesses, area and portal output. The stacked set included
+3,051 usable portals. Targeted controls covered true tangency, the GF-Issue-023
+sliver, narrow navigable strips and a 600-million-radius hex. The
+[geometry regressions](../../tests/GridForge.Tests/Grids/GridCellGeometryTests.cs)
 also check the canonical six vertices of a contained pointy hex at opposite
 coordinate limits in both orders.
 
-Release and ReleaseLean each passed all 1,652 GridForge tests with full
-reported line, branch and executable-method coverage and all 104 selected
-Trailblazer automatic-seam and flow-field tests against the local provider.
-The maintained benchmark completed all four rows with three measured samples
-each per build. For the clipped hex-to-rectangle row its means were 3.742 µs
-in Release and 3.330 µs in Lean.
+Release and ReleaseLean each passed all 1,652 GridForge tests with full reported
+line, branch and executable-method coverage and all 104 selected Trailblazer
+automatic-seam and flow-field tests against the local provider. The maintained
+benchmark completed all four rows with three measured samples each per build.
+For the clipped hex-to-rectangle row its means were 3.742 µs in Release and
+3.330 µs in Lean.
 
-Repeat the [mixed manifold benchmark](../../tests/GridForge.Benchmarks/Memory/MixedFootprintContactBenchmarks.cs)
+Repeat the
+[mixed manifold benchmark](../../tests/GridForge.Benchmarks/Memory/MixedFootprintContactBenchmarks.cs)
 for both argument orders and offsets with the following commands.
 
 ```powershell
@@ -99,77 +100,78 @@ foreach ($c in 'Release', 'ReleaseLean') {
 **Opened 2026-11-30. Closed locally 2026-12-01.** The original
 [`1c2631c` measurement](done/named-grids-and-priority-lookup-plan.md#gf-issue-023-and-bounded-contacts)
 showed that registering one distant grid with unrepresentable prisms raised a
-complete effective bridge query from 17 to 800 probes. The current baseline
-at `a8ee118` reproduced both counts. The same two physical faces cost 800
-probes even after all 128 intervening grid slots were vacated.
+complete effective bridge query from 17 to 800 probes. The current baseline at
+`a8ee118` reproduced both counts. The same two physical faces cost 800 probes
+even after all 128 intervening grid slots were vacated.
 
-Of the 800 probes, 263 checked potential pairs involving exceptional grids,
-528 checked masks at four endpoints and nine traversed the resident contacts.
-Using existing incident rows plus the compact exceptional-slot list for masks
-alone reduced the cost to 284 probes. That isolated pair discovery as the
-remaining cost. The final cursor walks the existing exact-envelope BVH by
-parent and child links and compares each pair of exceptional grids once. A
-full query that proves all exceptional envelopes disjoint needs just three
-preflight, eight mask and nine resident probes for the distant fixture. Keyed
-queries still check for third-grid masks at the other end of a seam. There is
-no additional registration index.
+Of the 800 probes, 263 checked potential pairs involving exceptional grids, 528
+checked masks at four endpoints and nine traversed the resident contacts. Using
+existing incident rows plus the compact exceptional-slot list for masks alone
+reduced the cost to 284 probes. That isolated pair discovery as the remaining
+cost. The final cursor walks the existing exact-envelope BVH by parent and child
+links and compares each pair of exceptional grids once. A full query that proves
+all exceptional envelopes disjoint needs just three preflight, eight mask and
+nine resident probes for the distant fixture. Keyed queries still check for
+third-grid masks at the other end of a seam. There is no additional registration
+index.
 
 **Windows local develop comparison.** The dense bank spans X = 0..2 and the
-higher-priority bridge occupies X = 1. Add ordinary unit grids at
-X = 100 + 4i for i = 0..127. The exceptional singleton uses a rectangular
-metric three raw units wide. Test it at X = 900 (outside the tree root),
-X = 102 (between leaves inside the root) and X = 1 (potential contact).
-For the vacancy control, remove the 128 ordinary grids after adding the
-exception. The eight-exception control starts at X = 900 with spacing 16.
+higher-priority bridge occupies X = 1. Add ordinary unit grids at X = 100 + 4i
+for i = 0..127. The exceptional singleton uses a rectangular metric three raw
+units wide. Test it at X = 900 (outside the tree root), X = 102 (between leaves
+inside the root) and X = 1 (potential contact). For the vacancy control, remove
+the 128 ordinary grids after adding the exception. The eight-exception control
+starts at X = 900 with spacing 16.
 
-The table gives ranges of process p50 and p95 in µs per complete query.
-Each assembly ran in two processes per Release variant on an i7-9700K,
-.NET 10.0.10, SDK 10.0.302, with tiered compilation disabled and run order
-reversed. Each query used a 16-probe budget and four output slots, warmed
-256 times and measured 33 batches of 64. One-probe, one-output runs checked
-ordered contact fingerprints, charged work and terminal status separately.
-All 28 combinations matched baseline outputs and allocated 0 B after warmup.
+The table gives ranges of process p50 and p95 in µs per complete query. Each
+assembly ran in two processes per Release variant on an i7-9700K, .NET 10.0.10,
+SDK 10.0.302, with tiered compilation disabled and run order reversed. Each
+query used a 16-probe budget and four output slots, warmed 256 times and
+measured 33 batches of 64. One-probe, one-output runs checked ordered contact
+fingerprints, charged work and terminal status separately. All 28 combinations
+matched baseline outputs and allocated 0 B after warmup.
 
-| Layout and query | Probes before → after | p50 before → after (µs) | p95 before → after (µs) |
-| --- | ---: | ---: | ---: |
-| Ordinary control, full | 17 → 17 | 2.75–2.90 → 2.73–2.82 | 3.42–4.39 → 2.85–2.94 |
-| Distant exception, full | 800 → 20 | 33.54–36.89 → 2.83–2.96 | 37.71–48.13 → 2.95–4.11 |
-| Distant exception, bridge key | 669 → 23 | 18.73–19.22 → 3.05–3.15 | 21.31–25.27 → 3.12–4.19 |
-| Distant exception, exceptional key | 265 → 5 | 16.57–19.51 → 0.20–0.21 | 19.25–29.64 → 0.21–0.42 |
-| Vacated slots, full | 800 → 20 | 12.42–12.52 → 2.77–2.90 | 13.33–18.43 → 2.91–5.07 |
-| Inside the root, full | 800 → 74 | 33.65–36.60 → 4.10–4.43 | 41.16–43.88 → 4.80–6.85 |
-| Nearby exception, full (unsupported) | 132 → 9 | 1.69–1.79 → 0.29–0.30 | 2.62–3.80 → 0.29–0.31 |
-| Sparse hole over the bridge, full (no contacts) | 816 → 34 | 37.79–42.28 → 6.64–6.91 | 44.50–55.04 → 8.71–10.67 |
-| Eight exceptional grids, full | 1808 → 62 | 148.47–170.39 → 3.94–4.04 | 152.31–179.89 → 4.27–5.99 |
+| Layout and query                                | Probes before → after |   p50 before → after (µs) |   p95 before → after (µs) |
+| ----------------------------------------------- | --------------------: | ------------------------: | ------------------------: |
+| Ordinary control, full                          |               17 → 17 |     2.75–2.90 → 2.73–2.82 |     3.42–4.39 → 2.85–2.94 |
+| Distant exception, full                         |              800 → 20 |   33.54–36.89 → 2.83–2.96 |   37.71–48.13 → 2.95–4.11 |
+| Distant exception, bridge key                   |              669 → 23 |   18.73–19.22 → 3.05–3.15 |   21.31–25.27 → 3.12–4.19 |
+| Distant exception, exceptional key              |               265 → 5 |   16.57–19.51 → 0.20–0.21 |   19.25–29.64 → 0.21–0.42 |
+| Vacated slots, full                             |              800 → 20 |   12.42–12.52 → 2.77–2.90 |   13.33–18.43 → 2.91–5.07 |
+| Inside the root, full                           |              800 → 74 |   33.65–36.60 → 4.10–4.43 |   41.16–43.88 → 4.80–6.85 |
+| Nearby exception, full (unsupported)            |               132 → 9 |     1.69–1.79 → 0.29–0.30 |     2.62–3.80 → 0.29–0.31 |
+| Sparse hole over the bridge, full (no contacts) |              816 → 34 |   37.79–42.28 → 6.64–6.91 |  44.50–55.04 → 8.71–10.67 |
+| Eight exceptional grids, full                   |             1808 → 62 | 148.47–170.39 → 3.94–4.04 | 152.31–179.89 → 4.27–5.99 |
 
 **Lifecycle and retained memory.** With 128 intervening grids, adding the
 distant exception took 1.01–1.09 µs at p50 before and 0.97–1.04 µs after.
-Removal took 0.86–0.90 µs before and 0.86–0.89 µs after. Both builds used
-224 B per registration and 128 B per removal. Each process measured 33
-batches of eight register/remove cycles after 32 warmups. A fresh world
-allocated 9,576 B. Resident and effective cursors allocated 1,016 B and
-1,296 B respectively in both builds, preserving Trailblazer's 280 B
-difference. Across 48 live worlds, retained-heap checks after add and remove
-showed no increase. One distant-exception sample was lower after forced GC.
+Removal took 0.86–0.90 µs before and 0.86–0.89 µs after. Both builds used 224 B
+per registration and 128 B per removal. Each process measured 33 batches of
+eight register/remove cycles after 32 warmups. A fresh world allocated 9,576 B.
+Resident and effective cursors allocated 1,016 B and 1,296 B respectively in
+both builds, preserving Trailblazer's 280 B difference. Across 48 live worlds,
+retained-heap checks after add and remove showed no increase. One
+distant-exception sample was lower after forced GC.
 
-The remaining work depends on tree shape and the number of exceptional
-grids. A gap inside the root visits more nodes than a distant root miss.
-Many exceptional grids can require a quadratic number of conservative peer
-comparisons for a full query. Revisit registration-time indexing if a real
-workload spends material time on those pairs. Direct visibility for a
-representable interior cell of an unindexed grid still checks slots within
-the caller's budget. The [regressions](../../tests/GridForge.Tests/Grids/GridEffectiveBoundaryContactCursorTests.cs)
+The remaining work depends on tree shape and the number of exceptional grids. A
+gap inside the root visits more nodes than a distant root miss. Many exceptional
+grids can require a quadratic number of conservative peer comparisons for a full
+query. Revisit registration-time indexing if a real workload spends material
+time on those pairs. Direct visibility for a representable interior cell of an
+unindexed grid still checks slots within the caller's budget. The
+[regressions](../../tests/GridForge.Tests/Grids/GridEffectiveBoundaryContactCursorTests.cs)
 cover that case, closed tangency, sparse masks, slot reuse and stale runs.
 
-Release and ReleaseLean each passed all 1,650 GridForge tests with full
-reported line, branch and executable-method coverage. Trailblazer's 93
-automatic-seam tests passed against each rebuilt GridForge assembly.
-The maintained benchmark completed all four rows with three samples each per
-variant. With the exceptional grid present, the effective-query mean was
-2.415 µs in Release and 2.396 µs in Lean. These in-process ShortRun means
-are separate from the paired baseline comparison above.
+Release and ReleaseLean each passed all 1,650 GridForge tests with full reported
+line, branch and executable-method coverage. Trailblazer's 93 automatic-seam
+tests passed against each rebuilt GridForge assembly. The maintained benchmark
+completed all four rows with three samples each per variant. With the
+exceptional grid present, the effective-query mean was 2.415 µs in Release and
+2.396 µs in Lean. These in-process ShortRun means are separate from the paired
+baseline comparison above.
 
-To repeat the [maintained bridge benchmark](../../tests/GridForge.Benchmarks/Memory/BoundedBoundaryContactBenchmarks.cs)
+To repeat the
+[maintained bridge benchmark](../../tests/GridForge.Benchmarks/Memory/BoundedBoundaryContactBenchmarks.cs)
 in both local-stack configurations:
 
 ```powershell
@@ -181,27 +183,28 @@ foreach ($c in 'Release', 'ReleaseLean') {
 
 ### GF-Benchmark-014 — Rectangular walker scratch allocation
 
-On 2026-11-29 the [version 1 walker](../../src/GridForge/Generation/RectangularWalker.cs)
-at `f9d380e` allocated 11,472 B to generate the two 96-cell floors in the
+On 2026-11-29 the
+[version 1 walker](../../src/GridForge/Generation/RectangularWalker.cs) at
+`f9d380e` allocated 11,472 B to generate the two 96-cell floors in the
 [shared-exit fixture](done/deterministic-procedural-grid-generation-plan.md#cost-on-the-shared-exit-fixture).
-Only 3,120 B remained in the two caller-owned arrays. That implementation
-grew a hash set, copied the unique cells and sorted the result.
+Only 3,120 B remained in the two caller-owned arrays. That implementation grew a
+hash set, copied the unique cells and sorted the result.
 
-The candidate used one stack bit per local address for domains up to 1,024
-cells (128 B maximum), then emitted set bits in X/Z order. Larger domains kept
-the sparse hash path. Windows local LSF net10.0 runs used seed 42, adjacent
-sectors 100,000,000 and 100,000,001, 32×32 domains, start (16,0,16), and
-4,096 moves per side. The disposable runner used `Bench.dll time Baseline`
-and `Bench.dll time Bitmap` in each family, three processes per row, five
-warmups and eleven measured pairs per process. The lifecycle included sparse
+The candidate used one stack bit per local address for domains up to 1,024 cells
+(128 B maximum), then emitted set bits in X/Z order. Larger domains kept the
+sparse hash path. Windows local LSF net10.0 runs used seed 42, adjacent sectors
+100,000,000 and 100,000,001, 32×32 domains, start (16,0,16), and 4,096 moves per
+side. The disposable runner used `Bench.dll time Baseline` and
+`Bench.dll time Bitmap` in each family, three processes per row, five warmups
+and eleven measured pairs per process. The lifecycle included sparse
 registration, lookup of all 192 cells, seam verification, removal and disposal.
 
-| Per pair | Release baseline → bitmap | ReleaseLean baseline → bitmap |
-| --- | ---: | ---: |
-| Generation p95 (µs) | 23.4 → 6.9 | 23.2 → 8.0 |
-| Full lifecycle p50 (µs) | 165.0 → 145.9 | 164.2 → 152.8 |
-| Full lifecycle p95 (µs) | 239.3 → 185.2 | 211.5 → 217.4 |
-| Full lifecycle allocated (B) | 112,008 → 103,656 | 112,008 → 103,656 |
+| Per pair                     | Release baseline → bitmap | ReleaseLean baseline → bitmap |
+| ---------------------------- | ------------------------: | ----------------------------: |
+| Generation p95 (µs)          |                23.4 → 6.9 |                    23.2 → 8.0 |
+| Full lifecycle p50 (µs)      |             165.0 → 145.9 |                 164.2 → 152.8 |
+| Full lifecycle p95 (µs)      |             239.3 → 185.2 |                 211.5 → 217.4 |
+| Full lifecycle allocated (B) |         112,008 → 103,656 |             112,008 → 103,656 |
 
 Generation allocated only the 3,120 B output in both bitmap runs. Each family
 also compared the bitmap with v1 on 4,096 inputs covering budgets, exit flags,
@@ -210,18 +213,17 @@ fill targets, strips, and both sides of the size cutoff.
 One large-domain failure exposed a different source of scratch growth.
 `Generate(42, 0, 65536, 1, new VoxelIndex(0,0,0), 65536, 65534, WalkerExits.East, ...)`
 allocated 4,194,504 B before returning an empty floor. The mandatory corridor
-alone requires 65,535 moves. The public `steps` result counts attempted
-moves.
+alone requires 65,535 moves. The public `steps` result counts attempted moves.
 
 **Small-region result.** The production bitmap uses 3,120 B of managed
 allocation per shared-exit pair, all in the two output arrays. The
 [implementation measurements and replay controls](done/procedural-grid-generation-hardening-plan.md#1-reduce-scratch-allocation-for-small-rectangular-regions)
 cover both sides of the cutoff and the complete sparse-world lifecycle.
 
-**Large-region result.** The same one-short strip now uses zero managed
-bytes and still makes 65,534 attempts. With one additional move it returns
-all 65,536 cells. A 256×256 region with no exits also uses zero managed
-bytes when its fill and budget prove that its random walk must exhaust.
+**Large-region result.** The same one-short strip now uses zero managed bytes
+and still makes 65,534 attempts. With one additional move it returns all 65,536
+cells. A 256×256 region with no exits also uses zero managed bytes when its fill
+and budget prove that its random walk must exhaust.
 [Phase 2 measurements](done/procedural-grid-generation-hardening-plan.md#2-decide-how-to-report-predictable-exhaustion)
 cover the successful and exhausted paths in both package families.
 
@@ -230,10 +232,11 @@ cover the successful and exhausted paths in both package families.
 measures what happens when the world registers those arrays, including the
 private copies required to keep caller-owned input independent of the world.
 
-**Hex follow-up.** The [Phase 4 measurements](done/procedural-grid-generation-hardening-plan.md#4-prove-a-planar-hexwalker-and-independently-generated-exits)
-exercise the same storage cutoff with six-direction traversal. Two 96-cell
-hex floors used 3,120 B on 32×32 domains and 11,472 B on 41×25 domains.
-The rectangular pair retained its 99,368 B full-lifecycle allocation.
+**Hex follow-up.** The
+[Phase 4 measurements](done/procedural-grid-generation-hardening-plan.md#4-prove-a-planar-hexwalker-and-independently-generated-exits)
+exercise the same storage cutoff with six-direction traversal. Two 96-cell hex
+floors used 3,120 B on 32×32 domains and 11,472 B on 41×25 domains. The
+rectangular pair retained its 99,368 B full-lifecycle allocation.
 
 ### GF-Benchmark-013 — Repeated typed voxel partition lookup
 

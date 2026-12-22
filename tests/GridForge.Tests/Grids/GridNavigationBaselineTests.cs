@@ -349,7 +349,8 @@ public sealed class GridNavigationBaselineTests
                     world.ExecuteNavigationMaintenanceSnapshot(() => snapshotSequence = world.ChangeSequence);
             });
             enteredOrReturned.Set();
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         successor.Start();
 
         // A catch filter runs before the publisher's stack unwinds. Keep it there

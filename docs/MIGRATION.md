@@ -8,8 +8,8 @@ If you pin dependencies directly, update FixedMathSharp to 9.2.0 and both
 Chronicler stays at 2.0.1.
 
 Hosts that bundle DLLs should refresh GridForge and all three upstream
-assemblies together for the same profile and target framework, then rebuild
-the adapter. GridForge's public APIs and saved data formats are unchanged.
+assemblies together for the same profile and target framework, then rebuild the
+adapter. GridForge's public APIs and saved data formats are unchanged.
 
 ## Migrating from GridForge 11.0.0 to 12.0.0
 
@@ -56,8 +56,8 @@ draws.
 candidates in resident physical cells, including overlapping grids. See the
 [trace contract](site/guides/GridTracer-and-Coverage.md).
 
-Navigation sweeps report `InvalidOrUnrepresentableGeometry` when an endpoint
-is absent from the retained candidates. Sampled rectangular line traces throw
+Navigation sweeps report `InvalidOrUnrepresentableGeometry` when an endpoint is
+absent from the retained candidates. Sampled rectangular line traces throw
 `OverflowException` if the step count saturates. Discard caller-owned output
 from that failed trace because it can contain a prefix.
 

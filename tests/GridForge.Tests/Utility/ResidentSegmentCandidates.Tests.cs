@@ -213,8 +213,11 @@ public sealed class ResidentSegmentCandidatesTests
         VoxelIndex limit = new(4, 4, 4);
         var config = new GridConfiguration(Vector3d.Zero, HexCoordinateUtility.AxialToWorldOffset(limit, metrics),
             topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
-        var occupied = (from q in Enumerable.Range(0, 5) from y in Enumerable.Range(0, 5)
-                        from r in Enumerable.Range(0, 5) where y != 2 select new VoxelIndex(q, y, r)).ToArray();
+        var occupied = (from q in Enumerable.Range(0, 5)
+                        from y in Enumerable.Range(0, 5)
+                        from r in Enumerable.Range(0, 5)
+                        where y != 2
+                        select new VoxelIndex(q, y, r)).ToArray();
         Assert.True(world.TryAddGrid(config, occupied, out ushort id));
         VoxelGrid grid = world.ActiveGrids[id];
         Vector3d column = grid.GetWorldPosition(new VoxelIndex(2, 0, 2));

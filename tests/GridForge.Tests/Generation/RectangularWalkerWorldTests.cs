@@ -24,33 +24,33 @@ public class RectangularWalkerWorldTests
     public void IndependentSparseGrids_KeepTheirSharedRouteAcrossLoadOrderFrameAndReload(long westSector, int exitRow)
     {
         foreach (bool eastFirst in new[] { false, true })
-        foreach (int westX in new[] { 0, -32 })
-        {
-            using GridWorld world = new GridWorld();
-            VoxelGrid[] grids = new VoxelGrid[2];
-            VoxelIndex[][] floors = new VoxelIndex[2][];
-            foreach (int side in eastFirst ? new[] { 1, 0 } : new[] { 0, 1 })
-                Assert.Equal(WalkerStatus.Complete, GenerateAndRegister(world, westSector, westX, side,
-                    4096, out grids[side], out floors[side]));
+            foreach (int westX in new[] { 0, -32 })
+            {
+                using GridWorld world = new GridWorld();
+                VoxelGrid[] grids = new VoxelGrid[2];
+                VoxelIndex[][] floors = new VoxelIndex[2][];
+                foreach (int side in eastFirst ? new[] { 1, 0 } : new[] { 0, 1 })
+                    Assert.Equal(WalkerStatus.Complete, GenerateAndRegister(world, westSector, westX, side,
+                        4096, out grids[side], out floors[side]));
 
-            VerifyMaterializedRoute(world, grids[0], grids[1], exitRow);
-            Assert.True(grids[1].TryGetVoxel(Interior, out Voxel oldInterior));
-            WorldVoxelIndex oldHandle = oldInterior.WorldIndex;
-            Assert.True(world.TryRemoveGrid(grids[1].GridIndex));
-            Assert.False(world.TryGetVoxel(oldHandle, out _));
+                VerifyMaterializedRoute(world, grids[0], grids[1], exitRow);
+                Assert.True(grids[1].TryGetVoxel(Interior, out Voxel oldInterior));
+                WorldVoxelIndex oldHandle = oldInterior.WorldIndex;
+                Assert.True(world.TryRemoveGrid(grids[1].GridIndex));
+                Assert.False(world.TryGetVoxel(oldHandle, out _));
 
-            Assert.Equal(WalkerStatus.WorkLimitReached, GenerateAndRegister(world, westSector, westX, 1,
-                1, out VoxelGrid incomplete, out VoxelIndex[] prefix));
-            Assert.Null(incomplete);
-            Assert.Empty(prefix);
-            Assert.Same(grids[0], Assert.Single(world.ActiveGrids));
+                Assert.Equal(WalkerStatus.WorkLimitReached, GenerateAndRegister(world, westSector, westX, 1,
+                    1, out VoxelGrid incomplete, out VoxelIndex[] prefix));
+                Assert.Null(incomplete);
+                Assert.Empty(prefix);
+                Assert.Same(grids[0], Assert.Single(world.ActiveGrids));
 
-            Assert.Equal(WalkerStatus.Complete, GenerateAndRegister(world, westSector, westX, 1,
-                4096, out grids[1], out VoxelIndex[] reloaded));
-            Assert.Equal(floors[1], reloaded);
-            Assert.False(world.TryGetVoxel(oldHandle, out _));
-            VerifyMaterializedRoute(world, grids[0], grids[1], exitRow);
-        }
+                Assert.Equal(WalkerStatus.Complete, GenerateAndRegister(world, westSector, westX, 1,
+                    4096, out grids[1], out VoxelIndex[] reloaded));
+                Assert.Equal(floors[1], reloaded);
+                Assert.False(world.TryGetVoxel(oldHandle, out _));
+                VerifyMaterializedRoute(world, grids[0], grids[1], exitRow);
+            }
     }
 
     private static WalkerStatus GenerateAndRegister(GridWorld world, long westSector, int westX, int side,

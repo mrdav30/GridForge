@@ -519,7 +519,8 @@ public sealed class GridWorldTeardownExhaustionTests
                 Assert.True(world.TryRemoveGrid(grid.GridIndex));
                 world.ExecuteNavigationMaintenanceSnapshot(() => Assert.Equal(afterRemoval, world.ChangeSequence));
             });
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
 
         publisher.Start();
         if (!publisher.Join(TimeSpan.FromSeconds(5)))
@@ -568,7 +569,8 @@ public sealed class GridWorldTeardownExhaustionTests
         };
         Exception publisherFailure = null;
         Thread publisher = new Thread(() => publisherFailure = Record.Exception(() =>
-            GridWorldTestFactory.AddGrid(world, Vector3d.One, Vector3d.One))) { IsBackground = true };
+            GridWorldTestFactory.AddGrid(world, Vector3d.One, Vector3d.One)))
+        { IsBackground = true };
         bool tookOver = false;
         bool secondDetached = false;
         Assert.True(first.TryAddPartition(new OnRemovePartition(_ =>

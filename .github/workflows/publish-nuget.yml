@@ -14,8 +14,8 @@ concurrency:
 
 env:
   DOTNET_NOLOGO: true
-  UseLocalLsfStack: 'false'
-  DisableTransitiveProjectReferences: 'false'
+  UseLocalLsfStack: "false"
+  DisableTransitiveProjectReferences: "false"
   NUGET_OUTPUT: ${{ github.workspace }}/artifacts/nuget
   NUGET_SOURCE: https://api.nuget.org/v3/index.json
 

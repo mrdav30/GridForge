@@ -25,19 +25,19 @@ public class HexClosestCenterTests
             topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics), out ushort slot));
         VoxelGrid grid = world.ActiveGrids[slot];
         foreach (long x in new long[] { -99, -25, 0, 1, 9, 25, 39, 51, 83, 173 })
-        foreach (long z in new long[] { -52, -13, 0, 3, 12, 27, 53, 79, 163 })
-        {
-            Vector3d point = origin + new Vector3d(Fixed64.FromRaw(x), Fixed64.Zero, Fixed64.FromRaw(z));
-            Assert.True(grid.TryGetClosestVoxel(point, out Voxel actual));
-            BigInteger best = DistanceSquared(point, actual.WorldPosition);
-            for (int q = 0; q < grid.Width; q++)
-            for (int r = 0; r < grid.Length; r++)
+            foreach (long z in new long[] { -52, -13, 0, 3, 12, 27, 53, 79, 163 })
             {
-                Vector3d other = grid.GetWorldPosition(new VoxelIndex(q, 0, r));
-                Assert.True(best <= DistanceSquared(point, other),
-                    $"Query offset ({x}, {z}) returned {actual.Index} with a closer center at ({q}, 0, {r}).");
+                Vector3d point = origin + new Vector3d(Fixed64.FromRaw(x), Fixed64.Zero, Fixed64.FromRaw(z));
+                Assert.True(grid.TryGetClosestVoxel(point, out Voxel actual));
+                BigInteger best = DistanceSquared(point, actual.WorldPosition);
+                for (int q = 0; q < grid.Width; q++)
+                    for (int r = 0; r < grid.Length; r++)
+                    {
+                        Vector3d other = grid.GetWorldPosition(new VoxelIndex(q, 0, r));
+                        Assert.True(best <= DistanceSquared(point, other),
+                            $"Query offset ({x}, {z}) returned {actual.Index} with a closer center at ({q}, 0, {r}).");
+                    }
             }
-        }
     }
 
     private static BigInteger DistanceSquared(Vector3d point, Vector3d center)

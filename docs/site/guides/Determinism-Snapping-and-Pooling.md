@@ -56,29 +56,29 @@ On each rectangular axis and on the vertical layer axis of a hex grid,
 `GridConfiguration.TryNormalize` snaps the minimum down and the maximum up to
 exact multiples of the cell spacing. The snapped centers and their difference
 must fit `Fixed64`. The dimensions include both end centers, and the total
-address count must fit a positive `Int32` for dense and sparse grids alike.
-A small grid can sit far from zero even when its absolute cell number exceeds
+address count must fit a positive `Int32` for dense and sparse grids alike. A
+small grid can sit far from zero even when its absolute cell number exceeds
 `Int32`. Its local cell indices still start at zero.
 
-For example, X centers at −1,500,000,000 and +1,500,000,000 with width 128
-would need a center offset of 3,000,000,000. Normalization returns `false`
-and a default descriptor. `GridWorld.TryAddGrid` rejects it before allocating a
-slot or generation or publishing a change. Split a grid with this extent into
-smaller regions with representable spans. If correcting an existing layout,
-normalize its authored bounds again and rebuild derived keys and local indices.
+For example, X centers at −1,500,000,000 and +1,500,000,000 with width 128 would
+need a center offset of 3,000,000,000. Normalization returns `false` and a
+default descriptor. `GridWorld.TryAddGrid` rejects it before allocating a slot
+or generation or publishing a change. Split a grid with this extent into smaller
+regions with representable spans. If correcting an existing layout, normalize
+its authored bounds again and rebuild derived keys and local indices.
 
 Successful admission covers the center lattice. A unit cell centered at
 `Fixed64.MinValue` can resolve to a voxel while `TryGetCellPrism` returns
-`false` because the outer face lies beyond the numeric limit. Query padding
-and geometry operations also have their own arithmetic limits.
+`false` because the outer face lies beyond the numeric limit. Query padding and
+geometry operations also have their own arithmetic limits.
 
 ### Streaming beyond the range of one world
 
 A host can keep a large logical position as a signed sector key and a local
 coordinate, while GridForge, physics and navigation operate on the same small
-`GridWorld`. For example, a strip of 32-cell unit rectangular sectors uses
-local X in [0, 32). Choose a resident sector as the anchor. Subtract the
-anchor key before multiplying by the sector width:
+`GridWorld`. For example, a strip of 32-cell unit rectangular sectors uses local
+X in [0, 32). Choose a resident sector as the anchor. Subtract the anchor key
+before multiplying by the sector width:
 
 ```csharp
 // localX is already canonical. A failed conversion leaves this sector outside the chart.
@@ -89,19 +89,18 @@ if (!Fixed64.TryAdd((Fixed64)originX, localX, out Fixed64 chartX))
 
 At sector 100,000,000, local X = 31.75 is just 31.75 in its own chart. It is
 −0.25 in the next sector's chart. Use floor division when converting back so
-this negative coordinate recovers the original sector. Check the complete
-cell prism or query footprint at chart boundaries. Mixed cell metrics also
-need a translation that preserves every participating lattice.
+this negative coordinate recovers the original sector. Check the complete cell
+prism or query footprint at chart boundaries. Mixed cell metrics also need a
+translation that preserves every participating lattice.
 
-For a single actor following a known route, the current sector and the next
-one can share an active world. At an arrived waypoint in the shared sector,
-commit a stationary tick, prepare the next pair and its navigation maps, then
-bind the actor at the saved logical position. Admit the next route before
-retiring the outgoing world. Treat the new controller's initial occupancy
-notification as a binding event when processing gameplay triggers. Update the
-camera and presentation objects to the same anchor. Save sector keys and
-local indices, and reacquire voxel handles, partitions and guides in the new
-world.
+For a single actor following a known route, the current sector and the next one
+can share an active world. At an arrived waypoint in the shared sector, commit a
+stationary tick, prepare the next pair and its navigation maps, then bind the
+actor at the saved logical position. Admit the next route before retiring the
+outgoing world. Treat the new controller's initial occupancy notification as a
+binding event when processing gameplay triggers. Update the camera and
+presentation objects to the same anchor. Save sector keys and local indices, and
+reacquire voxel handles, partitions and guides in the new world.
 
 Logical sector ownership alone does not establish walkability. Between two
 facing rectangular voxel centers, point lookup can miss while a collider
@@ -124,15 +123,15 @@ applying its existing outward ceiling/tolerance rule. Authored corners therefore
 preserve their address dimensions when normalized repeatedly.
 
 `TryNormalize` checks the horizontal basis, the displacement between authored
-corners, the axial and cube range, and the offset and translated position of
-the normalized far corner. The same checks apply to both orientations and to
-dense and sparse grids. An 800,000,000-unit radius, for example, fails because
-the intermediate tripled radius exceeds `Fixed64`, even for a singleton.
-A failure returns a default descriptor and registration leaves the world
-untouched. Use a smaller metric or a smaller region with representable
-intermediates. Rebuild derived dimensions and configuration keys from the
-authored input when migrating. Positive radii as small as one raw unit remain
-eligible. Exact prism queries can have stricter requirements.
+corners, the axial and cube range, and the offset and translated position of the
+normalized far corner. The same checks apply to both orientations and to dense
+and sparse grids. An 800,000,000-unit radius, for example, fails because the
+intermediate tripled radius exceeds `Fixed64`, even for a singleton. A failure
+returns a default descriptor and registration leaves the world untouched. Use a
+smaller metric or a smaller region with representable intermediates. Rebuild
+derived dimensions and configuration keys from the authored input when
+migrating. Positive radii as small as one raw unit remain eligible. Exact prism
+queries can have stricter requirements.
 
 ## Runtime Generations Validate Reuse
 
@@ -180,13 +179,13 @@ durable across processes, or authoritative ordering inputs. Persist host-owned
 content identity such as `IVoxelOccupant.GlobalId`, then resolve fresh runtime
 handles when rebuilding a world.
 
-World, grid, obstacle and occupant generation issuers reject exhausted
-positive 64-bit identity space before reusing a value. Ordinary reset retains
-the world's grid-generation high-water mark. The 32-bit revisions have a
-different lifetime. `GridWorld.Version` wraps through zero, and a live
-`VoxelGrid.Version` wraps to one. Explicit `IncrementGridVersion` calls can
-repeat a revision without advancing the committed sequence. Hosts that retain
-proofs across mutations should use the owning generation and the relevant
+World, grid, obstacle and occupant generation issuers reject exhausted positive
+64-bit identity space before reusing a value. Ordinary reset retains the world's
+grid-generation high-water mark. The 32-bit revisions have a different lifetime.
+`GridWorld.Version` wraps through zero, and a live `VoxelGrid.Version` wraps to
+one. Explicit `IncrementGridVersion` calls can repeat a revision without
+advancing the committed sequence. Hosts that retain proofs across mutations
+should use the owning generation and the relevant
 [committed change contract](World-Changes-and-Composition.md).
 
 ## Pooling Is A First-Class Constraint
