@@ -55,7 +55,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: mrdav30/SwiftCollections
-          ref: 091ef1ee79b434c1be704c4ae38adef5c14044f4
+          ref: 1ea7caf57ebc9fe3832789fe402c6e7d896af813
           path: SwiftCollections
           persist-credentials: false
 
