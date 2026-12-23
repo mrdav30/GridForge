@@ -5,7 +5,7 @@ concerns outside active feature work.
 
 ## Intake
 
-- Assign the next stable ID, `GF-Benchmark-017`. Check Git history before
+- Assign the next stable ID, `GF-Benchmark-018`. Check Git history before
   advancing the counter and retain IDs after closure or promotion.
 - Cite a benchmark, allocation guard, profile, or repeatable run. Record the
   revision, configuration, workload and command, expected and measured values,
@@ -25,6 +25,7 @@ Highest priority first. No active signals.
 
 | Signal                                                                                                          | Priority | Outcome                                                                                                                                     | Evidence                                                                                                                                     |
 | --------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="gf-benchmark-017--planar-body-sweep-cost"></a>GF-Benchmark-017                                           | Medium   | Closed locally. Exact bounds reduced a rectangular single-cell step from 65.55 to 2.31 µs.                                                  | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-017--planar-body-sweep-cost)                                           |
 | <a id="gf-benchmark-016--cost-of-certified-mixed-topology-contact-witnesses"></a>GF-Benchmark-016               | Medium   | Closed locally. An 18-portal streamed refresh saved 46–66 µs on this host.                                                                  | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-016--cost-of-certified-mixed-topology-contact-witnesses)               |
 | <a id="gf-benchmark-015--one-unrepresentable-grid-expands-bounded-contact-discovery"></a>GF-Benchmark-015       | High     | Closed locally. The full bridge query fell from 800 to 20 probes using the existing spatial index.                                          | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-015--one-unrepresentable-grid-expands-bounded-contact-discovery)       |
 | <a id="gf-benchmark-014--rectangular-walker-scratch-allocation"></a>GF-Benchmark-014                            | Medium   | Closed locally. Bounded small-region scratch and allocation-free attempts on provably impossible sparse walks.                              | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-014--rectangular-walker-scratch-allocation)                            |

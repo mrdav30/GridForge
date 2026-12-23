@@ -3,6 +3,59 @@
 Detailed workloads, commands and results for the
 [benchmark backlog](benchmark-signal-hardening-backlog.md).
 
+### GF-Benchmark-017 — Planar body sweep cost
+
+**Closed locally 2026-12-23.** Trailblazer `TRB-Benchmark-038` traced most of a
+warm top-down guided step to strict capsule tests, especially those against
+missing neighbors during union closure. Reuse the outward sweep bounds for real
+and virtual prisms. Reject separation or tangency. On a rectangle, strict
+overlap on the remaining axis suffices when the center stays inside one slab.
+Closed contact includes a contained center. Keep the exact predicates for
+ambiguous cases, including corners.
+
+#### Repeat the trace
+
+For the single-cell step, nine-cell circle and three-cell capsule run
+
+```powershell
+$env:UseLocalLsfStack = 'true'
+dotnet run -c Release --project tests/GridForge.Benchmarks -- all --filter '*GridPlanarNavigationBodyTraceBenchmarks*'
+```
+
+The following medians are ns per trace from a separate paired probe. Build
+Trailblazer `01cde272`'s pinned graph (GridForge `6ac3d326`, FixedMathSharp
+`d261756f`, SwiftCollections `bf4613b9`, Chronicler `0f0b7e44`) with and without
+the geometry edits. Use Windows x64, i7-9700K, .NET 10.0.16 Release, tiering
+off. Reverse process order for the second pair. Warm 256 calls and time four
+batches of 256 per case. Call `TracePlanarNavigationBodyInto` with one explicit
+layer, a 64-address buffer and the middle cell at both ends. Use X,Z bounds −10
+to 10, Y = 0, unit rectangles or unit-radius hexes. Start at the cell center.
+
+| Sweep                                |       Rectangular |        Pointy hex |         Flat hex |
+| ------------------------------------ | ----------------: | ----------------: | ---------------: |
+| Radius ¼, move right ⅛               |    65,554 → 2,312 |    76,746 → 3,537 |   71,958 → 3,544 |
+| Stationary circle, radius 1          |  276,764 → 32,487 |  266,712 → 52,882 | 272,882 → 52,220 |
+| Stationary capsule, axis 1, radius ¼ |   164,529 → 6,226 | 173,081 → 100,207 |   98,741 → 3,724 |
+| Stationary circle, radius ⅗          | 230,646 → 139,006 | 155,983 → 101,030 | 168,621 → 97,568 |
+| Radius ¼, move (⅜, ⅜)                |  173,404 → 11,233 |  112,797 → 52,948 | 109,487 → 54,391 |
+
+Separation checks alone brought the rectangular step to 3,634 ns. All 15 cases
+preserved work counts and ordered evidence checksums with 0 B warm. At 64
+actors, Trailblazer's straight guided frame went from 6.11 to 0.52 ms. Reopen if
+the representative step loses that benefit, or if exact corner tests dominate a
+measured consumer workload.
+
+As a separate check, compare `36e9500` and the patch with that revision's
+sibling pins. Use the same three grids and .NET 10 `Random(138)` per grid. For
+1,200 cases per grid, offset each endpoint coordinate independently by −5 to 5
+eighths plus −1 to 1 raw units. Hold still every eleventh case. For the axis,
+cycle through 0, one raw unit, ½, ½ plus one raw unit, 1 minus one raw unit
+and 1. Every six cases change radius among one raw unit, ¼ and its two raw
+neighbors, ½ and 1. Alternate explicit and effective layers and run both
+directions. All 7,200 traces matched on status, work, address and cell counts,
+ordered indices, roles and presence. Of these, 4,648 completed and 2,552
+rejected invalid or unrepresentable geometry.
+
 ### GF-Benchmark-016 — Cost of certified mixed-topology contact witnesses
 
 **Opened 2026-11-30. Closed locally 2026-12-01.** Certifying mixed crossings

@@ -90,6 +90,53 @@ public sealed partial class GridPlanarNavigationBodyTraceTests
         Assert.Contains(_results, cell => cell.Cell.VoxelIndex == target);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SweptCircle_TangentToSparseCellStillChargesItAndHalfRawOverlapRequiresIt(bool reverse)
+    {
+        var grid = Add(Vector3d.Zero, Vector3d.Forward, new[] { default(VoxelIndex) });
+        var origin = Address(grid, default);
+        var tangent = new Vector2d(Fixed64.Quarter, Fixed64.Quarter);
+        var start = reverse ? tangent : Vector2d.Zero;
+        var end = reverse ? Vector2d.Zero : tangent;
+
+        var report = Trace(grid, default, default, start, end, Fixed64.Zero, Fixed64.Quarter);
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, report.Status);
+        Assert.Equal(origin, Assert.Single(_results).Cell);
+        Assert.Equal(2, report.AddressCandidateCount);
+        Assert.Equal(3, report.CandidateWorkCount);
+
+        // Extending the upright axis by one raw unit reaches half a raw unit past the edge.
+        report = Trace(grid, default, default, start, end, Fixed64.MinIncrement, Fixed64.Quarter);
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, report.Status);
+        Assert.Equal(3, report.CandidateWorkCount);
+        var missing = Assert.Single(_results, cell => !cell.IsPhysicallyPresent);
+        Assert.Equal(new VoxelIndex(0, 0, 1), missing.Cell.VoxelIndex);
+        Assert.Equal(GridNavigationBodyTraceCellRole.RequiredCoverage, missing.Role);
+        AssertScratchEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EffectiveCircle_CannotSweepOneRawUnitBeyondTheWorld(bool reverse)
+    {
+        var grid = Add(Vector3d.Zero, Vector3d.Zero);
+        var origin = Address(grid, default);
+        GridNavigationBodyTraceReport Sweep(Vector2d edge) => GridTracer.TraceEffectivePlanarNavigationBodyInto(
+            _world, Fixed64.Zero, origin, origin, reverse ? edge : Vector2d.Zero, reverse ? Vector2d.Zero : edge,
+            Fixed64.Zero, Fixed64.Quarter, _results, _scratch, 1, 1, 1, 2);
+
+        var tangent = Vector2d.Right * Fixed64.Quarter;
+        Assert.Equal(GridNavigationBodyTraceStatus.Complete, Sweep(tangent).Status);
+        Assert.Equal(origin, Assert.Single(_results).Cell);
+        Assert.Equal(GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry,
+            Sweep(tangent + Vector2d.Right * Fixed64.MinIncrement).Status);
+        Assert.Empty(_results);
+        AssertScratchEmpty();
+    }
+
     [Fact]
     public void RoundedCorner_DoesNotClaimBoundingBoxOnlyCells()
     {

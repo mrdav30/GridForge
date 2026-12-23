@@ -197,7 +197,7 @@ public static partial class GridTracer
                     return FailNavigationBodyTrace(results, invalid, gridCount, addressCount, default);
                 GridCoveredAddressRunStamp stamp = SnapshotNavigationBodyCandidates(world, scratch.AddressCandidates);
                 GridNavigationBodyTraceStatus unionStatus = ClosePlanarBodyUnion(sourceGrid, sourceCandidate, targetCandidate,
-                    startCenter, endCenter, axisLength, radius, scratch);
+                    startCenter, endCenter, axisLength, radius, queryMin, queryMax, scratch);
                 if (unionStatus != GridNavigationBodyTraceStatus.Complete)
                     return FailNavigationBodyTrace(results, unionStatus, gridCount, addressCount, default);
                 return WriteNavigationBodyEvidence(world, sourceGrid, source.VoxelIndex, targetGrid, target.VoxelIndex,
@@ -250,7 +250,7 @@ public static partial class GridTracer
                     VoxelIndex index = new VoxelIndex(x, layer, z);
                     if (!TryCreatePlanarProofPrism(grid.Topology, grid.GetWorldPosition(index), out GridCellPrism prism))
                         return GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry;
-                    bool overlaps = HasStrictPlanarBodyOverlap(prism, startCenter, endCenter, axisLength, radius);
+                    bool overlaps = HasStrictPlanarBodyOverlap(prism, startCenter, endCenter, axisLength, radius, queryMin, queryMax);
                     bool isClosure = IsNavigationClosurePrism(prism, closure, closure.Length);
                     if (!compatible && (overlaps || isClosure
                         || MasksPlanarEndpoint(prism, sourcePrism, startCenter, axisLength, radius)

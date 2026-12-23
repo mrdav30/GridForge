@@ -13,6 +13,7 @@ namespace GridForge.Benchmarks;
 [MemoryDiagnoser]
 public class GridPlanarNavigationBodyTraceBenchmarks
 {
+    private static readonly Vector2d Step = Vector2d.Right * Fixed64.FromFraction(1, 8);
     private GridWorld _world;
     private WorldVoxelIndex _center;
     private GridPlanarLayer[] _layers;
@@ -30,6 +31,7 @@ public class GridPlanarNavigationBodyTraceBenchmarks
         _layers = new[] { new GridPlanarLayer(new GridCoveredAddressGeneration(grid.Configuration.ToGridKey(), index, grid.SpawnToken, grid.LastChangeSequence), 0) };
         _results = new SwiftList<GridNavigationBodyTraceCell>(16);
         _scratch = new GridNavigationBodyTraceScratch(1, 16);
+        Validate(Trace(Fixed64.Zero, Fixed64.Quarter, Step), expectedCells: 1, expectedAddresses: 1);
         GridNavigationBodyTraceReport circle = Trace(Fixed64.Zero, Fixed64.One);
         Validate(circle, expectedCells: 9, expectedAddresses: 9);
         GridNavigationBodyTraceReport capsule = Trace(Fixed64.One, Fixed64.FromFraction(1, 4));
@@ -38,6 +40,10 @@ public class GridPlanarNavigationBodyTraceBenchmarks
 
     [GlobalCleanup]
     public void Cleanup() => BenchmarkEnvironment.ResetWorld();
+
+    [Benchmark]
+    [BenchmarkCategory("Memory", "GridTracerCoverage", "PlanarNavigationBody")]
+    public long SingleCellCircleStep() => SemanticCounter(Trace(Fixed64.Zero, Fixed64.Quarter, Step));
 
     [Benchmark]
     [BenchmarkCategory("Memory", "GridTracerCoverage", "PlanarNavigationBody")]
@@ -54,9 +60,9 @@ public class GridPlanarNavigationBodyTraceBenchmarks
         | ((long)report.CellCount << 8)
         | report.CandidateWorkCount;
 
-    private GridNavigationBodyTraceReport Trace(Fixed64 axis, Fixed64 radius) =>
+    private GridNavigationBodyTraceReport Trace(Fixed64 axis, Fixed64 radius, Vector2d end = default) =>
         GridTracer.TracePlanarNavigationBodyInto(_world, _layers, Fixed64.Zero, _center, _center,
-            Vector2d.Zero, Vector2d.Zero, axis, radius, _results, _scratch, 1, 9, 9, 10);
+            Vector2d.Zero, end, axis, radius, _results, _scratch, 1, 9, 9, 10);
 
     private void Validate(GridNavigationBodyTraceReport report, int expectedCells, int expectedAddresses)
     {

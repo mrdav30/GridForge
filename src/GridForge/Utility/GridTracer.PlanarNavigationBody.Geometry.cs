@@ -102,6 +102,9 @@ public static partial class GridTracer
 
     private static bool HasClosedPlanarBodyContact(in GridCellPrism prism, Vector2d center, Fixed64 axis, Fixed64 radius)
     {
+        if (prism.Contains(new Vector3d(center.X, Fixed64.Zero, center.Y)))
+            return true;
+
         Span<Vector2d> offsets = stackalloc Vector2d[6];
         Vector2d origin = prism.Center.ToVector2d();
         for (int i = 0; i < prism.FootprintVertexCount; i++)
@@ -110,14 +113,33 @@ public static partial class GridTracer
             origin, offsets[..prism.FootprintVertexCount]);
     }
 
-    private static bool HasStrictPlanarBodyOverlap(in GridCellPrism prism, Vector2d start, Vector2d end, Fixed64 axis, Fixed64 radius)
+    private static bool HasStrictPlanarBodyOverlap(in GridCellPrism prism, Vector2d start, Vector2d end,
+        Fixed64 axis, Fixed64 radius, Vector2d queryMin, Vector2d queryMax)
     {
+        // The sweep bounds round outward even for an odd raw axis. A shared
+        // boundary cannot give strict overlap. Closed endpoint tests stay separate.
+        var bounds = prism.GetAabb();
+        if (queryMax.X <= bounds.Min.X || queryMin.X >= bounds.Max.X
+            || queryMax.Y <= bounds.Min.Z || queryMin.Y >= bounds.Max.Z)
+            return false;
+
+        // If the center stays inside a rectangle on one axis, the other
+        // projection decides overlap. Rounding an odd half-axis outward
+        // crosses no representable edge. Corners and hexes need the full test.
+        if (prism.TopologyKind == GridTopologyKind.RectangularPrism
+            && (InsideSpan(start.X, end.X, bounds.Min.X, bounds.Max.X)
+                || InsideSpan(start.Y, end.Y, bounds.Min.Z, bounds.Max.Z)))
+            return true;
+
         Span<Vector2d> offsets = stackalloc Vector2d[6];
         Vector2d origin = prism.Center.ToVector2d();
         for (int i = 0; i < prism.FootprintVertexCount; i++)
             offsets[i] = prism.GetFootprintVertex(i) - origin;
         return FixedConvex2dRelations.IntersectsSweptUprightCapsuleStrict(start, end, axis, radius, origin, offsets[..prism.FootprintVertexCount]);
     }
+
+    private static bool InsideSpan(Fixed64 start, Fixed64 end, Fixed64 min, Fixed64 max) =>
+        FixedMath.Min(start, end) >= min & FixedMath.Max(start, end) <= max;
 
     private static int GetPlanarNavigationClosure(IGridTopology topology, in GridCellPrism source, in GridCellPrism target, Span<GridCellPrism> closure)
     {
@@ -147,7 +169,8 @@ public static partial class GridTracer
     }
 
     private static GridNavigationBodyTraceStatus ClosePlanarBodyUnion(VoxelGrid sourceGrid, int sourceCandidate, int targetCandidate,
-        Vector2d start, Vector2d end, Fixed64 axis, Fixed64 radius, GridNavigationBodyTraceScratch scratch)
+        Vector2d start, Vector2d end, Fixed64 axis, Fixed64 radius, Vector2d queryMin, Vector2d queryMax,
+        GridNavigationBodyTraceScratch scratch)
     {
         SwiftList<GridNavigationBodyTraceCandidate> candidates = scratch.AddressCandidates;
         bool pinBoth = targetCandidate != sourceCandidate
@@ -169,10 +192,13 @@ public static partial class GridTracer
                     || !TryCreatePlanarProofPrism(sourceGrid.Topology, center, out GridCellPrism neighbor))
                     return GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry;
                 int match = FindBestMatchingNavigationBodyPrism(candidates, neighbor, sourceCandidate, targetCandidate);
-                bool overlap = match >= 0 ? candidates[match].HasPositiveOverlap : HasStrictPlanarBodyOverlap(neighbor, start, end, axis, radius);
-                if (overlap && match < 0)
-                    return GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry;
-                if (match >= 0 && !candidates[match].IsVisited && !TryAddPlanarUnionMember(scratch, match))
+                if (match < 0)
+                {
+                    if (HasStrictPlanarBodyOverlap(neighbor, start, end, axis, radius, queryMin, queryMax))
+                        return GridNavigationBodyTraceStatus.InvalidOrUnrepresentableGeometry;
+                    continue;
+                }
+                if (!candidates[match].IsVisited && !TryAddPlanarUnionMember(scratch, match))
                     return GridNavigationBodyTraceStatus.AddressLimitExceeded;
             }
         }
