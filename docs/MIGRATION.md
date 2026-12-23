@@ -1,5 +1,27 @@
 # GridForge Migration Guide
 
+## Migrating from GridForge 12.0.2 to 12.0.3
+
+Keep one profile across the stack. If you pin dependencies directly, use
+FixedMathSharp `10.0.0`, SwiftCollections and SwiftCollections.FixedMathSharp
+`9.1.3`, and Chronicler `2.1.1`. Standard uses MemoryPack `1.22.0`. For
+`GridForge.Lean`, choose the matching Lean packages and
+`Chronicler.MemoryPackShim`. Both profiles use `Chronicler.Diagnostics`.
+
+If you bundle DLLs, refresh the full set for the same profile and target
+framework, then rebuild the host and adapters. FixedMathSharp changed `Identity`
+and `Zero` on `Fixed3x3` and `Fixed4x4`, and `MinRange` and `MaxRange` on
+`FixedRange`, from fields to properties. Recompile binaries that read those
+members to avoid `MissingFieldException`. See the
+[FixedMathSharp migration guide](https://github.com/mrdav30/FixedMathSharp/blob/v10.0.0/docs/MIGRATION.md#migrating-to-v1000).
+
+This dependency update preserves GridForge's public APIs and saved data formats.
+If your host uses custom MemoryPack array formatters, verify a known save before
+migrating. Older raw arrays can decode to incorrect values without an error. See
+the
+[Chronicler upgrade notes](https://github.com/mrdav30/Chronicler/releases/tag/v2.1.1)
+for migration steps. Run the host's query and save/load checks after rebuilding.
+
 ## Migrating from GridForge 12.0.1 to 12.0.2
 
 If you pin dependencies directly, update FixedMathSharp to 9.2.0 and both

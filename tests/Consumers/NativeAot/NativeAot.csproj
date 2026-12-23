@@ -17,8 +17,8 @@
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalLsfStack)' == 'true'">
     <!-- Match the test host's source identities and exclude competing package binaries. -->
-    <PackageReference Include="FixedMathSharp" Version="9.2.0" Condition="'$(DisableMemoryPack)' != 'true'" ExcludeAssets="compile;runtime" />
-    <PackageReference Include="FixedMathSharp.Lean" Version="9.2.0" Condition="'$(DisableMemoryPack)' == 'true'" ExcludeAssets="compile;runtime" />
+    <PackageReference Include="FixedMathSharp" Version="10.0.0" Condition="'$(DisableMemoryPack)' != 'true'" ExcludeAssets="compile;runtime" />
+    <PackageReference Include="FixedMathSharp.Lean" Version="10.0.0" Condition="'$(DisableMemoryPack)' == 'true'" ExcludeAssets="compile;runtime" />
     <ProjectReference Include="../../../../FixedMathSharp/src/FixedMathSharp/FixedMathSharp.csproj"
                       AdditionalProperties="Configuration=$(Configuration);$(LocalLsfFixedMathSharpProperties)" />
     <ProjectReference Include="../../../../SwiftCollections/src/SwiftCollections/SwiftCollections.csproj"
