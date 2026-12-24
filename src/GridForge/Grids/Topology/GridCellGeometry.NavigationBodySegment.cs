@@ -123,11 +123,18 @@ public static partial class GridCellGeometry
             FixedSegment2d traversalGap = new(
                 new Vector2d(sourcePoint.X, sourcePoint.Z),
                 new Vector2d(targetPoint.X, targetPoint.Z));
-            path.TryGetCapsuleIntersectionParameterEnclosure(
-                opening,
-                horizontalRadius,
-                out Fixed64 overlapEntry,
-                out Fixed64 overlapExit);
+            // The directed crossing already proves overlap. A level segment has
+            // the same vertical bounds over every nonempty parameter interval.
+            Fixed64 overlapEntry = Fixed64.Zero;
+            Fixed64 overlapExit = Fixed64.One;
+            if (footStart.Y != footEnd.Y)
+            {
+                path.TryGetCapsuleIntersectionParameterEnclosure(
+                    opening,
+                    horizontalRadius,
+                    out overlapEntry,
+                    out overlapExit);
+            }
             if (!IsPortalTraversalGapPlanarValid(
                     sourcePrism,
                     traversalGap,
@@ -292,7 +299,7 @@ public static partial class GridCellGeometry
             Vector2d edgeEnd = prism.GetFootprintVertex(
                 (edgeIndex + 1) % prism.FootprintVertexCount);
             FixedSegment2d edge = new(edgeStart, edgeEnd);
-            if (path.IsDistanceAtLeast(edge, horizontalRadius))
+            if (ClearsWall(path, edge, horizontalRadius))
                 continue;
 
             bool hasFirst = TryGetActiveOpening(
@@ -332,7 +339,8 @@ public static partial class GridCellGeometry
                 Swap(ref firstEnd, ref secondEnd);
             }
 
-            if (!path.IsDistanceAtLeast(
+            if (!ClearsWall(
+                    path,
                     new FixedSegment2d(edgeStart, firstStart),
                     horizontalRadius))
             {
@@ -348,7 +356,8 @@ public static partial class GridCellGeometry
                     firstEnd = secondEnd;
                 }
 
-                if (!path.IsDistanceAtLeast(
+                if (!ClearsWall(
+                        path,
                         new FixedSegment2d(firstEnd, edgeEnd),
                         horizontalRadius))
                 {
@@ -462,6 +471,14 @@ public static partial class GridCellGeometry
         if (CompareDistanceFrom(edgeStart, openingEnd, openingStart) < 0)
             Swap(ref openingStart, ref openingEnd);
 
+        // The caller already proved the path is closer than its radius to this
+        // edge. After ordering, only a full opening inherits that overlap proof.
+        if (footStartY == footEndY && openingStart == edge.Start && openingEnd == edge.End)
+        {
+            return IsPortalHeightValidOverInterval(
+                footStartY, footEndY, Fixed64.Zero, Fixed64.One, bodyHeight, portal);
+        }
+
         FixedSegment2d opening = new(openingStart, openingEnd);
         if (!path.TryGetCapsuleIntersectionParameterEnclosure(
                 opening,
@@ -498,6 +515,24 @@ public static partial class GridCellGeometry
             && (startSide != 0 || endSide != 0);
     }
 
+    private static bool ClearsWall(in FixedSegment2d path, in FixedSegment2d wall, Fixed64 radius)
+    {
+        // Separation on either axis proves clearance, including tangency.
+        // Overlapping projections still need the exact finite-segment test.
+        return HasAxisClearance(path.Start.X, path.End.X, wall.Start.X, wall.End.X, radius)
+            || HasAxisClearance(path.Start.Y, path.End.Y, wall.Start.Y, wall.End.Y, radius)
+            || path.IsDistanceAtLeast(wall, radius);
+    }
+
+    private static bool HasAxisClearance(
+        Fixed64 pathStart, Fixed64 pathEnd, Fixed64 wallStart, Fixed64 wallEnd, Fixed64 radius)
+    {
+        // Fixed64 subtraction saturates. Even when the gap exceeds the scalar
+        // range, its comparison with a representable nonnegative radius is exact.
+        return FixedMath.Min(pathStart, pathEnd) - FixedMath.Max(wallStart, wallEnd) >= radius
+            || FixedMath.Min(wallStart, wallEnd) - FixedMath.Max(pathStart, pathEnd) >= radius;
+    }
+
     private static bool IsPortalTraversalGapPlanarValid(
         in GridCellPrism prism,
         FixedSegment2d traversalGap,
@@ -512,9 +547,7 @@ public static partial class GridCellGeometry
             FixedSegment2d edge = new(edgeStart, edgeEnd);
             if (!IsPortalCertifiedOnEdge(edge, portal))
             {
-                if (!traversalGap.IsDistanceAtLeast(
-                        edge,
-                        horizontalRadius))
+                if (!ClearsWall(traversalGap, edge, horizontalRadius))
                 {
                     return false;
                 }
@@ -525,10 +558,12 @@ public static partial class GridCellGeometry
             Vector2d openingEnd = portal.VerticalFaceSegmentEnd;
             if (CompareDistanceFrom(edgeStart, openingEnd, openingStart) < 0)
                 Swap(ref openingStart, ref openingEnd);
-            if (!traversalGap.IsDistanceAtLeast(
+            if (!ClearsWall(
+                    traversalGap,
                     new FixedSegment2d(edgeStart, openingStart),
                     horizontalRadius)
-                || !traversalGap.IsDistanceAtLeast(
+                || !ClearsWall(
+                    traversalGap,
                     new FixedSegment2d(openingEnd, edgeEnd),
                     horizontalRadius))
             {

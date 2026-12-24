@@ -1440,6 +1440,38 @@ public sealed class GridCellGeometryTests : IDisposable
     }
 
     [Fact]
+    public void LevelSweepThroughFullOpeningStillRequiresVerticalClearance()
+    {
+        // The entire east wall opens in plan view, but only between Y = -1 and Y = 1.
+        GridCellPrism source = CreateOfflinePrism(
+            GridTopologyKind.RectangularPrism,
+            GridTopologyMetrics.Rectangular(new Fixed64(4)),
+            Vector3d.Zero);
+        GridCellPrism target = CreateOfflinePrism(
+            GridTopologyKind.RectangularPrism,
+            GridTopologyMetrics.Rectangular(new Fixed64(4), Fixed64.Two, new Fixed64(4)),
+            new Vector3d(4, 0, 0));
+        Assert.True(GridCellGeometry.TryCreateNavigationPortal(source, target, out GridNavigationPortal portal));
+
+        Check(-Fixed64.One, true);
+        Check(Fixed64.Zero, true);
+        Check(-Fixed64.One - Fixed64.MinIncrement, false);
+        Check(Fixed64.MinIncrement, false);
+
+        void Check(Fixed64 footY, bool fits)
+        {
+            Vector3d start = new(Fixed64.Zero, footY, Fixed64.Zero);
+            Vector3d face = new(Fixed64.Two, footY, Fixed64.Zero);
+            Vector3d end = new(new Fixed64(4), footY, Fixed64.Zero);
+            Assert.Equal(fits, GridCellGeometry.IsNavigationBodySegmentValid(
+                source, start, face, Fixed64.Half, Fixed64.One, default, portal,
+                GridNavigationBodySegmentEndpointAllowance.None));
+            Assert.Equal(fits, GridCellGeometry.TryGetNavigationPortalTraversalParameters(
+                source, target, portal, start, end, Fixed64.Half, Fixed64.One, out _, out _));
+        }
+    }
+
+    [Fact]
     public void NavigationBodySegment_ChangingHeightUsesPortalOnlyDuringHorizontalOverlap()
     {
         GridCellPrism source = CreateOfflinePrism(
