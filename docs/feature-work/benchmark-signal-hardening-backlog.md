@@ -5,7 +5,7 @@ concerns outside active feature work.
 
 ## Intake
 
-- Assign the next stable ID, `GF-Benchmark-018`. Check Git history before
+- Assign the next stable ID, `GF-Benchmark-019`. Check Git history before
   advancing the counter and retain IDs after closure or promotion.
 - Cite a benchmark, allocation guard, profile, or repeatable run. Record the
   revision, configuration, workload and command, expected and measured values,
@@ -19,7 +19,31 @@ concerns outside active feature work.
 
 ## Active Signals
 
-Highest priority first. No active signals.
+Highest priority first.
+
+### GF-Benchmark-018 — Registration-Aware Spatial Queries
+
+**Medium priority.** Start after [Trailblazer G6](https://github.com/mrdav30/Trailblazer/blob/a15675ef5da6d0467a4d202c079e7912f8851854/docs/feature-work/2026-12-22-movement-groups-and-local-steering-plan.md#g6--verify-crowds-recovery-and-cost)
+provides both crowd workloads. In the [TRB-Benchmark-044 replay](https://github.com/mrdav30/Trailblazer/blob/a15675ef5da6d0467a4d202c079e7912f8851854/docs/feature-work/2026-12-22-movement-groups-and-local-steering-plan.md#g3-follow-up-on-a-quiet-machine)
+with GridForge `4173835` and Trailblazer `98c111c4` on Windows x64 Release,
+64 ungrouped spatial actors made about 1,600 ticket checks in 896 scans.
+Omitting validation on known-live registrations saved 3.09% of frame
+cycles. A replacement at the same address must still fail validation.
+
+Compare [resident radius scans](../../src/GridForge/Grids/Managers/GridScanManager.Resident.cs)
+plus ticket lookup with an opt-in result carrying the occupant,
+`WorldVoxelIndex` and `OccupantTicket`. Measure returning squared distance
+separately. Include buffer size and copying costs. Preserve result order,
+multiple registrations and ticket invalidation on removal, replacement
+and reset. Require faster complete spatial and top-down frames with
+matching replay and no extra warm allocations.
+
+Use the existing 2D occupant-only scan as a control for time and allocations.
+Run the linked crowd replay separately to measure registration checks.
+
+```sh
+dotnet run --project tests/GridForge.Benchmarks -c Release -- all --filter '*ScanRadiusMemoryBenchmarks*'
+```
 
 ## Resolved Signals
 
