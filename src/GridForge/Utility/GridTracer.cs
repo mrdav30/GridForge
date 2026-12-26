@@ -366,7 +366,7 @@ public static partial class GridTracer
     /// <param name="boundsMin">The minimum corner of the bounding area.</param>
     /// <param name="boundsMax">The maximum corner of the bounding area.</param>
     /// <param name="results">Caller-owned storage that receives covered voxels.</param>
-    /// <param name="scratch">Reusable scratch storage for grid candidates and duplicate-voxel guards.</param>
+    /// <param name="scratch">Reusable scratch storage for collecting grid candidates and resolving overlapping layers.</param>
     /// <param name="padding">Optional positive expansion in world units, subtracted from the first corner and added to the second before normalization. Null, zero, and negative values use zero.</param>
     /// <exception cref="System.ArgumentNullException"><paramref name="results"/>, <paramref name="scratch"/> is null.</exception>
     /// <exception cref="System.NotSupportedException">The query region admits unsupported overlapping cell lattices.</exception>
@@ -387,14 +387,14 @@ public static partial class GridTracer
             VoxelGrid grid = world.ActiveGrids[slot];
             if (owners == null)
             {
-                AddCoveredGridVoxels(grid, queryMin, queryMax, results, scratch.VoxelRedundancy);
+                AddCoveredGridVoxels(grid, queryMin, queryMax, results);
                 continue;
             }
 
             if (grid.BoundsMin == grid.BoundsMax)
             {
                 if (world.ResolveCellOwner(grid, grid.BoundsMin, owners) == grid)
-                    AddCoveredGridVoxels(grid, queryMin, queryMax, results, scratch.VoxelRedundancy);
+                    AddCoveredGridVoxels(grid, queryMin, queryMax, results);
                 continue;
             }
 
@@ -407,7 +407,7 @@ public static partial class GridTracer
                 continue;
 
             SwiftList<Voxel> resident = scratch.ResidentVoxels;
-            AddCoveredGridVoxels(grid, queryMin, queryMax, resident, scratch.VoxelRedundancy);
+            AddCoveredGridVoxels(grid, queryMin, queryMax, resident);
             foreach (Voxel voxel in resident)
             {
                 if (world.ResolveCellOwner(grid, voxel.WorldPosition, owners) == grid)
@@ -424,7 +424,7 @@ public static partial class GridTracer
     /// <param name="boundsMin">The 2D minimum corner whose X component maps to world X and Y component maps to world Z.</param>
     /// <param name="boundsMax">The 2D maximum corner whose X component maps to world X and Y component maps to world Z.</param>
     /// <param name="results">Caller-owned storage that receives covered voxels.</param>
-    /// <param name="scratch">Reusable scratch storage for grid candidates and duplicate-voxel guards.</param>
+    /// <param name="scratch">Reusable scratch storage for collecting grid candidates and resolving overlapping layers.</param>
     /// <param name="layerY">The world Y layer to cover. Defaults to zero.</param>
     /// <param name="padding">Optional positive expansion in world units, subtracted from the first corner and added to the second before normalization. Null, zero, and negative values use zero.</param>
     /// <exception cref="System.NotSupportedException">The query region admits unsupported overlapping cell lattices.</exception>
@@ -447,7 +447,7 @@ public static partial class GridTracer
     /// <param name="world">The world whose grids should be queried.</param>
     /// <param name="area">The 2D area whose X component maps to world X and Y component maps to world Z.</param>
     /// <param name="results">Caller-owned storage that receives covered voxels.</param>
-    /// <param name="scratch">Reusable scratch storage for grid candidates and duplicate-voxel guards.</param>
+    /// <param name="scratch">Reusable scratch storage for collecting grid candidates and resolving overlapping layers.</param>
     /// <param name="layerY">The world Y layer to cover. Defaults to zero.</param>
     /// <param name="padding">Optional positive expansion in world units, subtracted from the first corner and added to the second before normalization. Null, zero, and negative values use zero.</param>
     /// <exception cref="System.NotSupportedException">The query region admits unsupported overlapping cell lattices.</exception>
@@ -719,25 +719,7 @@ public static partial class GridTracer
         Fixed64? padding = null)
     {
         scratch.Clear();
-        AddCoveredVoxelsCore(
-            world,
-            boundsMin,
-            boundsMax,
-            voxels,
-            scratch.CandidateGrids,
-            scratch.VoxelRedundancy,
-            padding);
-    }
-
-    private static void AddCoveredVoxelsCore(
-        GridWorld world,
-        Vector3d boundsMin,
-        Vector3d boundsMax,
-        SwiftList<Voxel> voxels,
-        SwiftList<ushort> candidateGrids,
-        SwiftHashSet<Voxel> voxelRedundancyCheck,
-        Fixed64? padding = null)
-    {
+        SwiftList<ushort> candidateGrids = scratch.CandidateGrids;
         (Vector3d queryMin, Vector3d queryMax) =
             CreatePaddedOrderedBounds(boundsMin, boundsMax, padding);
         (Vector3d candidateMin, Vector3d candidateMax) =
@@ -754,8 +736,7 @@ public static partial class GridTracer
                 world.ActiveGrids[gridIndex],
                 queryMin,
                 queryMax,
-                voxels,
-                voxelRedundancyCheck);
+                voxels);
         }
     }
 
@@ -870,7 +851,6 @@ public static partial class GridTracer
         Fixed64? padding)
     {
         SwiftList<GridVoxelSet> gridVoxelSets = SwiftListPool<GridVoxelSet>.Shared.Rent();
-        SwiftHashSet<Voxel> voxelRedundancyCheck = SwiftHashSetPool<Voxel>.Shared.Rent();
         SwiftList<ushort> candidateGrids = SwiftListPool<ushort>.Shared.Rent();
 
         try
@@ -881,7 +861,6 @@ public static partial class GridTracer
                 boundsMax,
                 padding,
                 gridVoxelSets,
-                voxelRedundancyCheck,
                 candidateGrids);
 
             foreach (GridVoxelSet gridVoxelSet in gridVoxelSets)
@@ -890,7 +869,6 @@ public static partial class GridTracer
         finally
         {
             ReleaseGridVoxelSets(gridVoxelSets);
-            SwiftHashSetPool<Voxel>.Shared.Release(voxelRedundancyCheck);
             SwiftListPool<ushort>.Shared.Release(candidateGrids);
         }
     }
@@ -901,7 +879,6 @@ public static partial class GridTracer
         Vector3d boundsMax,
         Fixed64? padding,
         SwiftList<GridVoxelSet> gridVoxelSets,
-        SwiftHashSet<Voxel> voxelRedundancyCheck,
         SwiftList<ushort> candidateGrids)
     {
         (Vector3d queryMin, Vector3d queryMax) =
@@ -920,8 +897,7 @@ public static partial class GridTracer
                 world.ActiveGrids[gridIndex],
                 queryMin,
                 queryMax,
-                gridVoxelSets,
-                voxelRedundancyCheck);
+                gridVoxelSets);
         }
     }
 

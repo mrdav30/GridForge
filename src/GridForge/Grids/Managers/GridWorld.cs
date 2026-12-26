@@ -2215,7 +2215,9 @@ public sealed partial class GridWorld : IDisposable
             return true;
 
         FixedBoundVolume queryBounds = new(boundsMin, boundsMax);
-        if (ActiveGrids.Count <= candidateLimit)
+        // With a single slot the direct scan has no holes to traverse and
+        // computes the same intersection without projecting into hash cells.
+        if (ActiveGrids.PeakCount > 1 && ActiveGrids.Count <= candidateLimit)
         {
             _spatialIndex.CollectCandidates(queryBounds, ActiveGrids, candidates);
             return true;

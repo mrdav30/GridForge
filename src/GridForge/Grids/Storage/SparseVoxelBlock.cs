@@ -155,7 +155,7 @@ internal sealed class SparseVoxelBlock
         VoxelIndex min,
         VoxelIndex max,
         SwiftList<Voxel> results,
-        SwiftHashSet<Voxel> redundancy)
+        SwiftHashSet<Voxel>? redundancy)
     {
         if (_voxels == null)
             return;
@@ -164,7 +164,7 @@ internal sealed class SparseVoxelBlock
         {
             Voxel voxel = _voxels[i];
             VoxelIndex index = voxel.Index;
-            if (IsIndexInRange(index, min, max) && redundancy.Add(voxel))
+            if (IsIndexInRange(index, min, max) && (redundancy == null || redundancy.Add(voxel)))
                 results.Add(voxel);
         }
     }

@@ -36,11 +36,13 @@ internal interface IVoxelGridStorage
     void VisitVoxels<TVisitor>(ref TVisitor visitor)
         where TVisitor : struct, IVoxelStorageVisitor;
 
+    // Pass a set when appending potentially overlapping ranges. Within
+    // one range, each physical voxel is visited exactly once.
     void AddVoxelsInIndexRange(
         VoxelIndex min,
         VoxelIndex max,
         SwiftList<Voxel> results,
-        SwiftHashSet<Voxel> redundancy);
+        SwiftHashSet<Voxel>? redundancy);
 
     void AddScanCellsInRange(
         VoxelGrid grid,

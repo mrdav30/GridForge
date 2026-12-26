@@ -887,7 +887,7 @@ public class VoxelGrid
         VoxelIndex min,
         VoxelIndex max,
         SwiftList<Voxel> results,
-        SwiftHashSet<Voxel> redundancy) =>
+        SwiftHashSet<Voxel>? redundancy) =>
         _storage?.AddVoxelsInIndexRange(min, max, results, redundancy);
 
     /// <summary>

@@ -118,7 +118,7 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
         VoxelIndex min,
         VoxelIndex max,
         SwiftList<Voxel> results,
-        SwiftHashSet<Voxel> redundancy)
+        SwiftHashSet<Voxel>? redundancy)
     {
         if (Voxels == null)
             return;
@@ -130,7 +130,7 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
                 for (long z = min.z; z <= max.z; z++)
                 {
                     Voxel voxel = Voxels[(int)x, (int)y, (int)z];
-                    if (redundancy.Add(voxel))
+                    if (redundancy == null || redundancy.Add(voxel))
                         results.Add(voxel);
                 }
             }

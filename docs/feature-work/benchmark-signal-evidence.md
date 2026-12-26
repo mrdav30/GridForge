@@ -3,6 +3,58 @@
 Detailed workloads, commands and results for the
 [benchmark backlog](benchmark-signal-hardening-backlog.md).
 
+### GF-Benchmark-019 — Resident bounds coverage
+
+**Closed locally 2026-12-26.** In Gravitas `GRV-Benchmark-059`, the
+1,024-shot spatial volley refreshed 1,568 colliders per physics step.
+Bounds coverage spent time deduplicating physical voxels even though
+each candidate grid contributes one range. Dense and sparse ranges
+enumerate each cell once. Distinct resident layers keep their own voxel
+identities. Retain duplicate checks for paths that can overlap, including
+sampled lines. A one-slot world also uses the existing direct intersection
+test with the same candidate limit.
+
+**Isolation.** Windows x64 Release, .NET 10.0.16, tiering off, CPU 4.
+Against GridForge `5666c1e`, a disposable driver captured all 1,024
+projectile bounds after each of ticks 27–30 in Gravitas `b1ed9367`
+(`volley-3d 1024 sync continuous`). Replay those 4,096 bounds eight times
+per sample through `GridTracer.Resident.GetCoveredVoxelsInto` with
+`Fixed64.Half` padding, one reusable list and scratch. Four rotated
+processes per variant, two warmups and seven measured samples per process.
+Medians of process medians follow. Each sample returned 522,240 voxels
+and allocated zero bytes after warmup.
+
+| Variant | Time (ms) | Million thread cycles |
+| --- | ---: | ---: |
+| HEAD | 21.32 | 75.36 |
+| Direct single-slot test only | 19.46 | 69.60 |
+| Skip redundant range hashing only | 13.16 | 47.06 |
+| Both | 11.99 | 42.57 |
+
+Four alternating pairs on the final code confirmed 21.68 → 12.31 ms
+and 76.81 → 43.13 million cycles. Reopen on a repeated regression in
+small single-grid or tiled bounds, changed identity/order or warm allocation.
+
+**Regression benchmark.** Use the same benchmark source on both builds.
+The small row alternates 12- and 18-voxel results on one dense grid,
+checking 15,360 results per batch before timing. Include the existing
+tiled and large-domain rows as controls. The small row alone averaged
+684.2 → 379.9 µs with no measured allocation. In the three-row run it
+averaged 731.3 → 396.6 µs and reported 4,320 B on both builds. The tiled
+and large-domain rows also improved in that short run. Use the isolated
+replay above for warm allocation and timing claims.
+
+Both build profiles passed 1,701 tests and full reported coverage on
+Windows and Linux x64. GridForge NativeAOT consumers passed load and save
+on both, including the standard binary cases. The coordinated builds
+used Gravitas workflow pins for the other three providers. Both profiles
+also passed the Windows x64 suite and coverage gate with GridForge’s
+own workflow pins.
+
+```sh
+dotnet run --project tests/GridForge.Benchmarks -c Release -- all --filter '*GridTracerBenchmarks.GetCoveredVoxelsInto*' '*GridTracerBenchmarks.GetCoveredVoxels_WarmPools*'
+```
+
 ### GF-Benchmark-017 — Planar body sweep cost
 
 **Closed locally 2026-12-23.** Trailblazer `TRB-Benchmark-038` traced most of a
@@ -403,6 +455,13 @@ rectangular pair retained its 99,368 B full-lifecycle allocation.
   results. The bounded release follow-up is validation against released upstream
   packages; no additional lookup microbenchmark experiment is required for this
   retained change.
+
+**2026-12-26 follow-up.** Keep the monitor. In the Gravitas 1,024-shot
+volley, reading a slot without locking could race with compaction after
+another payload was removed. A synchronized first-slot cache required an
+extra reference even on empty voxels and another invalidation path for
+removal, rollback and reset. Neither experiment shipped. Reconsider only
+with safe publication, bounded storage and a measured full-step benefit.
 
 ### GF-Benchmark-012 - Repeated scan and cell-geometry work
 

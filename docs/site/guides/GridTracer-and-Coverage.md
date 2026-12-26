@@ -155,13 +155,15 @@ that reality.
 
 Allocation-sensitive callers can use `GetCoveredVoxelsInto(...)` instead. It
 clears and fills a caller-owned `SwiftList<Voxel>` with the same covered voxels
-as the grouped enumerable path. Pass a reusable `GridTraceScratch` when the
-caller also wants to own the temporary candidate-grid list, processed-grid set,
-and duplicate-voxel set. The flat result lets hot paths avoid enumerable and
-pooled grouped-list lifetime costs while still resolving the owning grid from
-`voxel.GridIndex` while that returned voxel is current. `GridIndex` is a
-recyclable slot; longer-lived runtime references should copy `voxel.WorldIndex`
-and revalidate it through the owning world.
+as the grouped enumerable path. Pass a reusable `GridTraceScratch` for the
+candidate grids and any temporary storage needed to resolve overlapping
+layers. A bounds query visits one range per candidate grid. Voxels in
+different resident layers remain distinct even at the same world position.
+Sampled lines still use scratch storage to suppress repeated visits.
+
+Use `voxel.GridIndex` to find the owning grid while the result is current.
+For longer lifetimes, copy `voxel.WorldIndex` and revalidate it through the
+owning world because grid slots can be reused.
 
 `GridWorld.CollectCoveredVoxelsBounded(...)` collects physical voxels into a
 fixed span without waiting on world publication. It supports dense and sparse

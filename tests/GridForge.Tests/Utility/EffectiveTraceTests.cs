@@ -111,6 +111,10 @@ public sealed class EffectiveTraceTests
 
         GridTracer.Resident.GetCoveredVoxelsInto(world, start, end, results, scratch);
         Assert.Equal(hole ? 8 : 9, results.Count);
+        var resident = results.Select(voxel => voxel.WorldIndex).ToArray();
+        Assert.Equal(resident.Length, resident.Distinct().Count());
+        Assert.Equal(resident, GridTracer.Resident.GetCoveredVoxels(world, end, start)
+            .SelectMany(group => group.Voxels.Select(voxel => voxel.WorldIndex)));
         GridTracer.Resident.TraceLineInto(world, Vector3d.Zero, new Vector3d(2, 0, 0), results, scratch);
         Assert.Equal(hole ? 8 : 9, results.Count);
 

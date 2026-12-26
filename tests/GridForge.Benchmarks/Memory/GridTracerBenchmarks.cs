@@ -3,6 +3,7 @@ using BenchmarkDotNet.Attributes;
 using FixedMathSharp;
 using GridForge.Configuration;
 using GridForge.Grids;
+using GridForge.Grids.Topology;
 using GridForge.Utility;
 using SwiftCollections;
 
@@ -21,8 +22,9 @@ public class GridTracerBenchmarks
     private Vector2d _coverageMax2d;
     private Vector2d _lineStart2d;
     private Vector2d _lineEnd2d;
-    private SwiftList<Voxel> _largeCoverageResults;
-    private GridTraceScratch _largeCoverageScratch;
+    private readonly (Vector3d Min, Vector3d Max)[] _smallBounds = new (Vector3d, Vector3d)[1024];
+    private SwiftList<Voxel> _coverageResults;
+    private GridTraceScratch _coverageScratch;
     private SwiftList<GridTraceInterval> _intervalResults;
     private GridTraceIntervalScratch _intervalScratch;
 
@@ -74,12 +76,39 @@ public class GridTracerBenchmarks
         InitializeScenario(clearAllPools: false);
     }
 
+    [IterationSetup(Target = nameof(GetCoveredVoxelsInto_SmallBounds))]
+    public void SetupSmallBoundsIteration()
+    {
+        _world = BenchmarkEnvironment.PrepareWorld();
+        var grid = new GridConfiguration(Vector3d.Zero, new Vector3d(66, 4, 66),
+            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)2));
+        if (!_world.TryAddGrid(grid, out _))
+            throw new InvalidOperationException("Unable to allocate the bounds benchmark grid.");
+
+        // Alternate cell centers and faces along Z. Half a unit of padding
+        // produces equal numbers of 2 x 3 x 3 and 2 x 3 x 2 footprints.
+        Fixed64 radius = Fixed64.FromFraction(1, 32);
+        var extent = new Vector3d(radius, radius, radius);
+        for (int i = 0; i < _smallBounds.Length; i++)
+        {
+            int x = 3 + 2 * (i % 32);
+            int z = 2 + 2 * (i / 32) + (i & 1);
+            var center = new Vector3d(x, 2, z);
+            _smallBounds[i] = (center - extent, center + extent);
+        }
+
+        _coverageResults = new SwiftList<Voxel>();
+        _coverageScratch = new GridTraceScratch();
+        if (GetCoveredVoxelsInto_SmallBounds() != _smallBounds.Length * 15)
+            throw new InvalidOperationException("Unexpected small bounds coverage.");
+    }
+
     [IterationSetup(Target = nameof(GetCoveredVoxelsInto_LargeDomain))]
     public void SetupLargeDomainCoverageIteration()
     {
         InitializeScenario(clearAllPools: false);
-        _largeCoverageResults = new SwiftList<Voxel>();
-        _largeCoverageScratch = new GridTraceScratch();
+        _coverageResults = new SwiftList<Voxel>();
+        _coverageScratch = new GridTraceScratch();
         ExecuteLargeDomainCoverage();
     }
 
@@ -154,6 +183,20 @@ public class GridTracerBenchmarks
         return ExecuteLineTrace2D();
     }
 
+    [Benchmark(Description = "Resident coverage of 1,024 small padded bounds")]
+    [BenchmarkCategory("GridTracerCoverage", "SmallBounds")]
+    public int GetCoveredVoxelsInto_SmallBounds()
+    {
+        int total = 0;
+        foreach (var (min, max) in _smallBounds)
+        {
+            GridTracer.Resident.GetCoveredVoxelsInto(
+                _world, min, max, _coverageResults, _coverageScratch, Fixed64.Half);
+            total += _coverageResults.Count;
+        }
+        return total;
+    }
+
     [Benchmark(Description = "GetCoveredVoxelsInto across a sparse large domain")]
     [BenchmarkCategory("GridTracerCoverage", "LargeDomain")]
     public int GetCoveredVoxelsInto_LargeDomain()
@@ -171,9 +214,9 @@ public class GridTracerBenchmarks
             _world,
             new Vector3d(-48_000, -48_000, -48_000),
             new Vector3d(48_000, 48_000, 48_000),
-            _largeCoverageResults,
-            _largeCoverageScratch);
-        return _largeCoverageResults.Count;
+            _coverageResults,
+            _coverageScratch);
+        return _coverageResults.Count;
     }
 
     private int ExecuteExactIntervalTrace()

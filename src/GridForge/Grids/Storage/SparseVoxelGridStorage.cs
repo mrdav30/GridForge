@@ -236,7 +236,7 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         VoxelIndex min,
         VoxelIndex max,
         SwiftList<Voxel> results,
-        SwiftHashSet<Voxel> redundancy)
+        SwiftHashSet<Voxel>? redundancy)
     {
         if (_blocks == null || _scanCellSize <= 0)
             return;

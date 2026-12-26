@@ -67,16 +67,10 @@ public static partial class GridTracer
         VoxelGrid currentGrid,
         Vector3d queryMin,
         Vector3d queryMax,
-        SwiftList<GridVoxelSet> gridVoxelSets,
-        SwiftHashSet<Voxel> voxelRedundancyCheck)
+        SwiftList<GridVoxelSet> gridVoxelSets)
     {
         SwiftList<Voxel> voxelList = SwiftListPool<Voxel>.Shared.Rent();
-        AddCoveredGridVoxels(
-            currentGrid,
-            queryMin,
-            queryMax,
-            voxelList,
-            voxelRedundancyCheck);
+        AddCoveredGridVoxels(currentGrid, queryMin, queryMax, voxelList);
 
         if (voxelList.Count > 0)
             gridVoxelSets.Add(new GridVoxelSet(currentGrid, voxelList));
@@ -88,8 +82,7 @@ public static partial class GridTracer
         VoxelGrid currentGrid,
         Vector3d queryMin,
         Vector3d queryMax,
-        SwiftList<Voxel> voxelList,
-        SwiftHashSet<Voxel> voxelRedundancyCheck)
+        SwiftList<Voxel> voxelList)
     {
         if (currentGrid.Topology.Kind == GridTopologyKind.HexPrism)
         {
@@ -111,11 +104,9 @@ public static partial class GridTracer
             return;
         }
 
-        currentGrid.AddVoxelsInIndexRange(
-            minIndex,
-            maxIndex,
-            voxelList,
-            voxelRedundancyCheck);
+        // Grid candidates are unique. One range per grid cannot revisit a
+        // physical voxel, even when resident layers share world positions.
+        currentGrid.AddVoxelsInIndexRange(minIndex, maxIndex, voxelList, redundancy: null);
     }
 
     private static void AddCoveredHexGridVoxels(
