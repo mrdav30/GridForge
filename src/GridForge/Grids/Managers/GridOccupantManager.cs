@@ -553,7 +553,10 @@ public static class GridOccupantManager
             if (!TryGetTrackedRecordUnsafe(registry, id, occupant, out OccupancyRecord? record))
                 return Array.Empty<TrackedOccupancy>();
 
-            if (record!.MultipleTickets == null)
+            if (record!.Second is { } second && second.Ticket.IsValid)
+                return SnapshotPair(record, second, gridIndex);
+
+            if (record.MultipleTickets == null)
             {
                 if (gridIndex.HasValue && gridIndex.Value != record.FirstIndex.GridIndex)
                     return Array.Empty<TrackedOccupancy>();
@@ -564,6 +567,17 @@ public static class GridOccupantManager
             int count = CopyTrackedOccupancies(record.MultipleTickets, gridIndex, occupancies);
             return FinalizeTrackedOccupancySnapshot(occupancies, count);
         }
+    }
+
+    private static TrackedOccupancy[] SnapshotPair(OccupancyRecord record, SecondOccupancy second, ushort? gridIndex)
+    {
+        var pair = new TrackedOccupancy[2];
+        int count = 0;
+        if (!gridIndex.HasValue || gridIndex.Value == record.FirstIndex.GridIndex)
+            pair[count++] = new TrackedOccupancy(record.FirstIndex, record.FirstTicket);
+        if (!gridIndex.HasValue || gridIndex.Value == second.Index.GridIndex)
+            pair[count++] = new TrackedOccupancy(second.Index, second.Ticket);
+        return FinalizeTrackedOccupancySnapshot(pair, count);
     }
 
     private static bool TryRemoveOccupantFromScanCell(

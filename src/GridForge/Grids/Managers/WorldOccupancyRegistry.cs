@@ -23,6 +23,25 @@ internal sealed class WorldOccupancyRegistry
     private const int MaxReusableCapacity = 4 * SwiftDictionary<WorldVoxelIndex, OccupantTicket>.DefaultCapacity;
     private SwiftDictionary<WorldVoxelIndex, OccupantTicket>? _emptyTickets;
 
+    // Serial handoffs share one value-only slot. Never retain an occupant here.
+    private SecondOccupancy? _spare;
+
+    public SecondOccupancy TakeSecond()
+    {
+        var slot = _spare ?? new SecondOccupancy();
+        _spare = null;
+        return slot;
+    }
+
+    public bool ReturnSecond(SecondOccupancy slot)
+    {
+        slot.Ticket = default;
+        if (_spare != null)
+            return false;
+        _spare = slot;
+        return true;
+    }
+
     public SwiftDictionary<WorldVoxelIndex, OccupantTicket> TakeTicketMap()
     {
         var tickets = _emptyTickets ?? new SwiftDictionary<WorldVoxelIndex, OccupantTicket>();
@@ -30,28 +49,25 @@ internal sealed class WorldOccupancyRegistry
         return tickets;
     }
 
+    public void ReturnTicketMap(SwiftDictionary<WorldVoxelIndex, OccupantTicket> tickets)
+    {
+        if (_emptyTickets == null && tickets.Capacity <= MaxReusableCapacity)
+        {
+            tickets.Clear();
+            _emptyTickets = tickets;
+        }
+    }
+
     public void RemoveTicket(Guid id, OccupancyRecord record, WorldVoxelIndex index)
     {
-        if (record.MultipleTickets is { } tickets)
-        {
-            if (tickets.Count > 1)
-            {
-                tickets.Remove(index);
-                return;
-            }
-            record.MultipleTickets = null;
-            if (_emptyTickets == null && tickets.Capacity <= MaxReusableCapacity)
-            {
-                tickets.Clear();
-                _emptyTickets = tickets;
-            }
-        }
-        Records.Remove(id);
+        if (record.RemoveTicketAndCheckEmpty(this, index))
+            Records.Remove(id);
     }
 
     public void Clear()
     {
         Records.Clear();
         _emptyTickets = null;
+        _spare = null;
     }
 }

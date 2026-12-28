@@ -66,6 +66,15 @@ registration, pass both to
 release the exact previous registration. A callback can remove and re-register
 the same occupant at the same address between the two operations.
 
+To avoid a gap in visibility, try adding the destination before removing
+the old registration. Callbacks can see both addresses or replace the
+new registration. If ownership matters after callbacks, compare the
+returned ticket with the current one from `TryGetOccupancyTicket`.
+
+If the add fails and you cancel the move, keep the original registration.
+If the actor has already left, retire the old ticket even when the add
+fails. Otherwise scans may still find the actor in the voxel it left.
+
 Occupant tickets are `OccupantTicket` values, not raw bucket indices. Each
 ticket combines a recyclable O(1) `Slot` with a nonzero process-wide
 `Generation`. `default(OccupantTicket)` is invalid, and a ticket from a removed
@@ -96,6 +105,12 @@ That means occupants are both:
 
 - voxel-local for exact placement
 - scan-cell indexed for efficient query flow
+
+The registry stores the first ticket directly. A second address uses a
+small slot that successive moves in the same world can share. Overlapping
+moves need separate slots. Adding a third address switches that actor to
+a table until its last registration is removed. The world keeps at most
+one spare slot and one small table for reuse. Reset releases both.
 
 ## Add And Remove Behavior
 

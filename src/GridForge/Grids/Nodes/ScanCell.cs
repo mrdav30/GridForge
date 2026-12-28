@@ -142,7 +142,7 @@ public class ScanCell
         if (!_voxelOccupants.TryGetValue(index, out SwiftSlotMap<OccupantEntry> bucket))
         {
             bucket = Pools.VoxelOccupantBucketPool.Rent();
-            _voxelOccupants[index] = bucket;
+            _voxelOccupants.Add(index, bucket);
         }
 
         int slot = bucket.Add(new OccupantEntry(occupant, generation));

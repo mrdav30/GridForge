@@ -62,6 +62,82 @@ public class OccupancyRegistryTests
         }
     }
 
+    [Fact]
+    public void OverlappingHandoffs_ShouldPreserveTheSurvivorAndReuseBoundedStorage()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        VoxelGrid grid = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, new Vector3d(2, 0, 0));
+        Assert.True(grid.TryGetVoxel(new VoxelIndex(0, 0, 0), out Voxel left));
+        Assert.True(grid.TryGetVoxel(new VoxelIndex(1, 0, 0), out Voxel middle));
+        Assert.True(grid.TryGetVoxel(new VoxelIndex(2, 0, 0), out Voxel right));
+        TestOccupant first = new TestOccupant(Vector3d.Zero);
+        TestOccupant second = new TestOccupant(Vector3d.Zero);
+
+        Assert.True(grid.TryAddVoxelOccupant(right, first, out OccupantTicket oldRight));
+        Assert.True(grid.TryAddVoxelOccupant(left, first, out OccupantTicket keptLeft));
+        Assert.True(grid.TryAddVoxelOccupant(left, second, out OccupantTicket keptSecond));
+        Assert.True(grid.TryAddVoxelOccupant(right, second, out OccupantTicket removed));
+        var records = world.OccupancyRegistry.Records;
+        var slot = records[first.GlobalId].Second;
+        var other = records[second.GlobalId].Second;
+        Assert.NotSame(slot, other);
+        Assert.Equal(new[] { left.WorldIndex, right.WorldIndex }, GridOccupantManager.GetOccupiedIndices(world, first));
+        Assert.False(grid.TryAddVoxelOccupant(left, first));
+        Assert.False(grid.TryAddVoxelOccupant(right, first));
+
+        // Finish one move and roll the other back. The second actor keeps its
+        // empty slot because the world already has one available for reuse.
+        Assert.True(GridOccupantManager.TryRemoveVoxelOccupant(world, right.WorldIndex, first, oldRight));
+        Assert.True(GridOccupantManager.TryRemoveVoxelOccupant(world, right.WorldIndex, second, removed));
+        Assert.False(GridOccupantManager.TryGetOccupancyTicket(world, second, right.WorldIndex, out _));
+        Assert.Equal(left.WorldIndex, Assert.Single(GridOccupantManager.GetOccupiedIndices(world, second)));
+        Assert.True(GridOccupantManager.TryGetOccupancyTicket(world, second, left.WorldIndex, out OccupantTicket survivor));
+        Assert.Equal(keptSecond, survivor);
+
+        Assert.True(grid.TryAddVoxelOccupant(right, first, out OccupantTicket newRight));
+        Assert.True(grid.TryAddVoxelOccupant(middle, second));
+        Assert.Same(slot, records[first.GlobalId].Second);
+        Assert.Same(other, records[second.GlobalId].Second);
+        Assert.False(GridOccupantManager.TryRemoveVoxelOccupant(world, right.WorldIndex, first, oldRight));
+        Assert.True(grid.TryAddVoxelOccupant(middle, first));
+        Assert.Equal(new[] { left.WorldIndex, middle.WorldIndex, right.WorldIndex },
+            GridOccupantManager.GetOccupiedIndices(world, first));
+        Assert.True(GridOccupantManager.TryGetOccupancyTicket(world, first, left.WorldIndex, out OccupantTicket leftTicket));
+        Assert.True(GridOccupantManager.TryGetOccupancyTicket(world, first, right.WorldIndex, out OccupantTicket rightTicket));
+        Assert.Equal(keptLeft, leftTicket);
+        Assert.Equal(newRight, rightTicket);
+    }
+
+    [Fact]
+    public void TwoGridRegistration_ShouldRemoveOnlyTheSelectedGridAndDropTheSpareOnReset()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        VoxelGrid a = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, Vector3d.Zero);
+        VoxelGrid b = GridWorldTestFactory.AddGrid(world, Vector3d.One, Vector3d.One);
+        var outside = new Vector3d(5, 0, 0);
+        VoxelGrid c = GridWorldTestFactory.AddGrid(world, outside, outside);
+        TestOccupant actor = new TestOccupant(Vector3d.Zero);
+        VoxelIndex origin = new VoxelIndex(0, 0, 0);
+
+        Assert.True(a.TryAddVoxelOccupant(origin, actor));
+        Assert.True(b.TryAddVoxelOccupant(origin, actor));
+        var registry = world.OccupancyRegistry;
+        var slot = registry.Records[actor.GlobalId].Second;
+        Assert.NotNull(slot);
+        Assert.False(c.TryRemoveVoxelOccupant(actor));
+        Assert.True(a.TryRemoveVoxelOccupant(actor));
+        Assert.Equal(b.GridIndex, Assert.Single(GridOccupantManager.GetOccupiedIndices(world, actor)).GridIndex);
+        Assert.True(a.TryAddVoxelOccupant(origin, actor));
+        Assert.Same(slot, registry.Records[actor.GlobalId].Second);
+        Assert.True(a.TryRemoveVoxelOccupant(actor));
+        world.Reset();
+        VoxelGrid fresh = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, Vector3d.One);
+        Assert.True(fresh.TryAddVoxelOccupant(origin, actor));
+        Assert.True(fresh.TryAddVoxelOccupant(new VoxelIndex(1, 0, 0), actor));
+        Assert.NotSame(slot, registry.Records[actor.GlobalId].Second);
+    }
+
+
     [Theory]
     [InlineData(1)]
     [InlineData(16)]
@@ -133,19 +209,20 @@ public class OccupancyRegistryTests
         Assert.Null(firstRecord.MultipleTickets);
         Assert.Null(secondRecord.MultipleTickets);
 
-        var nextMap = RegisterTwo();
+        var nextMap = RegisterThree();
         Assert.Equal(reusable, ReferenceEquals(firstMap, nextMap));
         Assert.NotSame(secondMap, nextMap);
-        Assert.Equal(2, nextMap.Count);
+        Assert.Equal(3, nextMap.Count);
         Assert.True(grid.TryRemoveVoxelOccupant(first));
         world.Reset();
-        grid = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, new Vector3d(1, 0, 0));
-        Assert.NotSame(nextMap, RegisterTwo());
+        grid = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, new Vector3d(2, 0, 0));
+        Assert.NotSame(nextMap, RegisterThree());
 
-        SwiftCollections.SwiftDictionary<WorldVoxelIndex, OccupantTicket> RegisterTwo()
+        SwiftCollections.SwiftDictionary<WorldVoxelIndex, OccupantTicket> RegisterThree()
         {
             Assert.True(grid.TryAddVoxelOccupant(new VoxelIndex(0, 0, 0), first));
             Assert.True(grid.TryAddVoxelOccupant(new VoxelIndex(1, 0, 0), first));
+            Assert.True(grid.TryAddVoxelOccupant(new VoxelIndex(2, 0, 0), first));
             Assert.True(registry.Records.TryGetValue(first.GlobalId, out OccupancyRecord record));
             Assert.True(grid.TryGetVoxel(new VoxelIndex(0, 0, 0), out Voxel voxel));
             Assert.True(GridOccupantManager.TryGetOccupancyTicket(world, first, voxel.WorldIndex, out OccupantTicket ticket));
