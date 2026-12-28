@@ -1440,6 +1440,43 @@ public sealed class GridCellGeometryTests : IDisposable
     }
 
     [Fact]
+    public void PointFootprint_StillRequiresDirectedCrossingAndVerticalClearance()
+    {
+        var metrics = GridTopologyMetrics.Rectangular(Fixed64.Two);
+        var source = CreateOfflinePrism(GridTopologyKind.RectangularPrism, metrics, Vector3d.Zero);
+        var target = CreateOfflinePrism(GridTopologyKind.RectangularPrism, metrics, new Vector3d(2, 0, 0));
+        Assert.True(GridCellGeometry.TryCreateNavigationPortal(source, target, out var portal));
+        var start = new Vector3d(0, 0, 1);
+        var end = new Vector3d(2, 0, 1);
+        Assert.True(GridCellGeometry.TryGetNavigationPortalTraversalParameters(
+            source, target, portal, start, end, Fixed64.Zero, Fixed64.One, out var entry, out var exit));
+        Assert.True(entry <= Fixed64.Half && exit >= Fixed64.Half);
+        Assert.True(exit - entry <= Fixed64.MinIncrement * 2);
+        Assert.False(GridCellGeometry.TryGetNavigationPortalTraversalParameters(
+            source, target, portal, end, start, Fixed64.Zero, Fixed64.One, out _, out _));
+        end.Y = Fixed64.Quarter;
+        Assert.False(GridCellGeometry.TryGetNavigationPortalTraversalParameters(
+            source, target, portal, start, end, Fixed64.Zero, Fixed64.One, out _, out _));
+    }
+
+    [Theory]
+    [InlineData(HexOrientation.PointyTop)]
+    [InlineData(HexOrientation.FlatTop)]
+    public void HexPointSweep_StillRequiresBothEndpointsInsideThePrism(HexOrientation orientation)
+    {
+        var prism = CreateOfflinePrism(GridTopologyKind.HexPrism,
+            GridTopologyMetrics.Hex(Fixed64.Two, Fixed64.Two, orientation), Vector3d.Zero);
+        var first = prism.GetFootprintVertex(0).ToVector3d(Fixed64.Zero);
+        var last = prism.GetFootprintVertex(3).ToVector3d(Fixed64.Zero);
+        Assert.True(Sweep(first, last));
+        Assert.False(Sweep(first * 2, last));
+        Assert.False(Sweep(first, last + Vector3d.Up * Fixed64.MinIncrement));
+
+        bool Sweep(Vector3d start, Vector3d end) => GridCellGeometry.IsNavigationBodySegmentValid(
+            prism, start, end, Fixed64.Zero, Fixed64.One, default, default, GridNavigationBodySegmentEndpointAllowance.None);
+    }
+
+    [Fact]
     public void LevelSweepThroughFullOpeningStillRequiresVerticalClearance()
     {
         // The entire east wall opens in plan view, but only between Y = -1 and Y = 1.

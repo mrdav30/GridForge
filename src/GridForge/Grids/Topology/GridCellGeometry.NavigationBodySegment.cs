@@ -118,11 +118,6 @@ public static partial class GridCellGeometry
                 return false;
             }
 
-            Vector3d sourcePoint = Vector3d.Lerp(footStart, footEnd, sourceParameter);
-            Vector3d targetPoint = Vector3d.Lerp(footStart, footEnd, targetParameter);
-            FixedSegment2d traversalGap = new(
-                new Vector2d(sourcePoint.X, sourcePoint.Z),
-                new Vector2d(targetPoint.X, targetPoint.Z));
             // The directed crossing already proves overlap. A level segment has
             // the same vertical bounds over every nonempty parameter interval.
             Fixed64 overlapEntry = Fixed64.Zero;
@@ -135,16 +130,8 @@ public static partial class GridCellGeometry
                     out overlapEntry,
                     out overlapExit);
             }
-            if (!IsPortalTraversalGapPlanarValid(
-                    sourcePrism,
-                    traversalGap,
-                    horizontalRadius,
-                    portal)
-                || !IsPortalTraversalGapPlanarValid(
-                    targetPrism,
-                    traversalGap,
-                    horizontalRadius,
-                    portal)
+            if (!ClearsPortalGap(sourcePrism, targetPrism, portal, footStart, footEnd,
+                    sourceParameter, targetParameter, horizontalRadius)
                 || !IsPortalHeightValidOverInterval(
                     footStart.Y,
                     footEnd.Y,
@@ -287,6 +274,11 @@ public static partial class GridCellGeometry
         {
             return false;
         }
+
+        // A convex prism contains the entire segment between these endpoints.
+        // A point footprint needs no additional clearance from its walls.
+        if (horizontalRadius == Fixed64.Zero)
+            return true;
 
         FixedSegment2d path = new(
             new Vector2d(footStart.X, footStart.Z),
@@ -531,6 +523,28 @@ public static partial class GridCellGeometry
         // range, its comparison with a representable nonnegative radius is exact.
         return FixedMath.Min(pathStart, pathEnd) - FixedMath.Max(wallStart, wallEnd) >= radius
             || FixedMath.Min(wallStart, wallEnd) - FixedMath.Max(pathStart, pathEnd) >= radius;
+    }
+
+    private static bool ClearsPortalGap(
+        in GridCellPrism sourcePrism,
+        in GridCellPrism targetPrism,
+        in GridNavigationPortal portal,
+        Vector3d footStart,
+        Vector3d footEnd,
+        Fixed64 sourceParameter,
+        Fixed64 targetParameter,
+        Fixed64 horizontalRadius)
+    {
+        // The directed crossing is exact. Only a nonzero footprint needs the
+        // planar gap between rounded bounds. The caller still checks height.
+        if (horizontalRadius == Fixed64.Zero)
+            return true;
+
+        FixedSegment2d gap = new(
+            Vector3d.Lerp(footStart, footEnd, sourceParameter).ToVector2d(),
+            Vector3d.Lerp(footStart, footEnd, targetParameter).ToVector2d());
+        return IsPortalTraversalGapPlanarValid(sourcePrism, gap, horizontalRadius, portal)
+            && IsPortalTraversalGapPlanarValid(targetPrism, gap, horizontalRadius, portal);
     }
 
     private static bool IsPortalTraversalGapPlanarValid(
