@@ -707,6 +707,18 @@ public static partial class GridCellGeometry
         Fixed64 horizontalRadius,
         Fixed64 bodyHeight)
     {
+        // A strict overlap at either end proves contact. Two misses only
+        // settle a stationary body. A moving body can clip a corner in between.
+        if (prism.TopologyKind == GridTopologyKind.RectangularPrism && horizontalRadius > Fixed64.Zero)
+        {
+            if (OverlapsAtEndpoint(prism, footStart, horizontalRadius, bodyHeight))
+                return true;
+            if (footStart == footEnd)
+                return false;
+            if (OverlapsAtEndpoint(prism, footEnd, horizontalRadius, bodyHeight))
+                return true;
+        }
+
         Fixed64 prismHalfThickness = prism.VerticalMax - prism.Center.Y;
 
         Span<Vector2d> offsets = stackalloc Vector2d[6];
@@ -723,6 +735,18 @@ public static partial class GridCellGeometry
             Fixed64.Zero,
             offsets[..prism.FootprintVertexCount],
             prismHalfThickness);
+    }
+
+    private static bool OverlapsAtEndpoint(
+        in GridCellPrism prism, Vector3d foot, Fixed64 radius, Fixed64 height)
+    {
+        // The trace has checked both top heights. Vertices 0 and 2 are
+        // opposite corners of every rectangular footprint.
+        if (foot.Y >= prism.VerticalMax || foot.Y + height <= prism.VerticalMin)
+            return false;
+        Vector2d center = new(foot.X, foot.Z);
+        Vector2d nearest = Vector2d.Clamp(center, prism.GetFootprintVertex(0), prism.GetFootprintVertex(2));
+        return Vector2d.CompareDistanceSquared(center, nearest, Vector2d.Zero, new Vector2d(radius, Fixed64.Zero)) < 0;
     }
 
     internal static bool TryGetPlanarSegmentInterval(

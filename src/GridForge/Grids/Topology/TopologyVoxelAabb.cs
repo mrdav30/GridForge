@@ -50,6 +50,17 @@ internal readonly struct TopologyVoxelAabb
         && AxisOverlaps(Min.Y, Max.Y, other.Min.Y, other.Max.Y, tolerance)
         && AxisOverlaps(Min.Z, Max.Z, other.Min.Z, other.Max.Z, tolerance);
 
+    internal bool FitsRectangularGrid(VoxelGrid grid)
+    {
+        if (grid.Topology.Kind != GridTopologyKind.RectangularPrism)
+            return false;
+
+        // Grid bounds are cell centers. Shift the checked query bounds inward
+        // to avoid expanding distant grid faces beyond the fixed-point domain.
+        Vector3d half = GetHalfExtents(grid.Topology);
+        return Min + half >= grid.BoundsMin && Max - half <= grid.BoundsMax;
+    }
+
     private static Vector3d GetHalfExtents(IGridTopology topology)
     {
         GridTopologyMetrics metrics = topology.Metrics;

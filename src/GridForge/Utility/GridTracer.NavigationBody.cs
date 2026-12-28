@@ -752,6 +752,9 @@ public static partial class GridTracer
         SwiftList<GridNavigationBodyTraceCandidate> candidates,
         SwiftList<int> unionMembers)
     {
+        if (TryUseSingleGridCoverage(sourceGrid, bodyBounds, candidates, unionMembers))
+            return true;
+
         // A connected body intersects a connected set of interiors in the source topology's
         // exact lattice. Closing every positive-overlap neighbor therefore proves containment;
         // exact coincident prisms let aligned adjacent grids continue the same lattice.
@@ -806,6 +809,30 @@ public static partial class GridTracer
             }
         }
 
+        return true;
+    }
+
+    private static bool TryUseSingleGridCoverage(
+        VoxelGrid grid,
+        in TopologyVoxelAabb bodyBounds,
+        SwiftList<GridNavigationBodyTraceCandidate> candidates,
+        SwiftList<int> unionMembers)
+    {
+        if (!bodyBounds.FitsRectangularGrid(grid))
+            return false;
+
+        // Another registration may supply a seam or a coincident alternative.
+        // Leave all candidates untouched until we know no selection is needed.
+        foreach (ref readonly var candidate in candidates.AsReadOnlySpan())
+            if (candidate.Grid != grid)
+                return false;
+
+        // A straight sweep inside one rectangular lattice touches a connected
+        // set of face, edge or corner neighbors. The candidate pass already
+        // kept every strict overlap and the closed endpoint cells, including
+        // missing sparse addresses. No neighbor walk is needed to find them.
+        for (int i = 0; i < candidates.Count; i++)
+            AddNavigationBodyUnionMember(candidates, unionMembers, i);
         return true;
     }
 

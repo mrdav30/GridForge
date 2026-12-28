@@ -557,6 +557,40 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SweepRetainsMissingCellTouchedOnlyBetweenEndpoints(bool reverse)
+    {
+        // The center stays more than 5/8 from the missing cell at both ends.
+        // Halfway along the sweep it passes just 19/32 from its near face.
+        VoxelIndex missing = new(2, 1, 2);
+        var configuration = new GridConfiguration(Vector3d.Zero, new Vector3d(3, 3, 3),
+            storageKind: GridStorageKind.Sparse);
+        var present = from x in Enumerable.Range(0, 4)
+                      from y in Enumerable.Range(0, 4)
+                      from z in Enumerable.Range(0, 4)
+                      let index = new VoxelIndex(x, y, z)
+                      where index != missing
+                      select index;
+        Assert.True(_world.TryAddGrid(configuration, present, out ushort slot));
+        VoxelGrid grid = _world.ActiveGrids[slot];
+        WorldVoxelIndex source = Address(grid, new VoxelIndex(1, 1, 1));
+        WorldVoxelIndex target = Address(grid, new VoxelIndex(2, 1, 1));
+        Vector3d start = new(Fixed64.One, Fixed64.Half, Fixed64.One);
+        Vector3d end = new((Fixed64)2, Fixed64.Half, Fixed64.FromFraction(13, 16));
+        SwiftList<GridNavigationBodyTraceCell> results = new(64);
+        GridNavigationBodyTraceScratch scratch = new(1, 64);
+
+        GridNavigationBodyTraceReport report = GridTracer.TraceNavigationBodyInto(
+            _world, reverse ? target : source, reverse ? source : target,
+            reverse ? end : start, reverse ? start : end, Fixed64.FromFraction(5, 8), Fixed64.One,
+            results, scratch, 1, 64, 64, 65);
+
+        Assert.Equal(GridNavigationBodyTraceStatus.IncompletePhysicalCoverage, report.Status);
+        Assert.Equal(missing, Assert.Single(results, cell => !cell.IsPhysicallyPresent).Cell.VoxelIndex);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
