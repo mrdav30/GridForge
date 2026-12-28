@@ -135,6 +135,43 @@ public class VoxelGridTests : IDisposable
     }
 
     [Fact]
+    public void RectangularRange_MatchesWorldSnapThenClipAtRawNeighborsAndDomainLimits()
+    {
+        var config = new GridConfiguration(new Vector3d(-9, -3, -6), new Vector3d(-3, 3, 0),
+            topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(3)));
+        Assert.True(_world.TryAddGrid(config, out ushort slot));
+        VoxelGrid grid = _world.ActiveGrids[slot];
+        Fixed64 unit = Fixed64.MinIncrement;
+        Fixed64[] endpoints =
+        {
+            Fixed64.MinValue, new Fixed64(-12), new Fixed64(-12) + unit, new Fixed64(-9),
+            new Fixed64(-6) - unit, new Fixed64(-6), new Fixed64(-6) + unit,
+            new Fixed64(-3), -unit, Fixed64.Zero, Fixed64.MaxValue
+        };
+        foreach (Fixed64 a in endpoints)
+        {
+            foreach (Fixed64 b in endpoints)
+            {
+                Vector3d from = new Vector3d(a, Fixed64.Zero, Fixed64.Zero);
+                Vector3d to = new Vector3d(b, Fixed64.Zero, Fixed64.Zero);
+                var (min, max) = grid.NormalizeBounds(from, to);
+                Voxel[] expected = grid.EnumerateVoxels()
+                    .Where(v => v.WorldPosition.X >= min.X && v.WorldPosition.X <= max.X
+                        && v.WorldPosition.Y == Fixed64.Zero && v.WorldPosition.Z == Fixed64.Zero)
+                    .ToArray();
+                bool found = TopologyVoxelRangeUtility.TryGetCandidateRange(grid, from, to,
+                    out VoxelIndex lower, out VoxelIndex upper);
+                Assert.Equal(expected.Length > 0, found);
+                if (found)
+                {
+                    Assert.Equal(expected[0].Index, lower);
+                    Assert.Equal(expected[^1].Index, upper);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void DenseStorageBoundary_ShouldExposeStorageNeutralPhysicalVoxelEnumeration()
     {
         Assert.True(_world.TryAddGrid(

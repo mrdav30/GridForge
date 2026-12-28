@@ -5,13 +5,13 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using GridForge.Spatial;
 using SwiftCollections;
-using SwiftCollections.Dimensions;
 
 namespace GridForge.Grids.Storage;
 
@@ -27,15 +27,16 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
 
     public SwiftSparseMap<ScanCell>? ScanCells { get; private set; }
 
-    internal SwiftArray3D<Voxel>? Voxels { get; private set; }
+    internal Voxel[]? Voxels { get; private set; }
 
-    private int _width;
     private int _height;
     private int _length;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int Offset(int x, int y, int z) => (x * _height + y) * _length + z;
+
     public void Initialize(VoxelGrid grid)
     {
-        _width = grid.Width;
         _height = grid.Height;
         _length = grid.Length;
         ConfiguredVoxelCount = grid.Size;
@@ -50,7 +51,6 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
         ReleaseScanCells();
 
         ConfiguredVoxelCount = 0;
-        _width = 0;
         _height = 0;
         _length = 0;
     }
@@ -58,7 +58,7 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool TryGetVoxel(int x, int y, int z, out Voxel? result)
     {
-        result = Voxels![x, y, z];
+        result = Voxels![Offset(x, y, z)];
         return result!.IsAllocated;
     }
 
@@ -67,7 +67,7 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
         Vector3d position,
         out Voxel? result)
     {
-        result = Voxels![closestIndex.x, closestIndex.y, closestIndex.z];
+        result = Voxels![Offset(closestIndex.x, closestIndex.y, closestIndex.z)];
         return true;
     }
 
@@ -80,37 +80,31 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
 
     public IEnumerable<Voxel> EnumerateVoxels()
     {
-        if (Voxels == null)
+        // The grid can be removed and its storage reused while control is
+        // with a caller. A new registration always owns a different array.
+        Voxel[]? source = Voxels;
+        if (source == null)
             yield break;
 
-        for (int x = 0; x < _width; x++)
+        foreach (Voxel voxel in source)
         {
-            for (int y = 0; y < _height; y++)
-            {
-                for (int z = 0; z < _length; z++)
-                {
-                    yield return Voxels[x, y, z];
-                }
-            }
+            yield return voxel;
+            if (source != Voxels)
+                yield break;
         }
     }
 
     public void VisitVoxels<TVisitor>(ref TVisitor visitor)
         where TVisitor : struct, IVoxelStorageVisitor
     {
-        if (Voxels == null)
+        Voxel[]? source = Voxels;
+        if (source == null)
             return;
 
-        for (int x = 0; x < _width; x++)
+        foreach (Voxel voxel in source)
         {
-            for (int y = 0; y < _height; y++)
-            {
-                for (int z = 0; z < _length; z++)
-                {
-                    if (!visitor.Visit(Voxels[x, y, z]))
-                        return;
-                }
-            }
+            if (!visitor.Visit(voxel) || source != Voxels)
+                return;
         }
     }
 
@@ -120,18 +114,35 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
         SwiftList<Voxel> results,
         SwiftHashSet<Voxel>? redundancy)
     {
-        if (Voxels == null)
+        Voxel[]? source = Voxels;
+        if (source == null)
             return;
 
-        for (long x = min.x; x <= max.x; x++)
+        // The caller clips the range to the dense grid. Z is contiguous
+        // and the entire grid fits in one array, including the last row.
+        // Preserve per-item Add overrides on caller-owned lists and duplicate
+        // checks on overlapping ranges (for example, sampled segments).
+        bool copyRows = redundancy == null && results.GetType() == typeof(SwiftList<Voxel>);
+        int rowLength = max.z - min.z + 1;
+        for (int x = min.x; x <= max.x; x++)
         {
-            for (long y = min.y; y <= max.y; y++)
+            for (int y = min.y; y <= max.y; y++)
             {
-                for (long z = min.z; z <= max.z; z++)
+                int start = Offset(x, y, min.z);
+                if (copyRows)
                 {
-                    Voxel voxel = Voxels[(int)x, (int)y, (int)z];
-                    if (redundancy == null || redundancy.Add(voxel))
-                        results.Add(voxel);
+                    results.AddRange(source.AsSpan(start, rowLength));
+                    continue;
+                }
+
+                foreach (Voxel voxel in source.AsSpan(start, rowLength))
+                {
+                    if (redundancy != null && !redundancy.Add(voxel))
+                        continue;
+
+                    results.Add(voxel);
+                    if (source != Voxels)
+                        return;
                 }
             }
         }
@@ -195,9 +206,9 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
 
     private void GenerateVoxels(VoxelGrid grid)
     {
-        Voxels = new SwiftArray3D<Voxel>(_width, _height, _length);
+        Voxels = new Voxel[ConfiguredVoxelCount];
 
-        for (int x = 0; x < _width; x++)
+        for (int x = 0; x < grid.Width; x++)
         {
             for (int y = 0; y < _height; y++)
             {
@@ -214,7 +225,7 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
                         grid.IsOnBoundary(index),
                         grid.Version);
 
-                    Voxels[x, y, z] = voxel;
+                    Voxels[Offset(x, y, z)] = voxel;
                 }
             }
         }
@@ -225,17 +236,8 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
         if (Voxels == null)
             return;
 
-        for (int x = 0; x < _width; x++)
-        {
-            for (int y = 0; y < _height; y++)
-            {
-                for (int z = 0; z < _length; z++)
-                {
-                    Voxel voxel = Voxels[x, y, z];
-                    voxel.Reset(grid, ref publication);
-                }
-            }
-        }
+        foreach (Voxel voxel in Voxels)
+            voxel.Reset(grid, ref publication);
 
         // Host callbacks on later cells can rent voxels in a different world.
         // Keep this grid's references out of the pool until its last callback returns.

@@ -5,7 +5,6 @@
 // See LICENSE file in the project root for full license information.
 //=======================================================================
 
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using GridForge.Spatial;
@@ -80,13 +79,21 @@ internal static class TopologyVoxelRangeUtility
         minIndex = default;
         maxIndex = default;
 
-        (Vector3d snappedMin, Vector3d snappedMax) = grid.NormalizeBounds(queryMin, queryMax);
-        if (!TryClipBoundsToGrid(grid, snappedMin, snappedMax, out Vector3d clippedMin, out Vector3d clippedMax))
+        Vector3d first = grid.BoundsMin;
+        Vector3d last = grid.BoundsMax;
+        GridTopologyMetrics metrics = grid.Topology.Metrics;
+        if (!GridLatticeAxis.TryGetRange(queryMin.X, queryMax.X, first.X, last.X,
+                metrics.CellWidth, grid.Width, out int xMin, out int xMax)
+            || !GridLatticeAxis.TryGetRange(queryMin.Y, queryMax.Y, first.Y, last.Y,
+                metrics.LayerHeight, grid.Height, out int yMin, out int yMax)
+            || !GridLatticeAxis.TryGetRange(queryMin.Z, queryMax.Z, first.Z, last.Z,
+                metrics.CellLength, grid.Length, out int zMin, out int zMax))
+        {
             return false;
+        }
 
-        bool minResolved = grid.TryGetVoxelIndex(clippedMin, out minIndex);
-        bool maxResolved = grid.TryGetVoxelIndex(clippedMax, out maxIndex);
-        Debug.Assert(minResolved && maxResolved);
+        minIndex = new VoxelIndex(xMin, yMin, zMin);
+        maxIndex = new VoxelIndex(xMax, yMax, zMax);
         return true;
     }
 

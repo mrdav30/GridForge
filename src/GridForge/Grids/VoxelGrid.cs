@@ -14,7 +14,6 @@ using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using SwiftCollections;
-using SwiftCollections.Dimensions;
 using SwiftCollections.Pool;
 
 namespace GridForge.Grids;
@@ -136,9 +135,9 @@ public class VoxelGrid
     }
 
     /// <summary>
-    /// The dense 3D collection of voxels managed by this grid when dense storage is active.
+    /// Dense voxels in X, Y, Z order with Z varying fastest, or null for inactive or sparse grids.
     /// </summary>
-    internal SwiftArray3D<Voxel>? Voxels
+    internal Voxel[]? Voxels
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get => _denseStorage.Voxels;

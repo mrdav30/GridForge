@@ -386,6 +386,33 @@ public class GridDiagnosticsPhysicalQueryTests
     }
 
     [Fact]
+    public void VisitCells_RemovingDenseGridStopsBeforeRetiredVoxels()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        VoxelGrid grid = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, new Vector3d(0, 0, 2));
+        var visitor = new RemovingVisitor { World = world };
+
+        GridDiagnosticQueryResult result = GridDiagnostics.VisitCells(
+            world, GridDiagnosticQuery.ForGrid(grid.GridIndex), ref visitor);
+
+        Assert.Equal(1, result.CellCount);
+        Assert.Equal(1, visitor.Count);
+    }
+
+    private struct RemovingVisitor : IGridDiagnosticCellVisitor
+    {
+        public GridWorld World;
+        public int Count;
+
+        public bool Visit(in GridDiagnosticCell cell)
+        {
+            if (++Count == 1)
+                Assert.True(World.TryRemoveGrid(cell.GridIndex));
+            return true;
+        }
+    }
+
+    [Fact]
     public void VisitCells_ShouldTraversePhysicalCellsAndStopWhenVisitorReturnsFalse()
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();

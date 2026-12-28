@@ -37,6 +37,35 @@ internal static class GridLatticeAxis
         return (int)Math.Clamp(index, int.MinValue, int.MaxValue);
     }
 
+    // Count whole intervals inward from aligned centers to round the low
+    // endpoint down and the high endpoint up, even at negative origins.
+    // Match NormalizeBounds by ordering after snapping, then clip.
+    internal static bool TryGetRange(
+        Fixed64 min, Fixed64 max, Fixed64 first, Fixed64 last, Fixed64 step, int count,
+        out int lower, out int upper)
+    {
+        lower = CountIntervals(first, min, step, count);
+        upper = count - 1 - CountIntervals(max, last, step, count);
+        if (lower > upper)
+            (lower, upper) = (upper, lower);
+
+        lower = Math.Max(0, lower);
+        upper = Math.Min(count - 1, upper);
+        return lower <= upper;
+    }
+
+    // One index beyond either end suffices to distinguish a miss from a
+    // clipped range. The distance across the fixed domain can exceed Int64.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int CountIntervals(Fixed64 from, Fixed64 to, Fixed64 step, int count)
+    {
+        if (to < from)
+            return -1;
+
+        ulong distance = unchecked((ulong)(to.m_rawValue - from.m_rawValue));
+        return (int)Math.Min(distance / (ulong)step.m_rawValue, (ulong)count);
+    }
+
     // Compare the raw remainder to the other half of the interval, preserving
     // the nearest-even midpoint rule without rounding the quotient first.
     internal static int ClosestIndex(Fixed64 offset, Fixed64 cellSize, int size, bool midpointToEven = true)

@@ -512,6 +512,79 @@ public sealed class EffectiveTraceTests
         }
     }
 
+    [Fact]
+    public void ResidentBounds_ClippedPartialRowsPreservePointIdentityAndPerItemOverrides()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        GridConfiguration config = new GridConfiguration(new Vector3d(-6, -3, -2), new Vector3d(0, 3, 2),
+            topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(2), new Fixed64(3), Fixed64.One));
+        VoxelGrid grid = Register(world, config, "rows", 0);
+        var scratch = new GridTraceScratch();
+        var cells = new SwiftList<Voxel>();
+        var observed = new CountingVoxelList();
+        Vector3d min = new Vector3d(-4, -3, -1);
+        Vector3d max = new Vector3d(1, 4, 3);
+
+        GridTracer.Resident.GetCoveredVoxelsInto(world, min, max, cells, scratch);
+        GridTracer.Resident.GetCoveredVoxelsInto(world, max, min, observed, scratch);
+        Assert.Equal(36, cells.Count);
+        Assert.Equal(cells.Count, observed.Additions);
+        int i = 0;
+        for (int x = 1; x <= 3; x++)
+        {
+            for (int y = 0; y <= 2; y++)
+            {
+                for (int z = 1; z <= 4; z++)
+                {
+                    Assert.True(grid.TryGetVoxel(x, y, z, out Voxel voxel));
+                    Assert.Equal(new VoxelIndex(x, y, z), voxel.Index);
+                    Assert.Same(voxel, cells[i]);
+                    Assert.Same(voxel, observed[i++]);
+                }
+            }
+        }
+
+        Assert.False(grid.TryGetVoxel(0, 0, grid.Length, out _));
+        Assert.False(grid.TryGetVoxel(0, grid.Height, 0, out _));
+    }
+
+    [Fact]
+    public void ResidentBounds_ReplacingGridDuringAddStopsBeforeTheNextRowElement()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        VoxelGrid grid = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, new Vector3d(0, 0, 2));
+        using var iterator = grid.EnumerateVoxels().GetEnumerator();
+        Assert.True(iterator.MoveNext());
+        var cells = new CountingVoxelList
+        {
+            OnFirstAdd = () =>
+            {
+                Assert.True(world.TryRemoveGrid(grid.GridIndex));
+                GridWorldTestFactory.AddGrid(world, Vector3d.Zero, new Vector3d(2, 0, 0));
+            }
+        };
+
+        GridTracer.Resident.GetCoveredVoxelsInto(world, Vector3d.Zero, new Vector3d(0, 0, 2),
+            cells, new GridTraceScratch());
+
+        Assert.Equal(1, cells.Additions);
+        Assert.False(iterator.MoveNext());
+    }
+
+    private sealed class CountingVoxelList : SwiftList<Voxel>
+    {
+        public Action OnFirstAdd { get; init; }
+        public int Additions { get; private set; }
+
+        public override void Add(Voxel item)
+        {
+            Additions++;
+            base.Add(item);
+            if (Additions == 1)
+                OnFirstAdd?.Invoke();
+        }
+    }
+
     private static VoxelGrid Register(GridWorld world, GridConfiguration config, string name, int priority,
         VoxelIndex[] indices = null)
     {

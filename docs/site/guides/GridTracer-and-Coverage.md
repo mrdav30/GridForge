@@ -94,8 +94,14 @@ flowchart LR
 `GridWorld` plus world-space input and receive grouped grid/voxel or scan-cell
 results.
 
-Internally, rectangular-prism grids use rectangular index ranges. Hex-prism
-grids use axial coordinates in the XZ plane. Hex line tracing snaps endpoints
+On rectangular grids, bounds coverage rounds the lower endpoint down and
+the upper endpoint up to lattice centers before clipping to the grid.
+A query just outside the grid can therefore include the outermost row.
+Dense ranges visit X, then Y, then Z, with Z changing fastest. Copying a
+contiguous row preserves that order. Sparse grids retain their configured
+block traversal.
+
+Hex-prism grids use axial coordinates in the XZ plane. Hex line tracing snaps endpoints
 through the grid topology, interpolates in axial/cube space, and rounds
 deterministically to `VoxelIndex(q, layer, r)`. Hex bounds coverage is
 conservative: it expands the broad phase by the hex radius, projects candidate

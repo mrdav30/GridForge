@@ -55,6 +55,63 @@ own workflow pins.
 dotnet run --project tests/GridForge.Benchmarks -c Release -- all --filter '*GridTracerBenchmarks.GetCoveredVoxelsInto*' '*GridTracerBenchmarks.GetCoveredVoxels_WarmPools*'
 ```
 
+**2026-12-27 · Rectangular projection and dense rows.** In Gravitas
+`GRV-Benchmark-055` each of 1,024 orbiting spheres traced 48 cells
+before the consumer retained 27. Preserve the complete resident result.
+A rectangular axis can count whole intervals from the first center for the
+low endpoint and from the last center for the high endpoint. Keep one
+out-of-range index at either end until both snapped indices are ordered
+and clipped. A query can cross the entire signed fixed-point domain,
+so measure nonnegative distances in unsigned raw units.
+
+Keep the dense array in X, Y, Z order with Z contiguous. Each clipped
+row now needs one starting offset. Copy the row only for an ordinary
+`SwiftList<Voxel>` without duplicate checking. Preserve per-item calls
+for subclasses, duplicate checks for overlapping ranges and the separate
+reset and pool release passes. Sparse blocks retain their own order.
+
+**Paired measurements.** On Windows x64, .NET 10 Release, CPU 4,
+tiering off, compare `83f0a24` with the local edits. Use Gravitas
+`aa9d8c4c` workflow pins for the other providers. Swap only
+`GridForge.dll` (SHA-256 prefixes `9A5245C1D146` → `859AD5D0CEDC`).
+Alternate six fresh process pairs. Report the median of each process’s
+upper median after 16 warmups. A disposable driver calls the existing
+`GridTracerBenchmarks` methods directly for 48 samples. The orbit batch
+uses 160 samples and reuses one list and scratch.
+
+| Operation | Voxels | Time (µs) | Million cycles | Warm bytes per call |
+| --- | ---: | ---: | ---: | ---: |
+| Orbit batch | 49,152 | 985.7 → 268.7 | 3.55 → 0.97 | 0 → 0 |
+| `GetCoveredVoxelsInto_SmallBounds` | 15,360 | 359.2 → 178.0 | 1.30 → 0.64 | 0 → 0 |
+| `GetCoveredVoxels_WarmPools` | 6,561 | 130.0 → 71.6 | 0.47 → 0.26 | 272 → 272 |
+| `GetCoveredVoxelsInto_LargeDomain` | 16,384 | 184.9 → 11.3 | 0.67 → 0.04 | 0 → 0 |
+
+For the orbit batch use one unit grid from (−8, −4, −8) to (168, 4, 168).
+Place a 32 × 32 array of half-unit-radius spheres at pitch 5, starting
+at (½, 0, ½). Call `GridTracer.Resident.GetCoveredVoxelsInto` on each
+box with half-unit padding. The first baseline process took 1,917.7 µs,
+the other five 939.6–1,054.6 µs. All six candidates took 263.2–281.8 µs.
+Replaying actual centers from both layouts for 65 steps preserved all
+6,389,760 ordered identities and filter decisions. Full spatial steps
+at 32 Hz improved from 9.51 to 8.70 ms for offset mass and 9.30 to
+8.52 ms for a shifted origin.
+
+The regression tests compare index ranges with world-space snapping at
+negative centers, single raw increments, reversed endpoints and both
+fixed-point limits. A 4 × 3 × 5 grid checks clipped partial rows through
+the last cell. If a visitor or overridden `Add` removes or replaces the
+grid, the dense walk stops before another callback. A suspended enumerator
+checks the same array identity before continuing. This does not make
+already returned voxels valid past removal.
+
+Both Windows and Linux x64 passed 1,705 tests per profile and covered
+10,511 lines, 5,193 branches and 1,343 executable methods. NativeAOT replay
+passed all four standard operations and both Lean operations on both
+systems. The standard publish warnings came from MemoryPack. Windows
+also passed both profiles and exact coverage using GridForge’s own CI
+pins. DocFX and the 244-page check passed. Local comparison logs are under
+`artifacts/rect-83f0a24/`.
+
 ### GF-Benchmark-017 — Planar body sweep cost
 
 **Closed locally 2026-12-23.** Trailblazer `TRB-Benchmark-038` traced most of a
