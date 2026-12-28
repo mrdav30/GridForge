@@ -16,49 +16,46 @@ namespace GridForge.Grids;
 internal sealed class OccupancyRecord
 {
     public readonly IVoxelOccupant Occupant;
-    public WorldVoxelIndex FirstIndex { get; private set; }
-    public OccupantTicket FirstTicket { get; private set; }
+    public TrackedOccupancy First { get; private set; }
 
     // Keep the single-voxel record small. The only alternatives are one extra
     // slot or a table containing all registrations, including the first.
     private object? _extra;
     public SwiftDictionary<WorldVoxelIndex, OccupantTicket>? MultipleTickets =>
         _extra as SwiftDictionary<WorldVoxelIndex, OccupantTicket>;
-    public SecondOccupancy? Second => _extra as SecondOccupancy;
+    public OccupancySlot? Second => _extra as OccupancySlot;
 
     public OccupancyRecord(IVoxelOccupant occupant, WorldVoxelIndex index, OccupantTicket ticket)
     {
         Occupant = occupant;
-        FirstIndex = index;
-        FirstTicket = ticket;
+        First = new TrackedOccupancy(index, ticket);
     }
 
     public bool TryAddTicket(WorldOccupancyRegistry registry, WorldVoxelIndex index, OccupantTicket ticket)
     {
         if (MultipleTickets is { } map)
             return map.Add(index, ticket);
-        if (index == FirstIndex)
+        if (index == First.VoxelIndex)
             return false;
 
-        SecondOccupancy second = Second ?? registry.TakeSecond();
-        if (!second.Ticket.IsValid)
+        OccupancySlot second = Second ?? registry.TakeSlot();
+        if (!second.Value.Ticket.IsValid)
         {
-            second.Index = index;
-            second.Ticket = ticket;
+            second.Value = new TrackedOccupancy(index, ticket);
             _extra = second;
             return true;
         }
-        if (index == second.Index)
+        if (index == second.Value.VoxelIndex)
             return false;
 
         // A third address is a multi-voxel registration. Keep the table until
         // final removal so fluctuating footprints do not repeatedly rebuild it.
         var tickets = registry.TakeTicketMap();
-        tickets.Add(FirstIndex, FirstTicket);
-        tickets.Add(second.Index, second.Ticket);
+        tickets.Add(First.VoxelIndex, First.Ticket);
+        tickets.Add(second.Value.VoxelIndex, second.Value.Ticket);
         tickets.Add(index, ticket);
         _extra = tickets;
-        registry.ReturnSecond(second);
+        registry.ReturnSlot(second);
         return true;
     }
 
@@ -66,14 +63,14 @@ internal sealed class OccupancyRecord
     {
         if (MultipleTickets is { } tickets)
             return tickets.TryGetValue(index, out ticket);
-        if (index == FirstIndex)
+        if (index == First.VoxelIndex)
         {
-            ticket = FirstTicket;
+            ticket = First.Ticket;
             return true;
         }
-        if (Second is { } second && second.Index == index)
+        if (Second is { } second && second.Value.VoxelIndex == index)
         {
-            ticket = second.Ticket;
+            ticket = second.Value.Ticket;
             return ticket.IsValid;
         }
         ticket = default;
@@ -92,16 +89,14 @@ internal sealed class OccupancyRecord
             }
             registry.ReturnTicketMap(tickets);
         }
-        else if (Second is { } second && second.Ticket.IsValid)
+        else if (Second is { } second && second.Value.Ticket.IsValid)
         {
-            if (index == FirstIndex)
-            {
-                FirstIndex = second.Index;
-                FirstTicket = second.Ticket;
-            }
+            if (index == First.VoxelIndex)
+                First = second.Value;
+
             // If another handoff already filled the spare, keep this empty
             // slot with its actor for the next wave of overlapping moves.
-            if (registry.ReturnSecond(second))
+            if (registry.ReturnSlot(second))
                 _extra = null;
             return false;
         }

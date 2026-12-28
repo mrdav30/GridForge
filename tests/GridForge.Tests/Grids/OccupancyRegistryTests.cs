@@ -89,6 +89,10 @@ public class OccupancyRegistryTests
         // empty slot because the world already has one available for reuse.
         Assert.True(GridOccupantManager.TryRemoveVoxelOccupant(world, right.WorldIndex, first, oldRight));
         Assert.True(GridOccupantManager.TryRemoveVoxelOccupant(world, right.WorldIndex, second, removed));
+        Assert.Equal(default(TrackedOccupancy), slot.Value);
+        Assert.Equal(default(TrackedOccupancy), other.Value);
+        Assert.True(GridOccupantManager.TryGetOccupancyTicket(world, first, left.WorldIndex, out OccupantTicket promoted));
+        Assert.Equal(keptLeft, promoted);
         Assert.False(GridOccupantManager.TryGetOccupancyTicket(world, second, right.WorldIndex, out _));
         Assert.Equal(left.WorldIndex, Assert.Single(GridOccupantManager.GetOccupiedIndices(world, second)));
         Assert.True(GridOccupantManager.TryGetOccupancyTicket(world, second, left.WorldIndex, out OccupantTicket survivor));

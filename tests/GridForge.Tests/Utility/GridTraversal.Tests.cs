@@ -10,6 +10,7 @@ using Xunit;
 
 namespace GridForge.Utility.Tests;
 
+[Collection("GridForgeCollection")]
 public sealed class GridTraversalTests
 {
     [Fact]

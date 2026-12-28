@@ -7,6 +7,7 @@ using Xunit;
 
 namespace GridForge.Grids.Tests;
 
+[Collection("GridForgeCollection")]
 public sealed class GridSpatialIndexTests
 {
     [Fact]

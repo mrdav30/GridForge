@@ -1258,57 +1258,31 @@ public class ManagerCoverageTests : IDisposable
     }
 
     [Fact]
-    public void GridOccupantManager_TrackedOccupancyComparer_ShouldSortAcrossEveryKey()
+    public void TrackedOccupancy_ShouldOrderSnapshotsByAddressThenTicket()
     {
-        WorldVoxelIndex origin = new(1, 1, 10, new VoxelIndex(0, 0, 0));
+        // Each successive key wins even when a later field sorts backwards.
+        TrackedOccupancy[] ordered =
+        {
+            new(new WorldVoxelIndex(1, 1, 1, new VoxelIndex(0, 0, 0)), new OccupantTicket(0, 1)),
+            new(new WorldVoxelIndex(1, 1, 1, new VoxelIndex(0, 0, 0)), new OccupantTicket(0, 2)),
+            new(new WorldVoxelIndex(1, 1, 1, new VoxelIndex(0, 0, 0)), new OccupantTicket(1, 1)),
+            new(new WorldVoxelIndex(1, 1, 2, new VoxelIndex(0, 0, 0)), new OccupantTicket(0, 1)),
+            new(new WorldVoxelIndex(1, 1, 1, new VoxelIndex(0, 0, 1)), new OccupantTicket(0, 1)),
+            new(new WorldVoxelIndex(1, 1, 1, new VoxelIndex(0, 1, 0)), new OccupantTicket(0, 1)),
+            new(new WorldVoxelIndex(1, 1, 1, new VoxelIndex(1, 0, 0)), new OccupantTicket(0, 1)),
+            new(new WorldVoxelIndex(1, 2, 1, new VoxelIndex(0, 0, 0)), new OccupantTicket(0, 1)),
+            new(new WorldVoxelIndex(2, 1, 1, new VoxelIndex(0, 0, 0)), new OccupantTicket(0, 1))
+        };
 
-        Assert.True(CompareTrackedOccupancies(
-            origin,
-            new OccupantTicket(1, 1),
-            new WorldVoxelIndex(2, 1, 10, new VoxelIndex(0, 0, 0)),
-            new OccupantTicket(1, 1)) < 0);
-        Assert.True(CompareTrackedOccupancies(
-            origin,
-            new OccupantTicket(1, 1),
-            new WorldVoxelIndex(1, 2, 10, new VoxelIndex(0, 0, 0)),
-            new OccupantTicket(1, 1)) < 0);
-        Assert.True(CompareTrackedOccupancies(
-            origin,
-            new OccupantTicket(1, 1),
-            new WorldVoxelIndex(1, 1, 10, new VoxelIndex(1, 0, 0)),
-            new OccupantTicket(1, 1)) < 0);
-        Assert.True(CompareTrackedOccupancies(
-            origin,
-            new OccupantTicket(1, 1),
-            new WorldVoxelIndex(1, 1, 10, new VoxelIndex(0, 1, 0)),
-            new OccupantTicket(1, 1)) < 0);
-        Assert.True(CompareTrackedOccupancies(
-            origin,
-            new OccupantTicket(1, 1),
-            new WorldVoxelIndex(1, 1, 10, new VoxelIndex(0, 0, 1)),
-            new OccupantTicket(1, 1)) < 0);
-        Assert.True(CompareTrackedOccupancies(
-            origin,
-            new OccupantTicket(1, 1),
-            new WorldVoxelIndex(1, 1, 11, new VoxelIndex(0, 0, 0)),
-            new OccupantTicket(1, 1)) < 0);
-        Assert.True(CompareTrackedOccupancies(
-            origin,
-            new OccupantTicket(1, 1),
-            new WorldVoxelIndex(1, 1, 10, new VoxelIndex(0, 0, 0)),
-            new OccupantTicket(2, 1)) < 0);
-        Assert.True(CompareTrackedOccupancies(
-            origin,
-            new OccupantTicket(1, 1),
-            origin,
-            new OccupantTicket(1, 2)) < 0);
-        Assert.Equal(
-            0,
-            CompareTrackedOccupancies(
-                origin,
-                new OccupantTicket(3, 3),
-                origin,
-                new OccupantTicket(3, 3)));
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            Assert.Equal(0, TrackedOccupancy.Compare(ordered[i], ordered[i]));
+            for (int j = i + 1; j < ordered.Length; j++)
+            {
+                Assert.True(TrackedOccupancy.Compare(ordered[i], ordered[j]) < 0);
+                Assert.True(TrackedOccupancy.Compare(ordered[j], ordered[i]) > 0);
+            }
+        }
     }
 
     private static bool InvokeTryTrackOccupancy(
@@ -1323,37 +1297,6 @@ public class ManagerCoverageTests : IDisposable
             ?? throw new InvalidOperationException("Could not find GridOccupantManager.TryTrackOccupancy.");
 
         return (bool)method.Invoke(null, new object[] { world, occupant.GlobalId, occupant, index, ticket, null });
-    }
-
-    private static int CompareTrackedOccupancies(
-        WorldVoxelIndex leftIndex,
-        OccupantTicket leftTicket,
-        WorldVoxelIndex rightIndex,
-        OccupantTicket rightTicket)
-    {
-        Type trackedOccupancyType = typeof(GridOccupantManager).GetNestedType(
-            "TrackedOccupancy",
-            BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Could not find GridOccupantManager.TrackedOccupancy.");
-        MethodInfo compareMethod = typeof(GridOccupantManager).GetMethod(
-            "CompareTrackedOccupancies",
-            BindingFlags.Static | BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("Could not find GridOccupantManager.CompareTrackedOccupancies.");
-
-        object left = Activator.CreateInstance(
-            trackedOccupancyType,
-            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-            binder: null,
-            args: new object[] { leftIndex, leftTicket },
-            culture: null);
-        object right = Activator.CreateInstance(
-            trackedOccupancyType,
-            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-            binder: null,
-            args: new object[] { rightIndex, rightTicket },
-            culture: null);
-
-        return (int)compareMethod.Invoke(null, new[] { left, right });
     }
 
     private static GridConfiguration CreateSparseConfig(Vector3d min, Vector3d max, int scanCellSize) =>

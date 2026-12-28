@@ -58,21 +58,6 @@ public static class GridOccupantManager
 
     #region Private Fields
 
-    /// <summary>
-    /// Immutable snapshot of one tracked occupancy.
-    /// </summary>
-    private readonly struct TrackedOccupancy
-    {
-        public readonly WorldVoxelIndex VoxelIndex;
-        public readonly OccupantTicket Ticket;
-
-        public TrackedOccupancy(WorldVoxelIndex voxelIndex, OccupantTicket ticket)
-        {
-            VoxelIndex = voxelIndex;
-            Ticket = ticket;
-        }
-    }
-
     private enum OccupancyDiagnostic
     {
         None,
@@ -553,14 +538,14 @@ public static class GridOccupantManager
             if (!TryGetTrackedRecordUnsafe(registry, id, occupant, out OccupancyRecord? record))
                 return Array.Empty<TrackedOccupancy>();
 
-            if (record!.Second is { } second && second.Ticket.IsValid)
-                return SnapshotPair(record, second, gridIndex);
+            if (record!.Second is { } second && second.Value.Ticket.IsValid)
+                return SnapshotPair(record.First, second.Value, gridIndex);
 
             if (record.MultipleTickets == null)
             {
-                if (gridIndex.HasValue && gridIndex.Value != record.FirstIndex.GridIndex)
+                if (gridIndex.HasValue && gridIndex.Value != record.First.VoxelIndex.GridIndex)
                     return Array.Empty<TrackedOccupancy>();
-                return new[] { new TrackedOccupancy(record.FirstIndex, record.FirstTicket) };
+                return new[] { record.First };
             }
 
             TrackedOccupancy[] occupancies = new TrackedOccupancy[record.MultipleTickets.Count];
@@ -569,14 +554,15 @@ public static class GridOccupantManager
         }
     }
 
-    private static TrackedOccupancy[] SnapshotPair(OccupancyRecord record, SecondOccupancy second, ushort? gridIndex)
+    private static TrackedOccupancy[] SnapshotPair(
+        in TrackedOccupancy first, in TrackedOccupancy second, ushort? gridIndex)
     {
         var pair = new TrackedOccupancy[2];
         int count = 0;
-        if (!gridIndex.HasValue || gridIndex.Value == record.FirstIndex.GridIndex)
-            pair[count++] = new TrackedOccupancy(record.FirstIndex, record.FirstTicket);
-        if (!gridIndex.HasValue || gridIndex.Value == second.Index.GridIndex)
-            pair[count++] = new TrackedOccupancy(second.Index, second.Ticket);
+        if (!gridIndex.HasValue || gridIndex.Value == first.VoxelIndex.GridIndex)
+            pair[count++] = first;
+        if (!gridIndex.HasValue || gridIndex.Value == second.VoxelIndex.GridIndex)
+            pair[count++] = second;
         return FinalizeTrackedOccupancySnapshot(pair, count);
     }
 
@@ -672,40 +658,8 @@ public static class GridOccupantManager
         if (count != occupancies.Length)
             Array.Resize(ref occupancies, count);
 
-        Array.Sort(occupancies, CompareTrackedOccupancies);
+        Array.Sort(occupancies, TrackedOccupancy.Compare);
         return occupancies;
-    }
-
-    private static int CompareTrackedOccupancies(TrackedOccupancy left, TrackedOccupancy right)
-    {
-        int result = left.VoxelIndex.WorldSpawnToken.CompareTo(right.VoxelIndex.WorldSpawnToken);
-        if (result != 0)
-            return result;
-
-        result = left.VoxelIndex.GridIndex.CompareTo(right.VoxelIndex.GridIndex);
-        if (result != 0)
-            return result;
-
-        result = left.VoxelIndex.VoxelIndex.x.CompareTo(right.VoxelIndex.VoxelIndex.x);
-        if (result != 0)
-            return result;
-
-        result = left.VoxelIndex.VoxelIndex.y.CompareTo(right.VoxelIndex.VoxelIndex.y);
-        if (result != 0)
-            return result;
-
-        result = left.VoxelIndex.VoxelIndex.z.CompareTo(right.VoxelIndex.VoxelIndex.z);
-        if (result != 0)
-            return result;
-
-        result = left.VoxelIndex.GridSpawnToken.CompareTo(right.VoxelIndex.GridSpawnToken);
-        if (result != 0)
-            return result;
-
-        result = left.Ticket.Slot.CompareTo(right.Ticket.Slot);
-        return result != 0
-            ? result
-            : left.Ticket.Generation.CompareTo(right.Ticket.Generation);
     }
 
     /// <summary>

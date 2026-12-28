@@ -24,18 +24,18 @@ internal sealed class WorldOccupancyRegistry
     private SwiftDictionary<WorldVoxelIndex, OccupantTicket>? _emptyTickets;
 
     // Serial handoffs share one value-only slot. Never retain an occupant here.
-    private SecondOccupancy? _spare;
+    private OccupancySlot? _spare;
 
-    public SecondOccupancy TakeSecond()
+    public OccupancySlot TakeSlot()
     {
-        var slot = _spare ?? new SecondOccupancy();
+        var slot = _spare ?? new OccupancySlot();
         _spare = null;
         return slot;
     }
 
-    public bool ReturnSecond(SecondOccupancy slot)
+    public bool ReturnSlot(OccupancySlot slot)
     {
-        slot.Ticket = default;
+        slot.Value = default;
         if (_spare != null)
             return false;
         _spare = slot;
