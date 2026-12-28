@@ -882,6 +882,10 @@ public class VoxelGrid
         _storage?.VisitVoxels(ref visitor);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void AddSparseHexVoxels(in HexCoverageRange range, SwiftList<Voxel> results) =>
+        _sparseStorage.AddHexVoxels(range, results);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void AddVoxelsInIndexRange(
         VoxelIndex min,
         VoxelIndex max,

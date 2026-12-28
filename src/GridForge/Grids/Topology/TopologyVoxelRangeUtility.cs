@@ -109,11 +109,7 @@ internal static class TopologyVoxelRangeUtility
 
         GridTopologyMetrics metrics = grid.Topology.Metrics;
         Fixed64 layerHeight = metrics.LayerHeight;
-        GetHorizontalCoverageBounds(queryMin, queryMax, metrics.CellRadius, out Vector2d horizontalMin, out Vector2d horizontalMax);
-        Vector3d candidateMin = GridPlane2d.ToWorld(horizontalMin, queryMin.Y);
-        Vector3d candidateMax = GridPlane2d.ToWorld(horizontalMax, queryMax.Y);
-
-        if (!TryClipBoundsToGrid(grid, candidateMin, candidateMax, out Vector3d clippedMin, out Vector3d clippedMax))
+        if (!TryClipHexBounds(grid, queryMin, queryMax, out Vector3d clippedMin, out Vector3d clippedMax))
             return false;
 
         Fixed64 qMin = Fixed64.MaxValue;
@@ -143,6 +139,17 @@ internal static class TopologyVoxelRangeUtility
         minIndex = new VoxelIndex(xMin, yMin, zMin);
         maxIndex = new VoxelIndex(xMax, yMax, zMax);
         return true;
+    }
+
+    // Hex coverage expands horizontally by the radius and clips vertically
+    // to the center bounds before rounding outward to layers.
+    internal static bool TryClipHexBounds(VoxelGrid grid, Vector3d queryMin, Vector3d queryMax,
+        out Vector3d min, out Vector3d max)
+    {
+        GetHorizontalCoverageBounds(queryMin, queryMax, grid.Topology.Metrics.CellRadius,
+            out Vector2d horizontalMin, out Vector2d horizontalMax);
+        return TryClipBoundsToGrid(grid, GridPlane2d.ToWorld(horizontalMin, queryMin.Y),
+            GridPlane2d.ToWorld(horizontalMax, queryMax.Y), out min, out max);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

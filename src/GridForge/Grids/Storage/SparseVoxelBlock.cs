@@ -61,7 +61,7 @@ internal sealed class SparseVoxelBlock
         return true;
     }
 
-    public bool TryRemoveVoxel(VoxelGrid grid, VoxelIndex index, out Voxel? voxel)
+    public bool TryDetachVoxel(VoxelIndex index, out Voxel? voxel)
     {
         voxel = null;
         if (!TryFindVoxelArrayIndex(index, out int voxelArrayIndex))
@@ -73,8 +73,6 @@ internal sealed class SparseVoxelBlock
             Array.Copy(_voxels, voxelArrayIndex + 1, _voxels, voxelArrayIndex, moveCount);
 
         _voxels[--_count] = null!;
-        voxel.Reset(grid);
-        Pools.VoxelPool.Release(voxel);
         return true;
     }
 

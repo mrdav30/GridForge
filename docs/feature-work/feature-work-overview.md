@@ -52,6 +52,11 @@ implementation.
 
 ## Recently Completed
 
+- [Hexagonal voxel tracing](done/hexagonal-voxel-tracing-plan.md)
+  - Both hex orientations use the quantized lattice for bounds coverage.
+    Dense rows copy contiguous voxels. Sparse rows seek configured addresses
+    in deterministic order. Metered traversal retains its address budget.
+
 - [Named Grids And Priority-Based Position Lookup](done/named-grids-and-priority-lookup-plan.md)
   - Ordinary world queries select the highest-priority registration. Its sparse
     holes mask lower cells. An automatic Trailblazer navigator crossed a

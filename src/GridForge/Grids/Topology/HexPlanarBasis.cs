@@ -59,6 +59,19 @@ internal readonly struct HexPlanarBasis
     private static Fixed64 GetColumnFactor(int column, int row) =>
         new Fixed64(column) + Fixed64.FromRaw((long)row << (FixedMath.SHIFT_AMOUNT_I - 1));
 
+    // Invert Width * (column + row / 2) on the raw lattice. For a local
+    // upper bound b, the half-way value b + 1/2 rounds to b only if b is
+    // even. Doubling a clipped nonnegative offset fits UInt64. Width is
+    // at least two raw units, even for the smallest admitted radius.
+    internal long LastHalfColumn(Fixed64 offset)
+    {
+        ulong raw = (ulong)offset.m_rawValue;
+        return (long)((2 * raw + (1 - (raw & 1))) / (ulong)Width.m_rawValue);
+    }
+
+    internal long FirstHalfColumn(Fixed64 offset) =>
+        offset == Fixed64.Zero ? 0 : LastHalfColumn(offset - Fixed64.MinIncrement) + 1;
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void GetAxial(Fixed64 x, Fixed64 z, out Fixed64 q, out Fixed64 r)
     {

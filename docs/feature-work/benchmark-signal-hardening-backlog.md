@@ -5,7 +5,7 @@ concerns outside active feature work.
 
 ## Intake
 
-- Assign the next stable ID, `GF-Benchmark-020`. Check Git history before
+- Assign the next stable ID, `GF-Benchmark-021`. Check Git history before
   advancing the counter and retain IDs after closure or promotion.
 - Cite a benchmark, allocation guard, profile, or repeatable run. Record the
   revision, configuration, workload and command, expected and measured values,
@@ -49,6 +49,7 @@ dotnet run --project tests/GridForge.Benchmarks -c Release -- all --filter '*Sca
 
 | Signal                                                                                                          | Priority | Outcome                                                                                                                                     | Evidence                                                                                                                                     |
 | --------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="gf-benchmark-020"></a>GF-Benchmark-020 | Medium | Closed locally. Direct projection and ordered row reads cut hex bounds time by 78–96% across 36 cases. | [Controls and validation](done/hexagonal-voxel-tracing-plan.md#phase-5--measurements) |
 | <a id="gf-benchmark-019--resident-bounds-coverage"></a>GF-Benchmark-019                                         | Medium   | Closed locally. Direct projection and dense row copies cut 1,024 orbit bounds traces from 986 to 269 µs with zero warm bytes.               | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-019--resident-bounds-coverage)                                         |
 | <a id="gf-benchmark-017--planar-body-sweep-cost"></a>GF-Benchmark-017                                           | Medium   | Closed locally. Exact bounds reduced a rectangular single-cell step from 65.55 to 2.31 µs.                                                  | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-017--planar-body-sweep-cost)                                           |
 | <a id="gf-benchmark-016--cost-of-certified-mixed-topology-contact-witnesses"></a>GF-Benchmark-016               | Medium   | Closed locally. An 18-portal streamed refresh saved 46–66 µs on this host.                                                                  | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-016--cost-of-certified-mixed-topology-contact-witnesses)               |

@@ -7,6 +7,7 @@
 
 using FixedMathSharp;
 using GridForge.Grids;
+using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using SwiftCollections;
@@ -115,34 +116,44 @@ public static partial class GridTracer
         Vector3d queryMax,
         SwiftList<Voxel> voxelList)
     {
-        if (!TopologyVoxelRangeUtility.TryGetCandidateRange(
-                currentGrid,
-                queryMin,
-                queryMax,
-                out VoxelIndex minIndex,
-                out VoxelIndex maxIndex))
+        if (!TopologyVoxelRangeUtility.TryClipHexBounds(currentGrid, queryMin, queryMax,
+                out Vector3d min, out Vector3d max))
         {
             return;
         }
 
-        TopologyVoxelRangeUtility.GetHorizontalCoverageBounds(queryMin, queryMax, currentGrid.Topology.Metrics.CellRadius,
-            out Vector2d coverageMin, out Vector2d coverageMax);
-
-        for (long x = minIndex.x; x <= maxIndex.x; x++)
+        var range = new HexCoverageRange(currentGrid, min, max);
+        bool bulk = voxelList.GetType() == typeof(SwiftList<Voxel>);
+        if (bulk && currentGrid.StorageKind == GridStorageKind.Sparse)
         {
-            for (long y = minIndex.y; y <= maxIndex.y; y++)
+            currentGrid.AddSparseHexVoxels(range, voxelList);
+            return;
+        }
+
+        // Custom lists can change sparse membership or replace the grid
+        // during Add. Resolve each remaining address against live storage.
+        GridWorld world = currentGrid.World!;
+        WorldVoxelIndex identity = new WorldVoxelIndex(world.SpawnToken, currentGrid.GridIndex, currentGrid.SpawnToken, default);
+        for (int q = range.FirstQ; q <= range.LastQ; q++)
+        {
+            range.GetRow(q, out int first, out int last);
+            if (bulk)
             {
-                for (long z = minIndex.z; z <= maxIndex.z; z++)
+                currentGrid.AddVoxelsInIndexRange(new VoxelIndex(q, range.FirstLayer, first),
+                    new VoxelIndex(q, range.LastLayer, last), voxelList, redundancy: null);
+                continue;
+            }
+
+            for (int y = range.FirstLayer; y <= range.LastLayer; y++)
+            {
+                for (int r = first; r <= last; r++)
                 {
-                    if (currentGrid.TryGetVoxel(
-                            (int)x,
-                            (int)y,
-                            (int)z,
-                            out Voxel? voxel)
-                        && TopologyVoxelRangeUtility.ContainsHorizontalCenter(coverageMin, coverageMax, voxel!.WorldPosition))
-                    {
-                        voxelList.Add(voxel!);
-                    }
+                    if (!currentGrid.TryGetVoxel(q, y, r, out Voxel? voxel))
+                        continue;
+
+                    voxelList.Add(voxel!);
+                    if (!world.TryGetGrid(identity, out _))
+                        return;
                 }
             }
         }

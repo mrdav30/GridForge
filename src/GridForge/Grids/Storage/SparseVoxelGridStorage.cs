@@ -10,6 +10,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
+using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using SwiftCollections;
 using SwiftCollections.Query;
@@ -218,18 +219,56 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         if (!_blocks.TryGetValue(cellKey, out SparseVoxelBlock? block))
             return false;
 
-        if (!block!.TryRemoveVoxel(grid, index, out voxel))
+        if (!block!.TryDetachVoxel(index, out voxel))
             return false;
 
+        // Keep the index and position live until both lookup structures release the voxel.
         RemoveVoxelFromCache(index);
         RemoveVoxelFromClosestTree(voxel!);
         ConfiguredVoxelCount--;
+        voxel!.Reset(grid);
+        Pools.VoxelPool.Release(voxel);
 
         if (block.Count == 0)
             ReleaseBlock(cellKey, block);
 
         ReleaseEmptyStorageMapsIfNeeded();
         return true;
+    }
+
+    // The configured cache is sorted by Q, layer, R. Block traversal can
+    // reorder layers. Only ordinary lists reach this path, so Add cannot
+    // invoke a host callback while the cache is in use.
+    internal void AddHexVoxels(in HexCoverageRange range, SwiftList<Voxel> results)
+    {
+        for (int q = range.FirstQ; q <= range.LastQ; q++)
+        {
+            range.GetRow(q, out int first, out int last);
+            for (int layer = range.FirstLayer; layer <= range.LastLayer; layer++)
+            {
+                TryFindVoxelCacheIndex(new VoxelIndex(q, layer, first), out int start);
+                if (start == ConfiguredVoxelCount)
+                    return;
+
+                // The insertion point skips missing columns and layers. Resume
+                // at the first configured one and recompute its row limits.
+                VoxelIndex next = _voxels![start].Index;
+                if (next.x > q)
+                {
+                    q = next.x - 1;
+                    break;
+                }
+                if (next.y > layer)
+                {
+                    layer = next.y - 1;
+                    continue;
+                }
+
+                VoxelIndex end = new VoxelIndex(q, layer, last);
+                for (int i = start; i < ConfiguredVoxelCount && _voxels[i].Index.CompareTo(end) <= 0; i++)
+                    results.Add(_voxels[i]);
+            }
+        }
     }
 
     public void AddVoxelsInIndexRange(

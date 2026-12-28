@@ -218,7 +218,7 @@ public sealed class StorageGuardTests
 
         Assert.False(block.TryGetVoxel(index, out Voxel voxel));
         Assert.Null(voxel);
-        Assert.False(block.TryRemoveVoxel(grid, index, out Voxel removed));
+        Assert.False(block.TryDetachVoxel(index, out Voxel removed));
         Assert.Null(removed);
 
         block.AddVoxelsInIndexRange(index, index, voxels, voxelRedundancy);

@@ -26,6 +26,29 @@ public class SparseVoxelGridTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    [Theory]
+    [InlineData(GridTopologyKind.RectangularPrism)]
+    [InlineData(GridTopologyKind.HexPrism)]
+    public void SparseGrid_RemovingMiddleVoxelPreservesLiveNeighbors(GridTopologyKind kind)
+    {
+        var config = new GridConfiguration(Vector3d.Zero, new Vector3d(12, 0, 4),
+            scanCellSize: 2, topologyKind: kind,
+            topologyMetrics: kind == GridTopologyKind.HexPrism
+                ? GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, HexOrientation.PointyTop)
+                : default,
+            storageKind: GridStorageKind.Sparse);
+        var cells = new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(1, 0, 0), new VoxelIndex(2, 0, 0) };
+        Assert.True(_world.TryAddGrid(config, cells, out ushort slot));
+        VoxelGrid grid = _world.ActiveGrids[slot];
+        Assert.True(grid.TryGetVoxel(cells[0], out Voxel first));
+        Assert.True(grid.TryGetVoxel(cells[2], out Voxel last));
+
+        Assert.True(grid.TryRemoveVoxel(cells[1]));
+        Assert.Equal(new[] { first, last }, grid.EnumerateVoxels());
+        Assert.True(grid.TryAddVoxel(cells[1], out Voxel middle));
+        Assert.Equal(new[] { first, middle, last }, grid.EnumerateVoxels());
+    }
+
     [Fact]
     public void SparseGrid_ShouldCreateConfiguredVoxelsOnly()
     {

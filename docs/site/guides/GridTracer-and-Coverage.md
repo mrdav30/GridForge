@@ -103,10 +103,19 @@ block traversal.
 
 Hex-prism grids use axial coordinates in the XZ plane. Hex line tracing snaps endpoints
 through the grid topology, interpolates in axial/cube space, and rounds
-deterministically to `VoxelIndex(q, layer, r)`. Hex bounds coverage is
-conservative: it expands the broad phase by the hex radius, projects candidate
-corners into axial space, then filters candidate voxels by horizontal cell
-reach.
+deterministically to `VoxelIndex(q, layer, r)`.
+
+Ordinary and resident voxel bounds queries expand X and Z by the hex radius
+and include centers on either edge. They clip Y to the center span before
+rounding outward to layers. This is a conservative cell test. A box corner
+can lie outside the hexagon.
+
+Unmetered queries select a contiguous R interval for each Q and reuse it
+across layers. The staggered axis counts half columns (`2q + r` for pointy
+tops and `q + 2r` for flat tops). Exact ties follow the same nearest-even
+rounding as center placement relative to the first center. Both storage
+kinds emit Q, then layer, then R. Scan cells and metered address queries
+retain the padded corner projection and their existing traversal rules.
 
 The shared axial inverse uses the same quantized width and row step as forward
 center projection. Its remaining center-rounding error is bounded independently
@@ -119,8 +128,8 @@ Candidate discovery is adaptive. Local queries use the world's internal spatial
 index, while queries whose coordinate volume is more expensive than the loaded
 world scan active grids and filter exact bounds. Candidates are sorted by
 recyclable grid slot before topology traversal, so the selected discovery path
-does not change observable ordering. No path enumerates empty coordinate volume
-merely because a sparse grid or query spans a large world-space range.
+does not change observable ordering. Grid discovery therefore stays bounded
+even when a sparse grid or query spans a large world-space range.
 
 The result is intentionally practical for blockers and scans: coverage may
 include every hex cell touched by a world-space region without asking callers to
@@ -243,8 +252,11 @@ That means:
   them.
 - `GetCoveredScanCells(...)` returns only scan cells that exist for configured
   sparse blocks.
-- Empty sparse regions are cheap to cover because absent sparse blocks are
-  skipped by scan-cell key.
+- Rectangular bounds skip absent blocks by scan-cell key. Unmetered hex
+  bounds seek the next configured row in the ordered voxel list and read
+  only the requested R interval. A custom result list can run code during
+  `Add`, so hex tracing checks each selected address against live storage
+  and stops visiting the grid if it is removed or replaced.
 
 This behavior is the same for 3D coverage and layer-locked `Vector2d` coverage.
 
