@@ -75,6 +75,12 @@ A sparse hole can share a group with a physical voxel. Looking up a
 scan cell by voxel index requires a voxel there. Looking it up by
 position checks whether the group exists.
 
+Use `grid.TryGetScanCellRange(key, out var min, out var max)` to clip
+work to one group. Both local voxel addresses are inclusive. The last
+group in the building above spans (16, 6, 8) through (17, 6, 9).
+This calculation also succeeds for empty groups on sparse grids.
+Check physical residency separately before treating an address as present.
+
 Changing scan dimensions can change visit order. Configure the same
 dimensions on every lockstep peer. Physical voxel coverage and its work
 budget stay the same when the storage settings are unchanged.

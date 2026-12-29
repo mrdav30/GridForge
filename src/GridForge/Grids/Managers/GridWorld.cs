@@ -137,6 +137,8 @@ public sealed partial class GridWorld : IDisposable
 
     internal Fixed64 MaxTopologyCellEdge { get; private set; }
 
+    internal bool PrewarmCellProviders { get; private set; }
+
     internal void EnterReadLock() => _gridLock.EnterReadLock();
 
     internal void ExitReadLock() => _gridLock.ExitReadLock();
@@ -296,6 +298,31 @@ public sealed partial class GridWorld : IDisposable
     }
 
     #region Lifecycle
+
+    /// <summary>Reserves the first two typed partition slots on every resident scan cell.</summary>
+    /// <remarks>
+    /// Call once during setup to move the first attachment's storage allocation out of simulation.
+    /// Later grids and sparse edits reserve storage as cells materialize, including after an ordinary
+    /// reset. This does not create partitions, change occupancy or publish a world change. Payloads
+    /// and overflow storage beyond two types remain separate allocations.
+    /// </remarks>
+    public void PrewarmScanCellPartitions()
+    {
+        lock (ChangeSyncRoot)
+        {
+            if (!IsActive || PrewarmCellProviders)
+                return;
+
+            // An empty sparse grid may have no map. Visit only materialized cells.
+            foreach (VoxelGrid grid in ActiveGrids)
+            {
+                if (grid.ScanCells is { } cells)
+                    foreach (ScanCell cell in cells.Values)
+                        cell.EnsurePartitionProvider();
+            }
+            PrewarmCellProviders = true;
+        }
+    }
 
     /// <summary>
     /// Clears all grids and spatial data owned by this world.

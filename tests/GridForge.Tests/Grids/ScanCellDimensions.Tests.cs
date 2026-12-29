@@ -10,6 +10,7 @@ using Xunit;
 
 namespace GridForge.Grids.Tests;
 
+/// <summary>Verifies scan-cell addressing, physical coverage and layer selection across layouts.</summary>
 [Collection("GridForgeCollection")]
 public class ScanCellDimensionsTests
 {
@@ -46,6 +47,15 @@ public class ScanCellDimensionsTests
         Assert.Equal(new GridDimensions(10, 5, 7), grid.Dimensions);
         Assert.Equal((10, 5, 7), (grid.Width, grid.Height, grid.Length));
         Assert.Equal(new GridDimensions(8, 3, 5), grid.ScanCellDimensions);
+        Assert.True(grid.TryGetScanCellRange(7, out var lower, out var upper));
+        Assert.Equal(new VoxelIndex(8, 3, 5), lower);
+        Assert.Equal(new VoxelIndex(9, 4, 6), upper);
+        Assert.True(grid.TryGetScanCellRange(3, out lower, out upper));
+        Assert.Equal(new VoxelIndex(8, 3, 0), lower);
+        Assert.Equal(new VoxelIndex(9, 4, 4), upper);
+        Assert.Equal(!sparse, grid.TryGetScanCell(3, out _));
+        Assert.False(grid.TryGetScanCellRange(8, out _, out _));
+        Assert.False(grid.TryGetScanCellRange(-1, out _, out _));
         int[] keys = [0, 1, 2, 4, 5, 7, 7, 7];
         for (int i = 0; i < addresses.Length; i++)
         {
@@ -71,6 +81,27 @@ public class ScanCellDimensionsTests
         Assert.False(grid.TryGetScanCell(new VoxelIndex(9, 4, 7), out _));
 
         CheckLayerScans(world, grid);
+    }
+
+    [Fact]
+    public void ScanCellRange_ClipsBeforeAddingLargeEdgesAndRejectsInactiveGrids()
+    {
+        Assert.False(new VoxelGrid().TryGetScanCellRange(0, out var min, out var max));
+        Assert.Equal(default, min);
+        Assert.Equal(default, max);
+
+        using var world = new GridWorld();
+        const int size = 1_200_000_000;
+        const int last = 1_500_000_000;
+        var layout = new GridLayout(new GridDimensions(size), GridStorageKind.Sparse, size);
+        var configuration = new GridConfiguration(Vector3d.Zero, new Vector3d(last, 0, 0), layout);
+        Assert.True(world.TryAddGrid(configuration, out ushort slot));
+        VoxelGrid grid = world.ActiveGrids[slot];
+        Assert.False(grid.TryGetScanCell(1, out _));
+        Assert.True(grid.TryGetScanCellRange(1, out min, out max));
+        Assert.Equal(new VoxelIndex(size, 0, 0), min);
+        Assert.Equal(new VoxelIndex(last, 0, 0), max);
+        Assert.Equal(1, grid.GetScanCellKey(max));
     }
 
     private static void CheckLayerScans(GridWorld world, VoxelGrid grid)

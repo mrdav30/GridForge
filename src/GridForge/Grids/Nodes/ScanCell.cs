@@ -101,7 +101,7 @@ public partial class ScanCell
         _materializationSequence = materializationSequence;
         CellKey = cellKey;
         Volatile.Write(ref _owner, grid.ScanOwner);
-        InitializePartitions();
+        InitializePartitions(grid.World!.PrewarmCellProviders);
     }
 
     /// <summary>

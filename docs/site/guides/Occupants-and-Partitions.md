@@ -286,6 +286,14 @@ See [world reset and change stamps](World-Changes-and-Composition.md).
 
 ## Attach a scan-cell partition
 
+By default, a scan cell reserves storage when its first partition arrives.
+If a moving payload must enter a fresh cell without allocating that storage,
+call `world.PrewarmScanCellPartitions()` once during setup. This reserves
+two exact type slots on each resident cell and on later cells as they
+materialize, including after an ordinary world reset. A sparse grid pays
+only for cells with resident voxels. Prewarming creates no payloads or
+occupants. The third distinct type can still allocate overflow storage.
+
 The two voxels below occupy separate storage blocks and share one scan
 cell. Removing the higher voxel empties its block. The remaining floor
 keeps the region and its attachment alive.

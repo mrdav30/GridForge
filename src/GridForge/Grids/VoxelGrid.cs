@@ -1023,6 +1023,33 @@ public class VoxelGrid
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal int GetScanCellKey(int x, int y, int z) => ScanCellCounts.GetKey(x, y, z);
 
+    /// <summary>Resolves a local scan key to its inclusive voxel address range, clipped to this grid.</summary>
+    /// <param name="key">The grid-local key returned by <see cref="GetScanCellKey(VoxelIndex)"/>.</param>
+    /// <param name="min">First X/Y/Z or Q/layer/R address, or default on failure.</param>
+    /// <param name="max">Last address on each axis, or default on failure.</param>
+    /// <returns>True for an in-range key on an active grid, even if the cell has no resident voxels.</returns>
+    /// <remarks>This is a layout calculation. Sparse holes inside the range remain absent.</remarks>
+    public bool TryGetScanCellRange(int key, out VoxelIndex min, out VoxelIndex max)
+    {
+        GridDimensions counts = ScanCellCounts;
+        // Registration bounds the product to 2^29. Invert X + width * (Y + height * Z).
+        if (!IsActive || (uint)key >= (uint)(counts.X * counts.Y * counts.Z))
+        {
+            min = max = default;
+            return false;
+        }
+
+        GridDimensions size = ScanCellDimensions;
+        int row = key / counts.X;
+        min = new VoxelIndex(key % counts.X * size.X, row % counts.Y * size.Y, row / counts.Y * size.Z);
+        // Clip the length before adding. The configured edge may be as large as int.MaxValue.
+        max = new VoxelIndex(
+            min.x + Math.Min(size.X, Width - min.x) - 1,
+            min.y + Math.Min(size.Y, Height - min.y) - 1,
+            min.z + Math.Min(size.Z, Length - min.z) - 1);
+        return true;
+    }
+
     /// <summary>
     /// Retrieves a scan cell from the grid using its key.
     /// </summary>

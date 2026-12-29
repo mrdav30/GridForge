@@ -2,10 +2,9 @@
 
 **Opened:** 2026-12-28
 
-**Status:** [Phase 3 verified](#shared-cell-partitions) on 2026-12-29.
-[Phase 4](#phase-4--verify-both-consumers) is next. GridForge supplies
-the shared-cell contract. Consumer migration and full gameplay comparisons
-remain open.
+**Status:** [Phase 4 integration](#consumer-results) verified locally on
+2026-12-29. [Phase 5](#phase-5--measure-harden-and-hand-back) is next.
+The performance and adoption decision remains open.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
 physics memberships at every block boundary? Can a host shorten the vertical
@@ -1021,6 +1020,152 @@ before timing acceptance. Keep the reference reproducible from its commit.
 The migrated build must run without a voxel physics switch, fallback or
 parallel membership list.
 
+### Consumer results
+
+**2026-12-29 · Phase 4.** Used isolated source builds on .NET SDK 10.0.405.
+Held FixedMathSharp `f038d792`, SwiftCollections `ca432c1d` and Chronicler
+`9cf9296f` constant. Kept Trailblazer's original C1 capture separate.
+
+| Comparison | GridForge | Gravitas | Trailblazer |
+| --- | --- | --- | --- |
+| Current voxel reference, run first | `0da5b488` | `e009af32` | `65c569b1` |
+| Layout change alone | `5431a54` | Same voxel physics, updated grid construction | Migrated layout |
+| Shared cells | Phase 4 over `5431a54` | Phase 4 over `e009af32` | Same migrated layout |
+
+**Ownership.** Gravitas now stores 3D, 2D and Mixed roles only on scan
+cells. It traces resident physical voxels for exact admission, bounded
+queries, CCD and wake propagation. Full boxes reduce to two corners.
+Irregular footprints preserve the real addresses. Each protected sparse
+address shares a reference-counted removal guard across roles. Sleeping
+members keep it, and the last departure releases it even if the region
+retains an empty payload. Changes in the grid refresh stationary coverage.
+The [migration example](https://github.com/mrdav30/Gravitas/blob/develop/docs/site/guides/COLLISION_BROAD_PHASE.md#inspect-a-region)
+replaces public voxel partition lookups. Both inspection types now inherit
+`ScanCellPartition`. Rebuild consumers together.
+
+GridForge supplies clipped inclusive voxel bounds for a scan-cell key.
+[Prewarming](../site/guides/Occupants-and-Partitions.md) prepares providers
+for existing and future cells. Gravitas requests it when attaching a world.
+Across 1,000 cells, first attachment dropped from 56,000 to zero allocated
+bytes by moving provider creation into setup or sparse materialization.
+Additional types can still grow storage. A moving sphere crossing with
+eight occupied regions and reaching twelve for the first time needed
+2,000 bytes for new physics capacity. Warming the actual peak removed
+that allocation for bodyless and body-backed walls. Count first growth separately.
+
+**Physical ordering.** Sort by actual shared addresses before dispatch.
+A contact can wake a later pair. An early planar callback can even move a
+body and run a query that publishes its new footprint while retaining
+the same region. The first candidate missed this contact at edge eight.
+The regression now requires the same two contacts as edge one. Seam tests
+exercise both directions of unload, wake and a ray hit across 1³ and 8³
+neighbors and across 8 × 3 × 8 and 16 × 4 × 16 neighbors.
+
+Two comparisons require care.
+
+- [GRV-Issue-214](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/issue-tracker.md#grv-issue-214)
+  corrects a pre-existing missed contact. Two planar circles can share
+  the diagonal of a sparse box with an absent minimum corner. The voxel
+  control emitted zero enters. Both cell sizes now emit exactly one.
+- Mixed extended replay hashes include derived partition and pool counts.
+  Preserve the reviewed cache fixtures at 1³. At 8³ compare authoritative
+  frames and ordered observations with those same fixtures and require
+  repeatable cache hashes within the layout. No golden files changed.
+
+**Public shared host.** The external 32 Hz runner uses a 100 × 100 unit
+floor. Drive 100 and 500 kinematic actors individually or in groups of
+eight. Compare the 20-tick movement control and a 36-tick crossing
+towards (28, 2) at up to eight units per second, with a dynamic contact
+near the destination. Run navigation and physics simulation, prepare
+all requests in stable order, resolve physics once, commit accepted poses
+and finish navigation. Check resident radius-three scans, registration
+multiplicity, stale tickets, nearest neighbors, steering and contacts
+after each crossing step.
+
+All 83 crowd runs matched the voxel control frame by frame. Dense and
+sparse 8³ preserved scan order. The 8 × 3 × 8/block-16 and 16 × 4 × 16/block-8
+layouts preserved selections and outcomes even where raw order changed.
+The 500-actor grouped crossing produced 4,778 transfers, 265,854 neighbor
+sightings, 109 clipped requests, one arrival and one contact enter and exit.
+The dense 100-actor grouped restore at tick eight matched uninterrupted
+movement after calling `PrewarmMovementGroup` on each restored controller
+once all were loaded. This step was also necessary on the voxel reference.
+All 20 stacked-floor runs agreed with and without restore. Spatial scans
+saw four actors across Y = 0 and 3. Layer-locked scans saw only their
+two actors and selected the correct neighbor.
+
+### Phase 4 measurements
+
+**2026-12-29 · Windows x64 Release.** Rotated the three builds through
+each launch position with tiering disabled and no concurrent suites.
+Each entry below is the median of three independent per-launch results.
+`unit-world-3d` matched the original 200-frame traces at 32, 512 and 1,024
+actors and the 96-frame distributed wake trace. All nine 1,024-actor
+runs matched `db76c416185ad867be11b880635a39be`.
+
+| 1,024 actors, physics p50 / p95 in ms | Voxel | Layout only | Shared |
+| --- | ---: | ---: | ---: |
+| First passage | 14.65 / 15.27 | 14.89 / 15.86 | 9.05 / 10.07 |
+| Respawn wake | 13.56 / 15.14 | 13.96 / 15.92 | 8.24 / 9.49 |
+| Respawn march | 15.43 / 15.66 | 15.65 / 16.69 | 8.85 / 9.90 |
+| Respawn passage | 14.85 / 15.83 | 14.84 / 15.63 | 8.71 / 9.51 |
+
+Peak active partitions in passage fell from 13,107 to 99 with the same
+1,024 floor contacts and 22 ticks to clear. All 66 shared respawn passage
+ticks met 10 ms. Eight first-passage ticks missed it. First march plus
+passage allocated 384,488 bytes against 6,093,984 in the voxel reference.
+After respawn those windows grew from zero to 287,976 and 107,368
+bytes respectively, identical across launches. All three builds still
+allocated 196,608 bytes during respawn wake.
+
+**Sparse protection.** Alternated a sphere between X = 0 and 6 in one
+8³ region, five warmup batches followed by 21 batches of 2,048 public
+pose resets. At the two sparse addresses, the median reset cost moved
+from 1,171 to 915 ns with a sole occupant and from 983 to 874 ns with a
+sleeping dynamic and a bodyless static retaining the endpoints. The
+shared dense controls took 854 and 864 ns. All warmed batches allocated
+zero bytes. The sparse test also checked removal after the last departure
+and continued rejection until the sleeper left. This measures the whole
+pose change, including physical guards and membership publication.
+
+**Combined host regression.** Measured 500 grouped actors crossing on
+dense 8³, dropping four initial steps and retaining the next 32. Include
+steering, navigation, physics and adapter commits. Exclude the extra
+verification scans. These are early windows with growth still visible.
+
+| Build | Host p50 / p95 in ms | Bytes per 32 steps | Steps above 31.25 ms per run |
+| --- | ---: | ---: | ---: |
+| Voxel | 22.80 / 33.04 | 64,232 | 2 |
+| Layout only | 22.57 / 33.43 | 64,232 | 2 |
+| Shared | 24.57 / 34.51 | 157,488 | 2 |
+
+Every shared run was slower than both controls. **Hold adoption** pending
+Phase 5. Separate the adapter and physics costs before changing layout or
+attributing the additional 93,256 bytes to a particular library. This
+mixed workload and the supported formation exercise different kinds of
+motion. Their results do not establish a layout conflict.
+
+**Checks and handoff.** Windows Release and ReleaseLean passed 1,774 /
+1,772 GridForge and 10,304 / 10,165 Gravitas tests with full reported
+line, branch and executable-method coverage. Both target frameworks built
+in both profiles. GridForge passed all six Windows x64 NativeAOT replay
+operations. The standard publish emitted 21 MemoryPack trim and AOT
+analysis warnings. The two DocFX sites passed warnings-as-errors and link checks
+on 257 and 564 pages. Linux x64 passed 400 / 388 focused Gravitas checks.
+All 14 shared fixtures matched across Windows and Linux x64 in both
+profiles. ARM64 remains outside this local comparison. Trailblazer reported
+5,483 / 5,238 core and 279 / 256 adapter passes on both platforms. Repeated
+the Windows adapter suites with the final planar callback fix.
+
+Local evidence under `%TEMP%/GRV_Scan4` includes the isolated source archive
+`accepted-source.tar`, `host/Program.cs`, `host/v1`, `host/timings`,
+`quiet.ps1`, `quiet/` and `replays/`. The source IDs in those captures
+identify the base commits. The archive includes the pending changes.
+Pin the reviewed GridForge commit first, rebuild Gravitas against it,
+then pin both in Trailblazer. The voxel and layout-only revisions above
+are controls and cannot supply the new attachment preparation and range
+APIs.
+
 ## Layout decision
 
 Use one shared overlay. Consider different spatial cell dimensions for
@@ -1040,6 +1185,10 @@ and reopening condition. Return that decision to Gravitas.
 
 ## Phase 5 — Measure, harden and hand back
 
+- Start with the [500-actor regression](#phase-4-measurements). Separate
+  navigation, physics, per-controller preparation and commit, then trace
+  allocations in the slower stage. Retain the 1,024-actor passage as a
+  control. Recheck both under default runtime settings.
 - Repeat Phase 1 on the final source graph. Keep 055 rotation with and
   without departures, 056 formation and 033 distributed wake separate.
   Check 058 melee for crowded groups and 059 volleys at 512 and 1,024
@@ -1051,8 +1200,9 @@ and reopening condition. Return that decision to Gravitas.
   [eight-actor host](#eight-actor-host) on dense and sparse grids. Profile
   the extra dense tick cost and the sparse edit separately. Test 1³
   alongside 8³, 8 × 3 × 8 and 16 × 4 × 16 at fixed storage. Track the
-  155,728 extra bytes on the 1,024-actor respawn march and passage
-  separately from the 196,608 wake bytes common to both builds.
+  395,344 extra respawn march and passage bytes in the integrated build
+  separately from the earlier prototype's 155,728 bytes and the common
+  196,608 wake bytes.
 - Establish a production spatial-cell baseline in Gravitas before tuning
   candidate visits. At fixed dimensions measure unique and repeat visits,
   bounds rejects, admitted pairs and contacts. Test duplicate suppression,

@@ -31,7 +31,7 @@ plans instead of burying it in notes.
 ## Active Coordination
 
 [Spatial Cell Partitioning and Resolution Independence](spatial-cell-partitioning-and-resolution-independence-plan.md)
-will use [independent sparse blocks and one shared scan overlay](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-2-results).
+uses [independent sparse blocks and one shared scan overlay](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-2-results).
 [Phase 3](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-3--implement-the-gridforge-contract)
 has separated sparse block and scan-cell lifetimes and verified
 [per-axis scan dimensions](spatial-cell-partitioning-and-resolution-independence-plan.md#per-axis-scan-dimensions).
@@ -39,15 +39,17 @@ The [revised layout](spatial-cell-partitioning-and-resolution-independence-plan.
 groups storage kind, sparse block edge and scan dimensions. Rebuild
 consumers and recreate saved grid settings when adopting it.
 [Typed scan-cell partitions](spatial-cell-partitioning-and-resolution-independence-plan.md#shared-cell-partitions)
-now coexist with voxel attachments. The next integration must verify
-physical edit guards and refresh coverage for stationary bodies.
+coexist with voxel attachments.
 
-[Phase 4](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4--verify-both-consumers)
-migrates Gravitas to spatial cells as its sole physics partition strategy
-across 3D, 2D and Mixed. Hosts can choose 1 × 1 × 1 cells for voxel-sized
-partitions. [Phase 5](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
-compares against the committed voxel reference and investigates candidate
-visits, small-host overhead and respawn allocations before adoption.
+[Phase 4](spatial-cell-partitioning-and-resolution-independence-plan.md#consumer-results)
+verified shared-world navigation and physics on the same scan overlay.
+Gravitas uses scan-cell roles across 3D, 2D and Mixed. It retains exact
+physical coverage and guards occupied sparse addresses. Upgrade GridForge
+first, then Gravitas and the Trailblazer adapter with matching source pins.
+[Phase 5](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
+starts with the [500-actor shared-host regression](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4-measurements).
+Keep adoption open while isolating the added time and allocations.
+Retain the faster 1,024-actor passage as a control.
 
 ## Deferred Design
 

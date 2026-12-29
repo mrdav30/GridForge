@@ -35,6 +35,51 @@ public sealed class ScanCellPartitionTests
     }
 
     [Fact]
+    public void Prewarm_ReservesTwoTypesForExistingAndFutureCellsAcrossReset()
+    {
+        using GridWorld world = new();
+        Pools.ScanCellPool.Clear();
+        ScanCell existing = Register(world);
+        var sparse = new GridConfiguration(new Vector3d(10, 0, 0), new Vector3d(1000, 0, 0),
+            new GridLayout(new GridDimensions(1), GridStorageKind.Sparse));
+        Assert.True(world.TryAddGrid(sparse, out ushort slot));
+        VoxelGrid grid = world.ActiveGrids[slot];
+        var first = new Static();
+        var second = new Dynamic();
+        ulong sequence = world.ChangeSequence;
+        world.PrewarmScanCellPartitions();
+        world.PrewarmScanCellPartitions();
+        Assert.Equal(sequence, world.ChangeSequence);
+        Assert.False(grid.TryGetScanCell(0, out _));
+        Check(existing);
+
+        Assert.True(grid.TryAddVoxel(default, out _));
+        Assert.True(grid.TryGetScanCell(0, out ScanCell created));
+        Check(created);
+        Assert.True(grid.TryRemoveVoxel(default));
+        world.Reset();
+        Pools.ScanCellPool.Clear();
+        Check(Register(world));
+        world.Reset(deactivate: true);
+        world.PrewarmScanCellPartitions();
+        Assert.False(world.IsActive);
+
+        void Check(ScanCell cell)
+        {
+            Assert.False(cell.IsPartitioned);
+            Assert.False(cell.IsOccupied);
+            var id = cell.WorldIndex;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            bool attached = cell.TryAddPartition(id, first) && cell.TryAddPartition(id, second);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.True(attached);
+            Assert.Equal(0, allocated);
+            Assert.True(cell.TryRemovePartition<Static>(id));
+            Assert.True(cell.TryRemovePartition<Dynamic>(id));
+        }
+    }
+
+    [Fact]
     public void RetainedPayload_UsesLiveCellIdentity_IndependentlyOfOccupantsAndVoxelAttachments()
     {
         using GridWorld world = new();

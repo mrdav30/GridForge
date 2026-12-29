@@ -17,7 +17,7 @@ namespace GridForge.Grids;
 /// </content>
 public partial class ScanCell
 {
-    // Only the first attachment needs storage. Retain it and its monitor across reuse.
+    // Prewarming and first attachment share the same storage and monitor across reuse.
     private PartitionProvider<ScanCellPartition>? _partitionProvider;
     private int _partitionHooks;
     private int _partitionState;
@@ -26,7 +26,15 @@ public partial class ScanCell
     /// <summary>Gets whether this cell publishes any partitions, independently of occupant activity.</summary>
     public bool IsPartitioned => _partitionProvider is { IsEmpty: false };
 
-    internal void InitializePartitions() => Volatile.Write(ref _partitionState, Open);
+    internal void InitializePartitions(bool prewarm)
+    {
+        if (prewarm)
+            EnsurePartitionProvider();
+        Volatile.Write(ref _partitionState, Open);
+    }
+
+    internal PartitionProvider<ScanCellPartition> EnsurePartitionProvider() =>
+        LazyInitializer.EnsureInitialized(ref _partitionProvider, static () => new PartitionProvider<ScanCellPartition>())!;
 
     internal void ClosePartitions() => Volatile.Write(ref _partitionState, Closing);
 
@@ -63,8 +71,7 @@ public partial class ScanCell
 
         try
         {
-            var provider = LazyInitializer.EnsureInitialized(ref _partitionProvider,
-                static () => new PartitionProvider<ScanCellPartition>())!;
+            var provider = EnsurePartitionProvider();
             lock (provider)
             {
                 if (!CanMutatePartitions(index) || !provider.TryAdd(partition.GetType(), partition))
