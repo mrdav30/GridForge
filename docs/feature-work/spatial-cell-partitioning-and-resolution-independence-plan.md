@@ -9,10 +9,15 @@ physics memberships at every block boundary? Can a host shorten the vertical
 extent of a partition to keep upstairs and downstairs crowds apart, while
 leaving the building, paths and exact contacts unchanged?
 
-GridForge owns the answer for cell addressing, traversal and typed attachment.
-Gravitas is the first consumer and owns collision eligibility, response and
-replay. Its game-scale Phase 8 is on hold for this decision. Record dated
-results and the decision to continue or stop under each phase here.
+**Design direction · 2026-12-28.** Separate sparse block sizing from scan
+cell dimensions. Share one scan-cell overlay between occupant queries and
+physics partitions. Consider a second layout only if a measured conflict
+between Trailblazer and Gravitas warrants its cost.
+
+GridForge owns storage, addressing, traversal and typed attachment.
+Trailblazer owns steering and navigation. Gravitas owns collision eligibility,
+response and replay. Its game-scale Phase 8 is on hold for this decision.
+Record dated results and the decision to continue or stop under each phase.
 
 ## What the measurements tell us
 
@@ -31,20 +36,29 @@ coarse partitions over a fixed unit world. The first comparison here must.
 
 ## Proposed host contract
 
-- Keep physical voxels at the authored resolution. Individual edits, blockers,
-  occupants, navigation and exact voxel inspection keep their existing units.
-  A block does not automatically create a collider.
-- Let a host opt into one immutable partition layout per grid at setup.
-  Specify three positive counts of **local voxel addresses**, X/Y/Z or
-  Q/layer/R for hex prisms. Group from local zero and clip the last group on
-  each axis. An 8 × 3 × 8 group spans three unit-height layers. On a grid
-  with half-height layers those same three layers span 1.5 world units.
+Choose three properties at grid setup. Names for new inputs are provisional.
+The example describes one building and sets no new defaults.
+
+| Host choice | Example | Responsibility |
+| --- | --- | --- |
+| Physical geometry (`GridTopologyMetrics`) | Unit rectangular voxels | World-space scale, individual edits, blockers, occupancy and navigation. A voxel does not automatically create a collider. |
+| Sparse storage (`SparseBlockSize`) | 16 addresses per axis | Group configured voxels for storage, lookup and mutation. Dense grids need no sparse block setting. |
+| Shared spatial overlay (`ScanCellDimensions`) | 8 × 3 × 8 addresses | Group occupant scans and opt-in physics partitions on the same `ScanCell` instances. Both consumers can run alone. |
+
+- Use a positive scalar for sparse blocks and three positive counts for
+  scan cells, in X/Y/Z or Q/layer/R for hex prisms. Group both from local
+  zero and clip each independently at the grid edge. Allow dimensions
+  that do not divide evenly. Three half-height layers span 1.5 world units.
   An axial group has the footprint of its constituent hexes.
+- Keep both choices immutable for the grid lifetime. Existing scalar
+  `ScanCellSize` callers retain their coupled sizes, including the default
+  of 8. Let a host override either choice independently. Opting into
+  different storage or scan dimensions alone must leave physics on its
+  current voxel path.
 - A moving body belongs to every eligible group its padded bounds cover.
   Motion inside one group can leave membership unchanged while still changing
   exact contact, query bounds and which physical voxels are eligible.
-  Crossing a boundary updates only the differences. Preserve the current
-  voxel path when the host omits the option.
+  Crossing a boundary updates only the differences.
 - A larger group nominates candidates. Keep the existing physical coverage
   rules that admit a pair or query target, then run the same exact shape
   tests. Keep collider IDs, mobility, sleep, continuous collision detection
@@ -62,24 +76,24 @@ coarse partitions over a fixed unit world. The first comparison here must.
 | [Voxel](../../src/GridForge/Grids/Nodes/Voxel.cs) and [VoxelPartition](../../src/GridForge/Spatial/VoxelPartition.cs) | Share reservation, publication, withdrawal and callback rules where both owners exercise them. Keep the physical parent and hooks truthful. A region cannot pose as one of its voxels. |
 | [Gravitas partitions][partitions] and [retained lifecycle][retained] | Keep role sets, live awake checks, delta refresh, pooling, empty eligibility and expiry. Identify which operations actually require a voxel parent before extracting shared logic. |
 
-Start with the existing scan overlay where dimensions match.
-[ScanCellSize](../../src/GridForge/Configuration/GridConfiguration.cs) is a
-single count, normally 8. It also controls [sparse blocks](../../src/GridForge/Grids/Storage/SparseVoxelGridStorage.cs).
-Compare extending that overlay with a single independently sized partition
-layout if sharing changes occupant scan costs, sparse storage, edit semantics
-or the host's choice of dimensions. Hold occupant scan size fixed in the
-independent comparison. Account for any extra index and retained memory.
-Choose the smallest design that passes. Avoid a second provider, a duplicate
-collision pipeline or maintaining two full membership lists to hide a gap.
+Today [sparse storage](../../src/GridForge/Grids/Storage/SparseVoxelGridStorage.cs)
+already has separate block and scan-cell maps, but each
+[block](../../src/GridForge/Grids/Storage/SparseVoxelBlock.cs) rents one
+scan cell, passes its key to every voxel and releases the cell on teardown.
+Reuse those maps with independent keys and lifetimes. Keep physical lookup
+on the block map and scan traversal on the shared overlay. Preserve
+`Voxel.ScanCellKey` as a scan address. Avoid a second provider implementation,
+a duplicate collision pipeline or two complete physics membership lists.
 For each shared operation, identify its callers, the rule they share
 and the parent-specific behavior that stays separate.
 
 ## Phase 1 — Establish the unit-world reference
 
 1. Freeze GridForge `11caa680` and Gravitas `2654f197` as starting references.
-   Recheck committed heads at execution. Gravitas currently pins GridForge
-   `0f9b614d`. Run that combination separately, then establish the matched
-   local source baseline before attributing a change to partitions. Hold
+   Include Trailblazer `d4c4ecbd`. Recheck committed heads at execution.
+   Gravitas pins GridForge `0f9b614d`. Trailblazer pins GridForge `11caa680`
+   and Gravitas `0915f871`. Check the pinned paths separately, then establish
+   one matched local source graph for the combined trial. Hold
    FixedMathSharp, SwiftCollections and Chronicler fixed across each pair.
    Follow the [source benchmark workflow](../site/guides/Testing-and-Benchmarking.md#benchmarking-unreleased-sibling-libraries).
    Record dependency revisions, loaded assemblies, SDK, runtime and hardware.
@@ -101,18 +115,31 @@ and the parent-specific behavior that stays separate.
    group boundary aligned to a floor and offset by one layer. Count
    departures, duplicate visits, unique pairs, rejects and solver work
    separately.
+5. Retain today's coupled sparse implementation as the cost control.
+   Measure initialization, lookup, edits, bounded work and teardown with
+   equal block and scan sizes. Capture occupant-only and physics-only
+   frames and a small [shared-world step](#phase-4--verify-both-consumers)
+   on the original voxel path. Set separate time budgets for steering,
+   physics and the complete host tick, plus memory and recovery limits,
+   before comparing layouts.
 
-**Exit.** Publish the reproducible inputs, unit-world cost and limiting stage.
+**Exit.** Record the reproducible inputs, unit-world cost and limiting stage.
 If the reference fails correctness or cannot run, resolve that first.
 Record the smallest test that distinguishes traversal, membership churn,
 candidate rejection and actual floor response.
 
-## Phase 2 — Prove direct coverage and choose the layout
+## Phase 2 — Prove independent sizing and shared coverage
 
-Use the same unit world for every row. Vary only the indicated grouping.
-These are experiment points, not recommended defaults.
+Use the same unit world, configured addresses and commands throughout.
+First compare the coupled and separated implementations with voxel
+physics and both sizes set to 8 on every axis. Hold scan dimensions
+at 8 × 8 × 8 and vary only sparse block size (4, 8, 16).
+Measure the cost of separate lifetimes, block lookups and occupancy scans.
+Then hold storage fixed and vary the shared scan dimensions below. At each
+size compare voxel physics with scan-cell physics on the same overlay.
+Include a dense control. Treat these as experiment points.
 
-| Partition extent | Question |
+| Shared scan dimensions | Question |
 | --- | --- |
 | Current voxel path and grouped 1 × 1 × 1 | What does the mechanism itself cost? |
 | 2 × 2 × 2, 4 × 4 × 4, 8 × 8 × 8 | Where do fewer updates stop paying for extra pairs? |
@@ -131,32 +158,55 @@ These are experiment points, not recommended defaults.
 - Test removal of a covered and an unrelated sparse voxel in one group
   before selecting storage. Reject a design that loses edit protection
   or blocks every edit in the group.
-- Exercise a small public-host slice through a complete 3D step. Compare
-  the shared and independent choices where they differ, including a
-  stationary occupant scan and a sparse edit during the same scenario.
-  Keep exploratory code disposable until the winning path has a caller.
+- Exercise a complete public-host 3D step with moving neighbors, a
+  stationary scan and a sparse edit. Compare real work per frame with
+  and without physics on the shared cells. Keep exploratory code
+  disposable until the winning path has a caller.
 
-**Exit.** Review the first working boundary independently. Record selected
-layout, rejected alternative, API and lifetime implications, measured gain
-and costs. Require repeatable useful savings in a representative step at
-equal physical results before expanding. If neither choice qualifies, keep
-voxel partitions and return the evidence to Gravitas. If inconclusive,
-name and run the comparison that would settle it.
+**Exit.** Review the first working boundary independently. Record storage
+overhead separately from scan and physics costs. Require repeatable useful
+savings at equal physical results before expanding. Investigate ambiguous
+results. If shared cells fall short, apply the [decision rule](#layout-decision)
+before pursuing any additional index.
 
 ## Phase 3 — Implement the GridForge contract
 
-- Expose the selected opt-in dimensions through the owning grid setup.
-  Validate counts, clipped ranges, products and key overflow before
-  publication. Preserve scalar callers, existing configuration defaults,
+Implement in order. Verify each step before adding the next.
+
+1. **Separate sparse storage.** Count configured physical voxels per scan
+   cell independently of occupant activity and block lifetime. Materialize
+   on the first physical voxel. Retire safely on the last eligible removal.
+   Keep empty space absent. Check initial loading, live adds, removals,
+   rejected mutations, rollback and bulk teardown.
+2. **Expose per-axis scan dimensions.** Use the same projection for dense
+   and sparse storage, position snapping, key lookup and direct traversal.
+   Validate both sets of counts, clipped ranges, products and key overflow
+   before publication. Expose the resolved dimensions without presenting
+   one scalar as an unequal triple. Document omitted and conflicting inputs.
+3. **Attach partitions to shared cells.** Resolve by live world, grid
+   generation and local scan address. Reject stale attachments and cached
+   handles after a cell disappears and returns under the same grid,
+   grid slot reuse, reset and world reuse. Keep pooled references local
+   to the operation. Preserve a live cell when only its storage changes.
+
+**Boundary test.** With 16-address blocks and 8 × 3 × 8 scan cells, put
+one voxel each at local Y 14, 15 and 16 on the same column. Remove 16
+to empty a block while 15 keeps their scan cell alive. In a fresh run
+remove 14 to retire a scan cell while 15 keeps their block alive. Check
+keys, surviving tickets and attachments, then re-add and verify stale
+handles stay invalid. Repeat with a blocked removal and clipped edges.
+
+- Preserve [configuration](../../src/GridForge/Configuration/GridConfiguration.cs)
   normalization, geometry equality, named registration and priority.
   Prefer a separate setup input over widening the unmanaged MemoryPack
   layout. Verify existing JSON and Standard MemoryPack fixtures plus
-  explicit save and restore of the new host inputs in supported profiles.
-- Resolve a group by live world, grid generation and local address. A
-  [sparse block](../site/guides/Sparse-Grid-Storage.md) can disappear and
-  return under the same grid generation. Reject stale attachments and
-  cached handles after that cycle, grid slot reuse, reset and world reuse.
-  Keep pooled references scoped to the operation.
+  explicit save and restore of both new host inputs in supported profiles.
+- Check [sparse traversal and work limits](../site/guides/GridTracer-and-Coverage.md#bounded-exact-queries).
+  Rectangular voxel bounds follow block order. Bounded lookup reserves
+  comparisons from the live block count. Changing scan dimensions alone
+  must preserve both. When storage varies, check the configured order,
+  sufficient and one-short budgets and equal complete physical results.
+  Preserve exact legacy order and charges for unchanged configurations.
 - Exercise attach, exact lookup, duplicate type and parent rejection,
   overflow, failed add, self-removal, replacement, overlapping hooks,
   ordinary withdrawal and bulk teardown. Preserve [callback visibility
@@ -180,7 +230,26 @@ and rebuild without private access. Existing voxel-only and occupant-only
 callers pass unchanged. Review the shared code and its production users
 before extending the consumer.
 
-## Phase 4 — Verify the Gravitas consumer
+## Phase 4 — Verify both consumers
+
+Run a 32 Hz crowd through one shared `GridWorld`. Use Trailblazer's
+[100- and 500-actor movement groups][groups] as navigation controls.
+Add a distinct crossing route with actual occupancy transfers and resident
+neighbor scans. Run ungrouped and grouped agents through the same commands
+with voxel physics and shared-cell physics. Follow the [adapter frame][frame]
+to prepare all targets in stable order, resolve physics once, commit the
+accepted poses and finish navigation. Keep standalone controls runnable
+without introducing a dependency between the core libraries.
+
+At fixed scan dimensions, varying storage must preserve scan order.
+Changing dimensions can regroup [radius scan results](../../src/GridForge/Grids/Managers/GridScanManager.cs).
+Verify deterministic traversal per layout and matching registrations
+including multiplicity across layouts. Check stale-ticket rejection,
+selected neighbors, steering, accepted poses, arrival and replay.
+Exercise spatial scans and layer-locked top-down scans across stacked floors.
+Keep registration API work under [GF-Benchmark-018](benchmark-signal-hardening-backlog.md#gf-benchmark-018--registration-aware-spatial-queries).
+
+For Gravitas, verify the following against the voxel reference.
 
 1. Drive the selected path through registration, movement, sleep, wake,
    mobility changes, removal, recovery and teardown. Keep projected query
@@ -217,13 +286,31 @@ before extending the consumer.
 public APIs. Record the comparison for each supported route, including
 an unchanged voxel-only host. Resolve divergences before timing acceptance.
 
+## Layout decision
+
+Prefer one shared overlay. Reopen a separate physics layout only when
+the **same representative workload** repeatedly shows a conflict at fixed
+storage. Show that steering scans and physics each meet their declared
+budgets at different dimensions, that no tested shared compromise works,
+and that cell dimensions explain the combined miss. Rule out storage,
+registration checks, solver work and scheduling first.
+
+Only then compare a separate physics layout against the best shared one.
+Charge the extra index, memory, edits, invalidation and teardown to the
+complete host step. Require a repeatable improvement that meets the
+combined budget and all correctness checks before proposing adoption.
+If neither approach qualifies, keep voxel physics and record the constraint
+and reopening condition. Return that decision to Gravitas.
+
 ## Phase 5 — Measure, harden and hand back
 
 - Repeat Phase 1 on the final source graph. Keep 055 rotation with and
   without departures, 056 formation and 033 distributed wake separate.
   Check 058 melee for crowded groups and 059 volleys at 512 and 1,024
   shots for fast traversal. Keep stacked floors, long static geometry,
-  sparse churn and a Trailblazer occupant scan as controls.
+  sparse churn and standalone scans as controls. Repeat the shared-world
+  crowd and report steering, navigation, physics and full host time
+  separately. Keep steering within the navigation total.
 - Use matched Release builds, quiet paired launches in both orders,
   identical inputs and verified binaries. Keep runtime defaults separate
   from tiering controls and counters separate from acceptance timings.
@@ -236,19 +323,23 @@ an unchanged voxel-only host. Resolve divergences before timing acceptance.
   improvement. Check unused-feature cost and all protected controls.
   Investigate adverse or ambiguous results. A measured regression needs
   explicit acceptance. Record budget misses even when the candidate wins.
-- Run both repositories' affected suites and replay gates. For GridForge
+- Run affected suites and replay gates across GridForge, Gravitas and
+  Trailblazer, including the adapter. For GridForge
   build both targets, verify full line, branch and executable-method
   coverage in Release and ReleaseLean and run [NativeAOT replay](../site/guides/Testing-and-Benchmarking.md#nativeaot-replay)
   in both profiles. Check the public setup example, updated guides,
   migration notes where needed and DocFX links and warnings.
 - Review the full diff independently. Remove rejected trials, report net
   runtime growth, shared code, remaining duplication and production
-  callers. Keep GridForge independent of Gravitas. After upstream changes
-  land, update the Gravitas build/test pin if adopting them and recheck
-  the pinned graph. Record the verified configuration or no-change reason
-  and reopening condition. Return 056 and 033 to Gravitas Phase 8 with
-  the next measured constraint. Keep signal status with its original owner.
+  callers. Keep GridForge independent of both consumers. After upstream
+  changes land, update adopting consumers' build/test pins in dependency
+  order and recheck the pinned graph. Record the verified configuration
+  or no-change reason and reopening condition. Return 056 and 033 to
+  Gravitas Phase 8 with the next measured constraint. Keep signal status
+  with its original owner.
 
+[groups]: https://github.com/mrdav30/Trailblazer/blob/d4c4ecbdca151be0c7419eb08d088ab283e53a2e/tests/Trailblazer.Benchmarks/Pathing/NavigationMovementGroupFrameBenchmarks.cs
+[frame]: https://github.com/mrdav30/Trailblazer/blob/d4c4ecbdca151be0c7419eb08d088ab283e53a2e/docs/site/guides/Gravitas.md#one-fixed-frame
 [movement]: https://github.com/mrdav30/Gravitas/blob/2654f197033c84036749d33e3f9c5710beadbb0c/docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#supported-movement
 [rotation]: https://github.com/mrdav30/Gravitas/blob/2654f197033c84036749d33e3f9c5710beadbb0c/docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#sustained-crossing-cost
 [budget]: https://github.com/mrdav30/Gravitas/blob/2654f197033c84036749d33e3f9c5710beadbb0c/docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#budget-contract

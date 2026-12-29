@@ -31,11 +31,12 @@ plans instead of burying it in notes.
 ## Active Coordination
 
 [Spatial Cell Partitioning and Resolution Independence](spatial-cell-partitioning-and-resolution-independence-plan.md)
-is planned. Start with a unit-voxel world and measure Gravitas formation
-movement against its current voxel partitions. Test configurable grouping
-per axis while keeping terrain edits, occupant scans and collision results
-stable. The first decision is whether physics can share the scan-cell
-overlay or needs a separate layout.
+is planned. Establish a unit-voxel baseline, separate sparse block sizing
+from per-axis scan dimensions and reuse one scan-cell overlay for occupants
+and physics partitions. Measure Trailblazer steering and Gravitas collision
+work together. Revisit a separate physics layout only if the
+[shared-world comparison](spatial-cell-partitioning-and-resolution-independence-plan.md#layout-decision)
+demonstrates competing requirements.
 
 ## Deferred Design
 
