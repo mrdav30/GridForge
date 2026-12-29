@@ -31,13 +31,17 @@ plans instead of burying it in notes.
 ## Active Coordination
 
 [Spatial Cell Partitioning and Resolution Independence](spatial-cell-partitioning-and-resolution-independence-plan.md)
-has a [unit-voxel reference](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-1-results).
-[Cross-world scan ordering](issue-tracker.md#gf-issue-028) is resolved.
-Next, test separate sparse block sizing and per-axis scan dimensions with
-one shared overlay for occupants and physics partitions. Revisit a
-separate physics layout only if the
-[shared-world comparison](spatial-cell-partitioning-and-resolution-independence-plan.md#layout-decision)
-demonstrates competing requirements.
+will use [independent sparse blocks and one shared scan overlay](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-2-results).
+[Phase 3](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-3--implement-the-gridforge-contract)
+separates block and scan-cell lifetimes, adds per-axis dimensions and
+extends typed partitions to scan cells while preserving voxel attachments.
+
+[Phase 4](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4--verify-both-consumers)
+migrates Gravitas to spatial cells as its sole physics partition strategy
+across 3D, 2D and Mixed. Hosts can choose 1 × 1 × 1 cells for voxel-sized
+partitions. [Phase 5](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
+compares against the committed voxel reference and investigates candidate
+visits, small-host overhead and respawn allocations before adoption.
 
 ## Deferred Design
 

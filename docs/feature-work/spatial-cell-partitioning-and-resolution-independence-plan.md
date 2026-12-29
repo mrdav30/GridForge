@@ -2,23 +2,25 @@
 
 **Opened:** 2026-12-28
 
-**Status:** [Phase 1 measured](#phase-1-results) on 2026-12-28.
-[Occupant scan order](#occupant-scan-order) fixed before Phase 2.
-Independent sizing and shared coverage are next.
+**Status:** [Phase 2 measured](#phase-2-results) on 2026-12-28.
+Next, [separate sparse storage](#phase-3--implement-the-gridforge-contract)
+while preserving GridForge's voxel attachments and occupant APIs.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
 physics memberships at every block boundary? Can a host shorten the vertical
 extent of a partition to keep upstairs and downstairs crowds apart, while
 leaving the building, paths and exact contacts unchanged?
 
-**Design direction · 2026-12-28.** Separate sparse block sizing from scan
-cell dimensions. Share one scan-cell overlay between occupant queries and
-physics partitions. Consider a second layout only if a measured conflict
-between Trailblazer and Gravitas warrants its cost.
+**Design decision · 2026-12-29.** GridForge will support typed partitions
+on both individual voxels and spatial cells (`ScanCell`). Gravitas will
+use spatial cells as its sole partition strategy across 3D, 2D and Mixed.
+Occupant queries and physics will share one overlay sized independently
+of sparse storage. [Phase 2](#phase-2-results) established feasibility.
 
 GridForge owns storage, addressing, traversal and typed attachment.
 Trailblazer owns steering and navigation. Gravitas owns collision eligibility,
-response and replay. Its game-scale Phase 8 is on hold for this decision.
+response and replay. Its game-scale Phase 8 is on hold through the
+[verification and handoff](#phase-5--measure-harden-and-hand-back).
 Record dated results and the decision to continue or stop under each phase.
 
 ## What the measurements tell us
@@ -45,7 +47,7 @@ The example describes one building and sets no new defaults.
 | --- | --- | --- |
 | Physical geometry (`GridTopologyMetrics`) | Unit rectangular voxels | World-space scale, individual edits, blockers, occupancy and navigation. A voxel does not automatically create a collider. |
 | Sparse storage (`SparseBlockSize`) | 16 addresses per axis | Group configured voxels for storage, lookup and mutation. Dense grids need no sparse block setting. |
-| Shared spatial overlay (`ScanCellDimensions`) | 8 × 3 × 8 addresses | Group occupant scans and opt-in physics partitions on the same `ScanCell` instances. Both consumers can run alone. |
+| Shared spatial overlay (`ScanCellDimensions`) | 8 × 3 × 8 addresses | Group occupant scans and physics partitions on the same `ScanCell` instances. Either consumer can run alone. |
 
 - Use a positive scalar for sparse blocks and three positive counts for
   scan cells, in X/Y/Z or Q/layer/R for hex prisms. Group both from local
@@ -54,9 +56,12 @@ The example describes one building and sets no new defaults.
   An axial group has the footprint of its constituent hexes.
 - Keep both choices immutable for the grid lifetime. Existing scalar
   `ScanCellSize` callers retain their coupled sizes, including the default
-  of 8. Let a host override either choice independently. Opting into
-  different storage or scan dimensions alone must leave physics on its
-  current voxel path.
+  of 8. Let a host override either choice independently.
+- For voxel-sized physics partitions, choose 1 × 1 × 1 scan cells.
+  This uses the same spatial-cell implementation and also sets the
+  granularity of occupant scans. Equal granularity does not guarantee
+  the old timing or scan order. Hosts can still attach voxel-local
+  data directly to a `Voxel` at any scan size.
 - A moving body belongs to every eligible group its padded bounds cover.
   Motion inside one group can leave membership unchanged while still changing
   exact contact, query bounds and which physical voxels are eligible.
@@ -397,6 +402,170 @@ savings at equal physical results before expanding. Investigate ambiguous
 results. If shared cells fall short, apply the [decision rule](#layout-decision)
 before pursuing any additional index.
 
+### Phase 2 results
+
+**2026-12-28 · Proceed with independent sparse blocks and one shared
+scan overlay.** Grouping paid for itself in the large formations.
+The small dense host was faster with voxel physics. The tests found
+no conflict requiring a second layout. Keep the current defaults
+pending the larger shared-host comparison.
+
+**2026-12-29 · Migration decision.** Use the committed voxel implementation
+as an external comparison during the Gravitas migration. The extra
+~15 µs per dense eight-actor tick warrants investigation in Phase 5.
+Maintaining two physics strategies would duplicate work across collision,
+queries, retention and restore. Retire the voxel strategy once verified.
+
+Used the Phase 1 Windows machine, Release settings and unit-world v1
+commands. Ran committed GridForge `0da5b48`, Gravitas `e009af32` and
+Trailblazer `7334e0e2` first, with the same math, collections and
+Chronicler revisions as Phase 1. All five reference traces matched.
+Used disposable source copies with tiering off and counters separate
+from timings. Reversed launch order for paired comparisons. Verified
+matching core DLL hashes across hosts within each build. The trial
+used one rectangular grid, unit geometry and the public 3D host loop.
+
+#### Independent storage
+
+Kept the two existing maps. A block owns physical lookup. Each scan
+cell counts configured voxels across blocks. At Y 14/15/16 the
+[boundary test](#phase-3--implement-the-gridforge-contract) preserved
+the cell and ticket at 15 through either removal and re-add. Occupied
+removals failed and stale occupant tickets stayed invalid. Attachment
+handles and failure rollback still need the Phase 3 tests.
+
+Same sparse sheets and batches as Phase 1, scans fixed at 8³. Each
+entry gives medians in µs from two launches of 30 worlds each.
+
+| Block edge | Create | 4,096 lookups | 64 edit cycles | 64 scans | Dispose |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Coupled 8 | 1,290 / 1,284 | 167 / 168 | 318 / 321 | 48 / 48 | 97 / 110 |
+| Separate 8 | 1,303 / 1,320 | 165 / 181 | 322 / 341 | 48 / 49 | 96 / 116 |
+| Separate 4 | 1,295 / 1,381 | 126 / 143 | 322 / 352 | 48 / 49 | 113 / 133 |
+| Separate 16 | 1,319 / 1,429 | 200 / 236 | 320 / 426 | 48 / 51 | 95 / 142 |
+
+At equal sizes separation added 176 bytes at setup and 3,072 bytes
+per edit batch. Lookup, bounded coverage and scans stayed allocation
+free. Block edges 4/8/16 charged 2,049/2,689/3,649 work for 128 results.
+One less stopped at 127. Varying **only** scans kept work at 2,689.
+Scan order could change across dimensions. Neighbor sets agreed.
+At block edge 8 the 64 scans took 441 / 533 µs at 1³, 61 / 62 at 4³
+and 62 / 65 at 16 × 4 × 16. A small storage block need not force small
+scans.
+
+#### Physical coverage and order
+
+For all 21 block and scan combinations, compared direct traversal with
+grouping resident voxel results after half-unit padding and the physical
+maximum-edge filter. Per layout and storage kind, checked 1,208 boxes
+and 38,656 box pairs, including negative origins, clipped edges and
+one raw unit either side of boundaries. The first common eligible XYZ
+address matched for all 1,806 dense and 697 sparse intersections.
+At 8 × 3 × 8, 77 sparse nominations overlapped only in holes. In 93
+boxes the first-seen group order differed from sorted group order.
+
+- **Dense.** Clip the physical range once per axis, then visit groups.
+  At 8 × 3 × 8 this visited 4,544 groups for 117,660 eligible addresses.
+- **Sparse.** Of 4,544 group positions, 493 were absent and only 1,733
+  had configured coverage inside the clipped range. Walking until the
+  first hit cost 66,576 voxel probes. Seeking ahead in the existing
+  ordered voxel cache took 11,608 binary searches. Across 21 warm
+  batches at block edge 8, median time fell from 2.74 to 0.81 ms per
+  1,208 boxes, zero bytes. At 1³ it rose from 1.48 to 1.62 ms. Keep
+  direct single-address lookup as a control. Charge search comparisons
+  explicitly before using this technique for bounded work.
+- **Contacts.** Reused Gravitas role sets, retention, delta publication
+  and solver. Sort candidate rows by first eligible physical voxel and
+  pair order. For sleeping pairs require an awake dynamic covering that
+  same voxel. Revisit later addresses after wakes. Queries still traversed
+  physical voxels and filtered grouped IDs into reusable scratch.
+- **Live checks.** The gap still gave zero hits and enters, the bridge
+  two hits and one enter. Removing covered X 1 failed before and after
+  removing and restoring unrelated X 0 in the same group (edge ≥ 2).
+  The ray still hit. Stacked poses and enter order matched at both
+  origins. At the first position with Y origin 0, heights 8/4/3 gave
+  3/4/3 dynamic memberships across 2/3/3 groups. Shifting the origin
+  to −1 gave 2/2/4 across 2/2/3. Shorter cells alone cannot guarantee
+  floor separation.
+
+#### Eight-actor host
+
+At each of the seven dimensions, ran both physics paths on both dense
+and sparse grids, twice. Added a stationary radius-five scan each tick
+and a sparse removal and replacement on tick 33 to the eight-actor
+host. The sparse grid was fully populated and the removed voxel restored
+before scanning. This measures invalidation with unchanged geometry.
+All 56 launches matched the Phase 1 trace, support, tickets and
+expected stationary sets. Ticks 17–96 include the edit.
+
+| 8³ scans, block edge 8 where sparse | Median nearest / stationary / physics (µs) | Full tick medians by launch (µs) | Pooled p99 (µs) |
+| --- | ---: | ---: | ---: |
+| Dense voxel | 6.1 / 1.1 / 35.6 | 86.1 / 86.8 | 113 |
+| Dense grouped | 6.1 / 1.3 / 42.5 | 101.2 / 100.8 | 257 |
+| Sparse voxel | 6.7 / 1.4 / 66.0 | 131.1 / 136.3 | 759 |
+| Sparse grouped | 6.7 / 1.2 / 55.9 | 132.7 / 125.8 | 187 |
+
+Sparse median results changed direction with launch order. The edit
+tick allocated 53,624 bytes with voxel physics and 4,424 grouped.
+The other 79 ticks allocated 38,080 and 336 respectively. At 1³ the
+dense median grew from 175 / 178 to 192 / 196 µs with grouping. Keep
+small hosts and queries in the comparison as the crowd size increases.
+
+#### Formation and distributed physics
+
+At 1,024 movers, the instrumented 22-tick passage reproduced the
+unit trace and 22,528 contact updates for every layout. Visits include
+repeats. Each row removed as many memberships as it added.
+
+| Scan layout with grouped physics unless noted | Dynamic adds | Pair visits | Bounds rejects |
+| --- | ---: | ---: | ---: |
+| Voxel physics, 8³ scans | 184,320 | 189,892 | 104,072 |
+| 1³ | 184,320 | 189,892 | 104,072 |
+| 2³ | 40,960 | 201,634 | 116,464 |
+| 4³ | 15,360 | 223,169 | 175,037 |
+| 8³ or 8 × 3 × 8 | 3,200 | 363,838 | 330,130 |
+| 8 × 4 × 8 | 6,400 | 363,838 | 330,130 |
+| 16 × 4 × 16 | 2,880 | 731,894 | 704,152 |
+
+The committed voxel run gave 0.30 / 8.18 / 14.92 ms at 32 / 512 /
+1,024 movers and 24.75 ms distributed. The table compares the two
+physics paths in the same trial binary, with 8³ scans, counters off
+and the Phase 1 passage and crowded windows. All unit traces and
+per-tick population, pair and query-frame counts matched HEAD.
+
+| Case | Voxel medians (ms) | Grouped medians (ms) | Pooled p99, voxel → grouped (ms) | Over physics cap, voxel → grouped |
+| --- | ---: | ---: | ---: | ---: |
+| 056 · 32 | 0.30 / 0.30 | 0.16 / 0.15 | 0.77 → 0.23 | 0 → 0 of 44 |
+| 056 · 512 | 7.48 / 7.62 | 2.68 / 2.61 | 14.32 → 3.67 | 2 → 0 of 44 |
+| 056 · 1,024 | 15.22 / 14.79 | 5.51 / 5.35 | 27.07 → 7.52 | 44 → 0 of 44 |
+| 033 · 1,024 | 26.02 / 25.41 | 2.74 / 2.53 | 33.81 → 4.06 | 64 → 0 of 64 |
+
+**Allocation gate remains open.** At 1,024, 8³ cut first-passage
+physics allocations from 4,687,680 to 125,768 bytes. Reset passage
+stayed at zero. On respawn, transient membership growth added 48,360
+bytes in march and 107,368 in passage. Awake sets and sorted IDs grew
+as entries preceded departures. Reserving earlier still left 4,672
+bytes in passage and raised first-passage cost to 288,976 bytes.
+Keep the respawn case with reused IDs and measure retained capacity
+in Phase 4.
+
+At 8 × 3 × 8 the 1,024 passage took 5.58 / 5.64 ms with the same
+allocation issue. At 16 × 4 × 16 it took 5.84 / 6.06 ms despite twice
+the visits. That layout added no respawn march or passage bytes at
+512 or 1,024. Both paths still allocated 196,608 bytes on the 1,024
+respawn wake. Distributed medians at 16 × 4 × 16 were 2.57 / 2.89 ms.
+Keep both horizontal sizes as controls.
+
+Independent reviews covered the first working boundary and the decision.
+The prototype used a single temporary attachment, bypassed multi-grid
+selection and changed candidate ordering work. Attribute the timings
+to that whole path. Phase 3 owns typed attachment, invalidation and
+topology tests.
+Phase 4 must compare full event and solver order, bounded queries, replay
+after restore and larger steering hosts before adoption. No dependency
+or pin changes. Local evidence in `artifacts/gfphase2/` includes revisions,
+probe sources, per-tick results and separate work counts.
+
 ## Phase 3 — Implement the GridForge contract
 
 Implement in order. Verify each step before adding the next.
@@ -411,7 +580,10 @@ Implement in order. Verify each step before adding the next.
    Validate both sets of counts, clipped ranges, products and key overflow
    before publication. Expose the resolved dimensions without presenting
    one scalar as an unequal triple. Document omitted and conflicting inputs.
-3. **Attach partitions to shared cells.** Resolve by live world, grid
+3. **Attach partitions to shared cells.** Keep `VoxelPartition` and its
+   public voxel operations intact. Reuse `PartitionProvider<T>` and the
+   common attachment lifecycle. Keep parent identity and callbacks
+   specific to each owner. Resolve scan cells by live world, grid
    generation and local scan address. Reject stale attachments and cached
    handles after a cell disappears and returns under the same grid,
    grid slot reuse, reset and world reuse. Keep pooled references local
@@ -435,12 +607,19 @@ handles stay invalid. Repeat with a blocked removal and clipped edges.
   must preserve both. When storage varies, check the configured order,
   sufficient and one-short budgets and equal complete physical results.
   Preserve exact legacy order and charges for unchanged configurations.
-- Exercise attach, exact lookup, duplicate type and parent rejection,
+- Exercise voxel and scan-cell attachments independently and together.
+  With a partition on each parent, withdraw one and verify that the
+  other stays discoverable and receives only its own callbacks.
+  Exercise attach, exact lookup, duplicate type and parent rejection,
   overflow, failed add, self-removal, replacement, overlapping hooks,
   ordinary withdrawal and bulk teardown. Preserve [callback visibility
   and order](../site/guides/Occupants-and-Partitions.md), lock ordering
   and failure reporting. Reuse only after the last active hook finishes.
   Test zero occupants, static-only and retained-empty payloads separately.
+- Provide bounded typed lookup on scan cells. Verify work charged on
+  success, absence and exhaustion. Test an exact budget, one unit short,
+  a busy owner and a stale cell. Only a completed lookup can establish
+  that an attachment is absent.
 - Today a partitioned sparse voxel resists removal. Try deleting that
   voxel and an unrelated voxel in the same group. Preserve accurate
   protection without freezing the neighborhood. Test removal of the last
@@ -454,17 +633,24 @@ handles stay invalid. Repeat with a blocked removal and clipped edges.
   resident physics even when a higher-priority sparse hole masks a cell.
 
 **Exit.** A public caller can configure, trace, attach, retrieve, detach
-and rebuild without private access. Existing voxel-only and occupant-only
-callers pass unchanged. Review the shared code and its production users
+and rebuild without private access. Existing GridForge voxel partition
+and occupant callers pass unchanged. Review the shared code and its users
 before extending the consumer.
 
 ## Phase 4 — Verify both consumers
 
+Migrate Gravitas to GridForge's scan-cell attachments. Move registration,
+lookup, query and CCD traversal, inspection and [retained cleanup][retained]
+together. Replace voxel parent checks with live scan-cell ownership checks,
+including for `PhysicsMixedPartition`. Keep physical voxel coverage for
+contact eligibility, queries and edit protection.
+
 Run a 32 Hz crowd through one shared `GridWorld`. Use Trailblazer's
 [100- and 500-actor movement groups][groups] as navigation controls.
 Add a distinct crossing route with actual occupancy transfers and resident
-neighbor scans. Run ungrouped and grouped agents through the same commands
-with voxel physics and shared-cell physics. Follow the [adapter frame][frame]
+neighbor scans. Replay the same commands for ungrouped and grouped agents
+in separate builds of the committed voxel reference and the spatial-cell
+candidate. Follow the [adapter frame][frame]
 to prepare all targets in stable order, resolve physics once, commit the
 accepted poses and finish navigation. Keep standalone controls runnable
 without introducing a dependency between the core libraries.
@@ -479,14 +665,14 @@ Keep registration API work under [GF-Benchmark-018](benchmark-signal-hardening-b
 
 For Gravitas, verify the following against the voxel reference.
 
-1. Drive the selected path through registration, movement, sleep, wake,
+1. Drive scan-cell membership through registration, movement, sleep, wake,
    mobility changes, removal, recovery and teardown. Keep projected query
    and CCD bounds current even when the membership list stays identical.
    Check bodyless statics, a floor spanning many groups and a fast mover
    crossing several groups in one tick.
-   Straddle a voxel-only grid and a grouped grid, then two grouped grids
-   with different extents. With one overlapping pair and a single-target
-   query, require one ordered contact and one hit across the seam. Check
+   Test a seam between 1 × 1 × 1 and 8³ scan cells, then between
+   8 × 3 × 8 and 16 × 4 × 16. With one overlapping pair and a
+   single-target query, require one ordered contact and one hit. Check
    wake-up and unload either side without stale entries or losing the
    surviving membership.
 2. Compare first shared candidate order, duplicate suppression, live wake
@@ -497,28 +683,36 @@ For Gravitas, verify the following against the voxel reference.
 3. Verify ray and sweep endpoints, overlaps, physical support, batches,
    bounded queries and CCD against the same eligibility rules. Preserve
    [work limits][queries], stale detection, scratch ownership and explicit
-   incomplete results. Include exact capacity and one-short cases. A
+   incomplete results. Migrate `PhysicsQueryScratch.GetNativePartition`
+   to bounded scan-cell lookup. Keep unrelated dimensional caches out
+   of the discovery charge. Include exact capacity and one-short cases. A
    missed candidate must never be reported as a complete negative.
-4. Check pure 3D, planar X/Z, Both and Mixed separately. Preserve planar
-   storage identity, finite mixed slabs and dimension-specific ordering.
-   Keep unsupported routes on their existing path, document any deliberate
-   difference and prove it works alongside opt-in callers.
-5. Public 3D and 2D physics partitions inherit `VoxelPartition`. Preserve
-   existing inspection for existing callers. Explain how an opt-in host
-   discovers the layout and distinguishes exact voxel membership from
-   regional candidate counts. Keep the [selected-cell inspector](partition-diagnostics-plan.md)
-   deferred. Stop for an explicit design decision before changing public
-   inheritance, edit eligibility, replay or query semantics.
+4. Verify pure 3D, planar X/Z, Both and Mixed on scan cells. Preserve
+   planar storage identity, finite mixed slabs, dimensional ordering
+   and the independence of the two services in Both mode.
+5. Treat moving public `PhysicsPartition` and `PhysicsPartition2D` off
+   `VoxelPartition` as a breaking Gravitas API change. Review the new
+   parent and lookup contract before changing inheritance. Provide a
+   migration example replacing
+   `voxel.TryGetPartition<PhysicsPartition>(out var partition)` with
+   lookup on the owning scan cell. Distinguish regional candidate counts
+   from exact physical coverage.
+   Keep the [selected-cell inspector](partition-diagnostics-plan.md)
+   deferred. Changes to edit eligibility, replay or query semantics
+   require a separate decision.
 
 **Exit.** An external host runs matching steps and restores using only
-public APIs. Record the comparison for each supported route, including
-an unchanged voxel-only host. Resolve divergences before timing acceptance.
+public APIs. Verify each mode against the reference and resolve divergences
+before timing acceptance. Keep the reference reproducible from its commit.
+The migrated build must run without a voxel physics switch, fallback or
+parallel membership list.
 
 ## Layout decision
 
-Prefer one shared overlay. Reopen a separate physics layout only when
-the **same representative workload** repeatedly shows a conflict at fixed
-storage. Show that steering scans and physics each meet their declared
+Use one shared overlay. Consider different spatial cell dimensions for
+steering and physics only if the **same representative workload**
+repeatedly shows a conflict at fixed storage. Show that steering scans
+and physics each meet their declared
 budgets at different dimensions, that no tested shared compromise works,
 and that cell dimensions explain the combined miss. Rule out storage,
 registration checks, solver work and scheduling first.
@@ -527,7 +721,7 @@ Only then compare a separate physics layout against the best shared one.
 Charge the extra index, memory, edits, invalidation and teardown to the
 complete host step. Require a repeatable improvement that meets the
 combined budget and all correctness checks before proposing adoption.
-If neither approach qualifies, keep voxel physics and record the constraint
+If the migration fails acceptance, pause adoption and record the constraint
 and reopening condition. Return that decision to Gravitas.
 
 ## Phase 5 — Measure, harden and hand back
@@ -539,6 +733,20 @@ and reopening condition. Return that decision to Gravitas.
   sparse churn and standalone scans as controls. Repeat the shared-world
   crowd and report steering, navigation, physics and full host time
   separately. Keep steering within the navigation total.
+- Compare the migration with the committed voxel reference. Repeat the
+  [eight-actor host](#eight-actor-host) on dense and sparse grids. Profile
+  the extra dense tick cost and the sparse edit separately. Test 1³
+  alongside 8³, 8 × 3 × 8 and 16 × 4 × 16 at fixed storage. Track the
+  155,728 extra bytes on the 1,024-actor respawn march and passage
+  separately from the 196,608 wake bytes common to both builds.
+- Establish a production spatial-cell baseline in Gravitas before tuning
+  candidate visits. At fixed dimensions measure unique and repeat visits,
+  bounds rejects, admitted pairs and contacts. Test duplicate suppression,
+  earlier spatial rejection, sweep and prune in crowded cells and reuse
+  of stable neighbor relationships independently. Include maintenance,
+  invalidation, ordering and memory costs. Require a repeatable full-step
+  gain with unchanged physical outcomes and replay. Promote confirmed
+  production signals to the Gravitas benchmark tracker.
 - Use matched Release builds, quiet paired launches in both orders,
   identical inputs and verified binaries. Keep runtime defaults separate
   from tiering controls and counters separate from acceptance timings.
