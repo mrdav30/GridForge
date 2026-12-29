@@ -2,9 +2,9 @@
 
 **Opened:** 2026-12-28
 
-**Status:** [Phase 4 integration](#consumer-results) verified locally on
-2026-12-29. [Phase 5](#phase-5--measure-harden-and-hand-back) starts with
-standalone formation allocations. The [combined host](#combined-host-follow-up)
+**Status:** [Phase 5](#phase-5--measure-harden-and-hand-back) in progress.
+The [respawn investigation](#formation-respawn) separated recurring coverage
+allocations from initial partition growth. The [combined host](#combined-host-follow-up)
 is deferred by the owner. Its performance decision remains open.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
@@ -1183,16 +1183,157 @@ and reopening condition. Return that decision to Gravitas.
 
 ## Phase 5 — Measure, harden and hand back
 
-**2026-12-29 · Standalone work first.** The migration is committed.
-Reproduce the [respawn allocation](#phase-4-measurements) against the
-committed source graph before tuning. Use Gravitas's
-[unit-world commands](https://github.com/mrdav30/Gravitas/blob/develop/tests/Gravitas.Benchmarks/SCENARIOS.md#unit-world-3d-reference)
-at 512 and 1,024. Attribute the 287,976 march bytes and 107,368 passage bytes
-by frame and allocation site. Repeat the same replacement cycle to distinguish
-capacity growth from recurring work. Preserve the original warmup and measure
-any extra preparation separately. Protect clearance in 22 ticks, contact
-counts and replay at 1,024. Check the first-passage misses as well as respawn.
+### Formation respawn
 
+**2026-12-29 · Standalone 3D formation.** Reproduced the [Phase 4 result](#phase-4-measurements)
+on Gravitas `33cc6be6`, GridForge `22422eb3` (same runtime as pin
+`3cb984cb`), FixedMathSharp `f038d792`, SwiftCollections `a2e6b27f` and
+Chronicler `9cf9296f`. Ran Gravitas's
+[unit-world commands](https://github.com/mrdav30/Gravitas/blob/develop/tests/Gravitas.Benchmarks/SCENARIOS.md#unit-world-3d-reference)
+with unit voxels, 8³ scan cells, eight warmup ticks and no extra preparation.
+The 32 Hz workload keeps the 10 ms physics screen.
+
+**Decision.** Keep the compact coverage change for review. At 1,024 it
+saves 239,616 of the original 395,344 movement bytes plus 194,560 bytes
+when registering each replacement wave. The formation therefore saves
+434,176 bytes per replacement without moving work into setup. The timing
+evidence below leaves the 1,024 budget open.
+
+**Where the bytes went.** In a separate build, read per-thread allocated
+bytes around the first `PartitionCoverage._seen` construction,
+`PhysicsPartition.SetMemberAwake` insertion and dynamic `TryAddUnique`.
+Collect deltas and counts in counters and print after the step. These
+three sites account for every march and passage byte on the first respawn.
+
+| Frame | 1,024 actors on HEAD | 512 actors on HEAD | Cause |
+| --- | ---: | ---: | --- |
+| 149 | 128,232 | 63,336 | Coverage sets plus awake growth |
+| 151 and 153, each | 79,872 | 39,936 | 192 or 96 first crossings × 416 bytes |
+| 155 and 173, each | 48,360 | 23,400 | 31 or 15 awake tables grew on member 28, also on frame 149 |
+| 165 | 10,648 | 6,168 | Two awake tables grew by 1,968 bytes total and 31 or 15 sorted ID arrays allocated 280 bytes each |
+
+Gravitas now stores four scan keys alongside the first cell's materialization
+sequence and the existing voxel's world and grid identity. This handles a
+two-axis crossing without a per-collider set. Overflow, other grids and
+different materializations use complete identities in the existing set.
+The same owner serves 2D, 3D and Mixed. GridForge storage, exact voxel
+tests, replay order and host configuration stay unchanged. A first visit
+to a fifth cell or another grid or materialization can still allocate a
+set. Check that transition when varying layouts. The zero-byte result
+below applies to this formation.
+
+| Allocated bytes, HEAD → candidate | 512 | 1,024 |
+| --- | ---: | ---: |
+| Fresh march and passage | 191,976 → 72,168 | 384,488 → 144,872 |
+| Replacement command and step, frame 137 | 3,108,352 → 3,011,072 | 6,216,216 → 6,021,656 |
+| Wake, frames 145–148 | 98,304 unchanged | 196,608 unchanged |
+| March, frames 149–154 | 143,208 → 23,400 | 287,976 → 48,360 |
+| Passage, frames 155–176 | 52,968 unchanged | 107,368 unchanged |
+| March and passage per subsequent replacement | 119,808 → 0 | 239,616 → 0 |
+
+**Repeat check.** In disposable copies extend the same world to eight
+64-tick cycles after warmup. Reset on frame 73, then retire and replace
+every 64 ticks from 137 through 457. Keep global query cadence. All 520
+frames matched at each size, including the extended hashes
+`9b7a4bfdfd0f1172657817029f1fef42` and `481d791e66f1eb625b949ecf1bef97c9`.
+In these untimed comparisons, sample live managed bytes after collection
+at each cycle end. At 1,024, setup allocated 128,341,720 → 128,144,160 bytes.
+Live bytes held at 130,043,832 → 129,578,344 for the last five cycles.
+At 512, setup was 80,334,384 → 80,233,920 and final live bytes were
+81,451,896 → 81,233,496. Process peak working sets were 194 → 194 MiB
+and 287 → 242 MiB at 512 and 1,024 respectively. These single process
+peaks include the runtime and can vary with collection timing.
+
+**Remaining growth.** The first replacement still needs 76,368 or 155,728
+bytes for partition storage as arrivals precede departures. Reversing
+retirement order in a diagnostic copy eliminated that growth at 1,024
+but changed the replay trace from `db76c416…` to `48150fa8…`.
+Keep the original order. Earlier reservation
+[also raised first-passage allocation](#phase-2-results). Recheck growth
+when varying scan dimensions and population churn. Require a saving across
+the whole cycle, including setup, before changing capacity policy. Keep
+the separate 192 bytes per waking replacement visible.
+
+**Timing check.** Windows x64 Release on an i7-9700K. Verified local
+project outputs and used identical launch directories differing only in
+the Gravitas assembly and symbols. Alternated order between fresh process
+pairs. Excluded the attribution and memory probes. Pooled nearest-rank
+times include `Simulate` and `LateSimulate`. Four pairs per size with
+tiering disabled gave these results.
+
+| Actors and physics window | HEAD p50 / p95 / p99 / max, ms | Candidate p50 / p95 / p99 / max, ms | Over 10 ms | Longest miss run |
+| --- | --- | --- | --- | --- |
+| 512 first passage | 3.92 / 7.07 / 14.21 / 14.21 | 3.76 / 4.91 / 6.13 / 6.13 | 2 → 0 of 88 | 2 → 0 |
+| 512 respawn march | 3.84 / 4.62 / 4.69 / 4.69 | 3.66 / 4.30 / 4.36 / 4.36 | 0 → 0 of 24 | 0 → 0 |
+| 512 respawn passage | 3.81 / 5.39 / 6.12 / 6.12 | 3.65 / 4.39 / 4.60 / 4.60 | 0 → 0 of 88 | 0 → 0 |
+| 1,024 first passage | 9.39 / 10.53 / 12.41 / 12.41 | 9.58 / 11.44 / 12.57 / 12.57 | 16 → 37 of 88 | 5 → 16 |
+| 1,024 respawn march | 9.06 / 16.48 / 39.04 / 39.04 | 9.01 / 13.74 / 13.82 / 13.82 | 6 → 6 of 24 | 3 → 6 |
+| 1,024 respawn passage | 9.25 / 10.33 / 12.21 / 12.21 | 9.08 / 18.17 / 21.65 / 21.65 | 8 → 26 of 88 | 5 → 22 |
+
+Across ticks 9–200, 512 missed 3 → 0 of 768 physics ticks and 1,024
+missed 135 → 204. The 1,024 scenario median was 9.13 → 9.10 ms. HEAD
+exceeded 31.25 ms twice in succession and cleared the resulting backlog
+on the fourth tick. The candidate stayed within the scenario ceiling.
+All 22 passage ticks exceeded the physics screen in the fourth candidate
+respawn. In the other three pairs the candidate's total respawn passage
+time was lower each time. Keep the full sample.
+
+**Scheduling control.** Repeated four pairs at 1,024 actors with tiering
+off and both builds bound to logical CPU 4. The candidate took less total
+physics time in every pair.
+Physics p50 / p95 / p99 / max were 8.98 / 10.39 / 11.21 / 30.63 →
+8.65 / 10.38 / 12.10 / 15.95 ms. Misses fell from 86 to 72 of 768,
+including 12 → 8 on first passage and 4 → 3 on respawn passage.
+This did not reproduce the unpinned miss increase. It does not establish
+its cause or justify a host affinity setting.
+
+**Runtime defaults.** Four pairs per size, normal scheduling, same workload.
+At 1,024 actors both builds retained 1,024 floor contacts, 99 peak
+active partitions and 22 ticks to clear. The first two candidate
+launches finished faster overall and
+the next two finished slower. The candidate exceeded the 31.25 ms scenario
+ceiling once on frame 35 and recovered on the next tick.
+
+| Physics window | HEAD p50 / p95 / p99 / max, ms | Candidate p50 / p95 / p99 / max, ms | Over 10 ms |
+| --- | --- | --- | --- |
+| 512 overall | 3.01 / 4.10 / 4.58 / 13.67 | 3.07 / 4.55 / 6.18 / 8.41 | 2 → 0 of 768 |
+| 1,024 overall | 7.64 / 9.12 / 10.58 / 12.10 | 7.42 / 10.23 / 15.39 / 36.58 | 14 → 40 of 768 |
+| 1,024 first passage | 8.10 / 10.28 / 11.79 / 11.79 | 8.27 / 12.23 / 36.58 / 36.58 | 6 → 13 of 88 |
+| 1,024 respawn march | 7.78 / 8.31 / 8.33 / 8.33 | 7.45 / 8.22 / 8.41 / 8.41 | 0 → 0 of 24 |
+| 1,024 respawn passage | 7.77 / 8.62 / 9.04 / 9.04 | 7.44 / 8.95 / 12.00 / 12.00 | 0 → 2 of 88 |
+
+**CPU work.** A separate Windows probe read `QueryThreadCycleTime` on
+the simulation thread around each complete physics step. With runtime
+defaults, total cycles across ticks 9–200 fell in all four 1,024 pairs
+by 1.47–3.80% (2.51% combined). At 512, three pairs rose 0.39–2.06%
+and one fell 12.49%. Use the uninstrumented timings above for budgets.
+The 1,024 tail remains a risk despite lower thread cycles. Recheck on a
+paced host with scheduling and GC events before claiming a latency win.
+
+**Additional controls.** With tiering disabled, ran one pair each for
+`unit-world-3d 32`, `unit-world-3d distributed`, `melee-3d 256 split sync`
+and `volley-3d <count> sync auto` at 512 and 1,024 shots. Replay hashes
+and work counts matched. No frame allocated more physics bytes.
+Distributed wake allocated **14,553,952 bytes on frame 33** in both
+builds. Sparse and crowded medians were 20.85 / 22.08 ms on HEAD and
+20.78 / 22.65 ms on the candidate. All 64 active ticks missed 5 ms on
+both. These single pairs screen for risk. They cannot establish speedups.
+
+**Verification.** The first four-cell crossing test failed with 416 bytes on
+HEAD and passed with zero. Checked overflow, shrink, sparse rematerialization
+in both visit orders, grid slot reuse and foreign worlds. Built both Gravitas
+targets with SDK 10.0.405. Windows x64 passed 10,306 Release and 10,167
+ReleaseLean tests with full reported line, branch and executable method
+coverage in each. Linux x64 passed 402 and 390 focused tests. All 14
+fixtures matched across those four lanes. ARM64 remains a CI check.
+Independent review covered the dimensional callers and fallback. The
+change adds 27 net runtime lines to the existing shared coverage owner.
+
+### Remaining standalone checks
+
+- Start with [Gravitas 033](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-033).
+  Attribute frame 33 and the sustained cost independently. Hold unit voxels
+  fixed against the committed voxel reference before varying scan dimensions.
 - Repeat Phase 1 on the final source graph. Keep 055 rotation with and
   without departures, 056 formation and 033 distributed wake separate.
   Check 058 melee for crowded groups and 059 volleys at 512 and 1,024
@@ -1202,9 +1343,8 @@ counts and replay at 1,024. Check the first-passage misses as well as respawn.
   [eight-actor host](#eight-actor-host) on dense and sparse grids. Profile
   the extra dense tick cost and the sparse edit separately. Test 1³
   alongside 8³, 8 × 3 × 8 and 16 × 4 × 16 at fixed storage. Track the
-  395,344 extra respawn march and passage bytes in the standalone formation
-  separately from the earlier prototype's 155,728 bytes and the common
-  196,608 wake bytes.
+  [first replacement growth and recurring wake cost](#formation-respawn)
+  separately from allocations on subsequent crossings.
 - Establish a production spatial-cell baseline in Gravitas before tuning
   candidate visits. At fixed dimensions measure unique and repeat visits,
   bounds rejects, admitted pairs and contacts. Test duplicate suppression,
