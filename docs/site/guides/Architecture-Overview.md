@@ -20,7 +20,7 @@ GridForge is organized as a small set of cooperating layers:
 | Per-grid storage           | `VoxelGrid`, `Voxel`, `ScanCell`, dense/sparse storage strategies                                                            | Core spatial data, local lookup, grid neighbors, occupancy and obstacle state               |
 | Mutation services          | `GridObstacleManager`, `GridOccupantManager`, `Blocker`                                                                      | Safe state changes, events, and higher-level world-space mutations                          |
 | Query services             | `GridScanManager`, `GridTracer`                                                                                              | Radius scans, filtered retrieval, line tracing, coverage enumeration                        |
-| Extension and diagnostics  | `IVoxelOccupant`, `VoxelPartition`, `PartitionProvider`, `GridForgeLogger`, `GridDiagnostics`                                | Domain integration, metadata hooks, logging, diagnostic cell projection, and dirty tracking |
+| Extension and diagnostics  | `IVoxelOccupant`, `VoxelPartition`, `ScanCellPartition`, `PartitionProvider`, `GridForgeLogger`, `GridDiagnostics`                                | Domain integration, metadata hooks, logging, diagnostic cell projection, and dirty tracking |
 
 ## Repository Layout By Responsibility
 
@@ -90,7 +90,8 @@ flowchart TD
 
 ### `ScanCell` owns
 
-- a grid-local cell key
+- a grid-local cell key and a runtime `WorldScanCellIndex`
+- optional typed partitions, independent of active occupancy
 - the count of configured sparse voxels sharing that cell, independent
   of [storage block boundaries](Sparse-Grid-Storage.md#choose-a-sparse-block-size)
 - occupant-plus-generation buckets grouped by voxel
@@ -174,7 +175,7 @@ That split is one of the library's most important performance decisions.
 | Obstacles       | `GridObstacleManager`                       | Process-unique voxel obstacle tokens/counts, grid obstacle count, grid version, events |
 | Occupants       | `GridOccupantManager`                       | Voxel occupant counts, generation-aware scan-cell buckets, active scan cells, events   |
 | Region blockers | `Blocker` / `BoundsBlocker` / `AreaBlocker` | Traced coverage across one or more grids, obstacle application/removal                 |
-| Partitions      | `Voxel.TryAddPartition(...)`                | Typed metadata or behavior attached directly to a voxel                                |
+| Partitions      | `Voxel.TryAddPartition` or `ScanCell.TryAddPartition` | Independent typed state on physical voxels or shared regions |
 
 ## Event And Version Model
 

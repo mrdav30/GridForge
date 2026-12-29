@@ -212,33 +212,6 @@ public static partial class GridTracer
             new Vector3d(max.X + expansion, max.Y + expansion, max.Z + expansion));
     }
 
-    private static bool TryGetCoveredScanCellRange(
-        VoxelGrid grid,
-        Vector3d queryMin,
-        Vector3d queryMax,
-        out int xMin,
-        out int yMin,
-        out int zMin,
-        out int xMax,
-        out int yMax,
-        out int zMax)
-    {
-        xMin = 0;
-        yMin = 0;
-        zMin = 0;
-        xMax = 0;
-        yMax = 0;
-        zMax = 0;
-
-        (Vector3d snappedMin, Vector3d snappedMax) = grid.NormalizeBounds(queryMin, queryMax);
-        if (!TopologyVoxelRangeUtility.TryClipBoundsToGrid(grid, snappedMin, snappedMax, out Vector3d clippedMin, out Vector3d clippedMax))
-            return false;
-
-        (xMin, yMin, zMin) = grid.SnapToScanCell(clippedMin);
-        (xMax, yMax, zMax) = grid.SnapToScanCell(clippedMax);
-        return true;
-    }
-
     private static void AddTraceLineVoxelsForGrid(
         VoxelGrid currentGrid,
         Vector3d start,

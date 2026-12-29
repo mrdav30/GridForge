@@ -2,10 +2,10 @@
 
 **Opened:** 2026-12-28
 
-**Status:** [Phase 3 in progress](#phase-3--implement-the-gridforge-contract).
-[Independent block and scan-cell lifetimes](#independent-lifetimes)
-and [per-axis scan dimensions](#per-axis-scan-dimensions) verified on
-2026-12-29. Typed scan-cell partitions are next.
+**Status:** [Phase 3 verified](#shared-cell-partitions) on 2026-12-29.
+[Phase 4](#phase-4--verify-both-consumers) is next. GridForge supplies
+the shared-cell contract. Consumer migration and full gameplay comparisons
+remain open.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
 physics memberships at every block boundary? Can a host shorten the vertical
@@ -846,13 +846,118 @@ In GridForge-Unity, extend both conversions in `SerializableGridConfiguration`
 and test 8 × 3 × 8 scans with block size 16. The six-field adapter loses
 layout settings. Unity tooling stays outside this plan.
 
+### Shared cell partitions
+
+**2026-12-29 · Phase 3, step 3.** [Host example](../site/guides/Occupants-and-Partitions.md#attach-a-scan-cell-partition)
+and [bounded lookup](../site/guides/GridTracer-and-Coverage.md#bounded-exact-queries).
+`ScanCellPartition` and `VoxelPartition` share exact-type storage, claims,
+rollback, withdrawal and bulk notification. The parent sets the index and
+supplies the callbacks. Cell providers are lazy and retain warmed capacity.
+Occupant activity has no bearing on attachment or discovery.
+
+A [WorldScanCellIndex](../../src/GridForge/Spatial/WorldScanCellIndex.cs)
+captures both runtime generations, grid slot, local key and initial
+materialization. Initial cells use sequence zero. A cell created by a
+runtime sparse addition uses that edit’s committed sequence. Later changes
+keep the identity until the last voxel goes. Rebuild references and attachments after restore.
+
+**Review findings.** [Lifecycle tests](../../tests/GridForge.Tests/Grids/ScanCellPartition.Tests.cs)
+reproduced a detached grid accepting attachments from a voxel callback.
+Seal every retiring grid before callbacks and hide its scan map before
+returning individual cells to the pool. Reserve payloads before taking a
+target monitor. An outstanding ordinary hook prevents recycling that parent.
+On final sparse removal, detach and commit before notifying outside edit
+locks. Finish queued publication before surfacing a reporting failure.
+
+Reading tokens directly from the pooled grid failed when a first hook
+unloaded it and another world reused it before the last hook. Copying
+the ownership data into each cell worked but grew a fresh cell from 80
+to 104 bytes on Windows x64. [ScanCellOwner](../../src/GridForge/Grids/Nodes/ScanCellOwner.cs)
+shares the grid's occupant monitor and lifetime data. A grid with
+outstanding detached callbacks gets a fresh owner on reuse. Ordinary
+reuse keeps the monitor and the cell is back to 80 bytes.
+
+**Sparse edit contract for Phase 4.** Keep one existing voxel partition
+as an edit guard only on protected sparse addresses. Share the guard
+among members using that address, including sleepers and static members.
+Carry the actual role lists on scan cells alone. This avoids calling host
+predicates under mutation locks. An unguarded voxel can leave a group
+without disturbing another member's ticket or attachment. The [column
+tests](../../tests/GridForge.Tests/Grids/SparseBlockLifetime.Tests.cs)
+cover blocked removals, independent block and cell turnover and recreation.
+Observe committed edits and refresh affected physical coverage before
+the next simulation or query, even without motion. Phase 4 must measure
+guard churn and check these rules in Gravitas.
+
+**Traversal.** Ran committed `1c8705d` first against the CI source pins
+on Windows x64, .NET 10 Release, tiering off. Both topologies now project
+one clipped resident range per grid. Distinct addresses visit distinct
+keys within a range, so the second deduplication set was redundant.
+[Coverage tests](../../tests/GridForge.Tests/Utility/ScanCellPartitionCoverageTests.cs)
+compare nomination with resident voxels and distinguish effective visibility
+under a masking sparse hole.
+
+Six alternating launch pairs measured 350 boxes per batch, five warmups
+and 21 samples per launch. Values are medians of launch medians in µs.
+Each layout preserved the ordered digest. Warm batches allocated zero.
+
+| 8 × 3 × 5 scans | HEAD | Phase 3 | Reduction |
+| --- | ---: | ---: | ---: |
+| Rectangular dense | 89.20 | 46.95 | 47.4% |
+| Rectangular sparse | 88.90 | 47.65 | 46.4% |
+| Flat-top hex dense | 176.15 | 153.65 | 12.8% |
+| Flat-top hex sparse | 171.80 | 152.35 | 11.3% |
+| Pointy-top hex dense | 174.80 | 155.15 | 11.2% |
+| Pointy-top hex sparse | 173.50 | 155.05 | 10.6% |
+
+At 1³ the same batches took 34–58% less time. On the step 2 sparse
+sheets, twelve alternating pairs each warmed five worlds and timed 30.
+The first four pairs had variable setup times, so the summary includes
+eight more. Timings below are medians of process medians.
+
+| Control | HEAD | Phase 3 |
+| --- | ---: | ---: |
+| Create world | 1,266 µs | 1,287 µs |
+| 4,096 physical lookups | 172.4 µs | 175.6 µs |
+| 64 add/remove pairs | 322.6 µs | 324.6 µs |
+| Bounded physical query | 10.99 µs | 10.82 µs |
+| 64 occupant scans | 48.30 µs | 37.87 µs |
+| Dispose | 102.5 µs | 97.9 µs |
+| Voxel attach, lookup and withdraw | 64.85 ns | 65.21 ns |
+| Voxel lookup | 14.24 ns | 14.19 ns |
+
+Setup, edit and disposal allocations held at 835,920, 737,568 and
+144 bytes. Warm scans, lookups, bounded queries and voxel attachment
+cycles allocated zero. The first shared lifecycle cost about 5 ns more
+per cycle. Moving reservation ahead of the target lock and keeping
+claim transitions directly on the payload closed most of that gap.
+The small timing differences above overlap across runs. Retain the
+small-host and edit controls during integration. Exact work stayed
+2,689 for 128 results, with 127 returned one unit short.
+
+**Verification.** A public host traced, resolved, inspected, scanned,
+withdrew and reattached in 350,000 measured cycles at 387 ns median
+per cycle with zero warm bytes. It also changed sparse membership and
+rebuilt after retirement. Both target assemblies ran the guide example.
+The [maintained benchmark](../../tests/GridForge.Benchmarks/Memory/ScanCellPartitionBenchmarks.cs)
+passed all four dry cases. Windows and Linux x64 each passed 1,772
+Release and 1,770 ReleaseLean tests with full reported line, branch
+and executable method coverage. All 12 native replay operations passed
+twice with the known upstream Standard warnings. Windows Debug passed
+1,769 tests. DocFX built without warnings and Pages verified 257
+rendered pages and 32 required files. Local evidence is in
+`artifacts/gfshared5/`.
+
 ## Phase 4 — Verify both consumers
 
 Migrate Gravitas to GridForge's scan-cell attachments. Move registration,
 lookup, query and CCD traversal, inspection and [retained cleanup][retained]
 together. Replace voxel parent checks with live scan-cell ownership checks,
 including for `PhysicsMixedPartition`. Keep physical voxel coverage for
-contact eligibility, queries and edit protection.
+contact eligibility, queries and edit protection. Verify the
+[shared-cell edit contract](#shared-cell-partitions) before enabling
+sparse physics. Include first and last guard transitions, overlapping
+roles and changes beneath sleeping members in cost and replay checks.
 
 Run a 32 Hz crowd through one shared `GridWorld`. Use Trailblazer's
 [100- and 500-actor movement groups][groups] as navigation controls.

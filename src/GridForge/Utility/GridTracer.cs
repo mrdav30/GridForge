@@ -664,7 +664,6 @@ public static partial class GridTracer
         SwiftList<ScanCell> scanCells,
         Fixed64? padding = null)
     {
-        SwiftHashSet<ScanCell> voxelRedundancyCheck = SwiftHashSetPool<ScanCell>.Shared.Rent();
         SwiftList<ushort> candidateGrids = SwiftListPool<ushort>.Shared.Rent();
 
         try
@@ -675,12 +674,10 @@ public static partial class GridTracer
                 boundsMax,
                 scanCells,
                 candidateGrids,
-                voxelRedundancyCheck,
                 padding);
         }
         finally
         {
-            SwiftHashSetPool<ScanCell>.Shared.Release(voxelRedundancyCheck);
             SwiftListPool<ushort>.Shared.Release(candidateGrids);
         }
     }
@@ -703,7 +700,6 @@ public static partial class GridTracer
             boundsMax,
             scanCells,
             scratch.CandidateGrids,
-            scratch.ScanCellRedundancy,
             padding);
     }
 
@@ -746,7 +742,6 @@ public static partial class GridTracer
         Vector3d boundsMax,
         SwiftList<ScanCell> scanCells,
         SwiftList<ushort> candidateGrids,
-        SwiftHashSet<ScanCell> voxelRedundancyCheck,
         Fixed64? padding = null)
     {
         (Vector3d queryMin, Vector3d queryMax) =
@@ -764,8 +759,7 @@ public static partial class GridTracer
                 world.ActiveGrids[gridIndex],
                 queryMin,
                 queryMax,
-                scanCells,
-                voxelRedundancyCheck);
+                scanCells);
         }
     }
 
@@ -908,19 +902,10 @@ public static partial class GridTracer
         Fixed64? padding)
     {
         SwiftList<ScanCell> scanCells = SwiftListPool<ScanCell>.Shared.Rent();
-        SwiftHashSet<ScanCell> voxelRedundancyCheck = SwiftHashSetPool<ScanCell>.Shared.Rent();
-        SwiftList<ushort> candidateGrids = SwiftListPool<ushort>.Shared.Rent();
 
         try
         {
-            AddCoveredScanCellsCore(
-                world,
-                boundsMin,
-                boundsMax,
-                scanCells,
-                candidateGrids,
-                voxelRedundancyCheck,
-                padding);
+            AddCoveredScanCellsTo(world, boundsMin, boundsMax, scanCells, padding);
 
             foreach (ScanCell scanCell in scanCells)
                 yield return scanCell;
@@ -928,8 +913,6 @@ public static partial class GridTracer
         finally
         {
             SwiftListPool<ScanCell>.Shared.Release(scanCells);
-            SwiftHashSetPool<ScanCell>.Shared.Release(voxelRedundancyCheck);
-            SwiftListPool<ushort>.Shared.Release(candidateGrids);
         }
     }
 }

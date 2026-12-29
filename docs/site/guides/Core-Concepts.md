@@ -173,7 +173,9 @@ A voxel tracks:
 A scan cell:
 
 - belongs to exactly one grid and one world
-- is identified by a grid-local `CellKey`
+- has a grid-local `CellKey` and a generation-aware `WorldScanCellIndex`
+- can hold [typed partitions](Occupants-and-Partitions.md#attach-a-scan-cell-partition)
+  independently of occupants
 - tracks occupants bucketed by `WorldVoxelIndex`
 - knows whether it currently contains any occupants
 

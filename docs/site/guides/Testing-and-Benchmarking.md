@@ -94,7 +94,9 @@ Both paths check named registration, fixed-point cell boundaries, ordered 2D and
 Both profiles use source-generated JSON with reflection disabled. Standard also
 checks MemoryPack for the definition and metrics. A separate sparse fixture
 checks a block size of 16 with 8 × 3 × 5 scan dimensions. The dense
-fixture checks the default 8 × 8 × 8 scan dimensions.
+fixture checks the default 8 × 8 × 8 scan dimensions. The sparse replay
+also attaches a region, removes its final voxel, recreates it, rejects
+the stale identity and verifies the bounded lookup and withdrawal.
 Occupants always use host JSON. The fixtures exclude live worlds, runtime tickets and pooled results.
 
 Run from the repository root in PowerShell on Windows x64 with the NativeAOT
@@ -154,6 +156,15 @@ dotnet run --project tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c R
 dotnet run --project tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c Release -f net10.0 -- grid-spatial-index --filter '*GridSpatialIndex*'
 
 dotnet run --project tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c Release -f net10.0 -- grid-planar-interval --filter '*'
+```
+
+To compare cell discovery and payload reuse without registered occupants,
+run the shared cell benchmark. It uses the same 16 × 6 × 16 world with
+1 × 3 × 1 and 8 × 3 × 8 groups. Each discovery charges a bounded lookup
+per covered cell.
+
+```bash
+dotnet run --project tests/GridForge.Benchmarks/GridForge.Benchmarks.csproj -c Release -f net10.0 -- all --filter '*ScanCellPartitionBenchmarks*'
 ```
 
 The `sparse-voxel-grid` alias covers sparse construction density, configured and

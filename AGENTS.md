@@ -9,7 +9,7 @@ simulations, tools, and server runtimes. It sits in the LSF stack after:
 2. `SwiftCollections` - low-allocation collections, pools, and query-friendly
    containers.
 3. `GridForge` - explicit voxel worlds, conjoined grids, spatial queries,
-   blockers, occupants, and voxel-local partitions.
+   blockers, occupants, and typed partitions on voxels and scan cells.
 
 The core design goal is to make grid-backed spatial systems scalable without
 forcing every consumer to reinvent ownership, snapping, neighbor resolution,
@@ -208,7 +208,11 @@ The runtime is built around explicit world ownership:
   partitions, boundary awareness, world position, and neighbor query
   entrypoints.
 - `ScanCell` stores occupant buckets grouped by `WorldVoxelIndex` and ticketed
-  occupant entries for efficient removal and exact lookup.
+  occupant entries for efficient removal and exact lookup. Its optional
+  `ScanCellPartition` provider is independent of active occupancy. Preserve
+  `WorldScanCellIndex` materialization through sparse block changes. The
+  grid shares one `ScanCellOwner` for synchronization and lifetime data.
+  Preserve that owner through detached callbacks, even during nested grid reuse.
 - `GridTracer` converts lines and bounds into covered voxels or scan cells
   across the active grids in one `GridWorld`.
 - Native planar navigation-body traces either use explicit ordered
@@ -325,9 +329,10 @@ storage callers.
 - The library project enables nullable analysis; tests and benchmarks disable
   it. Follow the project being edited.
 - `.editorconfig` disables implicit `new(...)`; prefer explicit construction.
-- Public API surface should have XML documentation. Each companion file for a
-  public static partial class uses a `<content>` tag describing that file's
-  purpose.
+- Document the public API with XML comments. Give every public and internal
+  type a `<summary>` on its primary declaration. For partial types, use
+  `<content>` on each companion declaration to explain the responsibility
+  of that file. Keep the type summary on the primary declaration only.
 - Preserve existing `#region` organization in files that already use it.
 - Route diagnostics through `GridForgeLogger`, not ad hoc console output.
 - Keep interfaces small, deterministic, and engine-agnostic.
@@ -469,8 +474,9 @@ an ID after resolution, closure, promotion, or removal.
 
 - Start in `src/GridForge/Spatial`, `src/GridForge/Grids/Managers`, or
   `src/GridForge/Grids/Nodes/Voxel.cs`, depending on the responsibility.
-- Keep single-voxel attachment, parent assignment and callback ordering in
-  GridForge. Subclasses of `VoxelPartition` own their payload and hook side
+- Keep single-parent attachment, parent assignment and callback ordering in
+  GridForge. `VoxelPartition` and `ScanCellPartition` share the attachment
+  lifecycle and exact-type provider. Subclasses own their payload and hook side
   effects. A pooled partition becomes available after withdrawal and completion
   of its active add and removal hooks.
 - Verify registration, removal, scan-cell ticketing, active scan-cell tracking,

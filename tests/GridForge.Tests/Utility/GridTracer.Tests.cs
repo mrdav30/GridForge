@@ -16,6 +16,7 @@ using Xunit;
 
 namespace GridForge.Grids.Tests;
 
+/// <summary>Checks voxel and scan-cell coverage for world-space traces.</summary>
 [Collection("GridForgeCollection")]
 public class GridTracerTests : IDisposable
 {
@@ -683,8 +684,7 @@ public class GridTracerTests : IDisposable
             int.MaxValue,
             int.MaxValue,
             int.MaxValue,
-            results,
-            new SwiftHashSet<ScanCell>());
+            results);
 
         Assert.Empty(results);
     }

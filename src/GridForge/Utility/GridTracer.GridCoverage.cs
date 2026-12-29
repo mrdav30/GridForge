@@ -25,43 +25,19 @@ public static partial class GridTracer
         VoxelGrid currentGrid,
         Vector3d queryMin,
         Vector3d queryMax,
-        SwiftList<ScanCell> scanCells,
-        SwiftHashSet<ScanCell> voxelRedundancyCheck)
+        SwiftList<ScanCell> scanCells)
     {
-        if (currentGrid.Topology.Kind == GridTopologyKind.HexPrism)
-        {
-            AddCoveredHexScanCellsForGrid(
-                currentGrid,
-                queryMin,
-                queryMax,
-                scanCells,
-                voxelRedundancyCheck);
-            return;
-        }
-
-        if (!TryGetCoveredScanCellRange(
-                currentGrid,
-                queryMin,
-                queryMax,
-                out int xMin,
-                out int yMin,
-                out int zMin,
-                out int xMax,
-                out int yMax,
-                out int zMax))
+        if (!TopologyVoxelRangeUtility.TryGetCandidateRange(currentGrid, queryMin, queryMax,
+                out VoxelIndex minIndex, out VoxelIndex maxIndex))
         {
             return;
         }
 
-        currentGrid.AddScanCellsInRange(
-            xMin,
-            yMin,
-            zMin,
-            xMax,
-            yMax,
-            zMax,
-            scanCells,
-            voxelRedundancyCheck);
+        // Each resident grid appears once. Project its clipped address range
+        // once so every key is unique, even where different grids overlap.
+        var min = currentGrid.ScanCellDimensions.Project(minIndex);
+        var max = currentGrid.ScanCellDimensions.Project(maxIndex);
+        currentGrid.AddScanCellsInRange(min.x, min.y, min.z, max.x, max.y, max.z, scanCells);
     }
 
     private static void AddCoveredVoxelsForGrid(
@@ -157,31 +133,5 @@ public static partial class GridTracer
                 }
             }
         }
-    }
-
-    private static void AddCoveredHexScanCellsForGrid(
-        VoxelGrid currentGrid,
-        Vector3d queryMin,
-        Vector3d queryMax,
-        SwiftList<ScanCell> scanCells,
-        SwiftHashSet<ScanCell> scanCellRedundancyCheck)
-    {
-        if (!TopologyVoxelRangeUtility.TryGetCandidateRange(
-                currentGrid,
-                queryMin,
-                queryMax,
-                out VoxelIndex minIndex,
-                out VoxelIndex maxIndex))
-        {
-            return;
-        }
-
-        var min = currentGrid.ScanCellDimensions.Project(minIndex);
-        var max = currentGrid.ScanCellDimensions.Project(maxIndex);
-        currentGrid.AddScanCellsInRange(
-            min.x, min.y, min.z,
-            max.x, max.y, max.z,
-            scanCells,
-            scanCellRedundancyCheck);
     }
 }

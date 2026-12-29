@@ -19,6 +19,7 @@ using SwiftCollections.Query;
 
 namespace GridForge.Grids.Storage;
 
+/// <summary>Stores configured voxels in sparse blocks and tracks their scan cells independently of block boundaries.</summary>
 internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
 {
     public GridStorageKind Kind
@@ -78,8 +79,9 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
     public void Reset(VoxelGrid grid, ref GridChangePublication publication)
     {
         ReleaseBlocks(grid, ref publication);
-        ScanCellStorage.Release(ScanCells);
+        var cells = ScanCells;
         ScanCells = null;
+        ScanCellStorage.Release(cells, ref publication);
         ReleaseVoxelCache();
         ReleaseClosestVoxelTree();
 
@@ -179,16 +181,16 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         if (!block.TryAddVoxel(grid, index, out voxel, materializationSequence))
             return false;
 
-        IncludeInScanCell(grid, voxel!.ScanCellKey);
+        IncludeInScanCell(grid, voxel!.ScanCellKey, materializationSequence);
         AddVoxelToCache(voxel);
         AddVoxelToClosestTree(voxel, ConfiguredVoxelCount + 1);
         ConfiguredVoxelCount++;
         return true;
     }
 
-    public bool TryRemoveVoxel(VoxelGrid grid, VoxelIndex index, out Voxel? voxel)
+    public bool TryRemoveVoxel(VoxelGrid grid, VoxelIndex index, out ScanCell? retired)
     {
-        voxel = null;
+        retired = null;
         if (_blocks == null)
             return false;
 
@@ -199,7 +201,7 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         if (!_blocks.TryGetValue(blockKey, out SparseVoxelBlock? block))
             return false;
 
-        if (!block!.TryDetachVoxel(index, out voxel))
+        if (!block!.TryDetachVoxel(index, out Voxel? voxel))
             return false;
 
         // Keep the index and position live until both lookup structures release the voxel.
@@ -222,8 +224,9 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         Debug.Assert(found);
         if (--cell!.ConfiguredVoxelCount == 0)
         {
+            cell.ClosePartitions();
             ScanCells.Remove(scanKey);
-            Pools.ScanCellPool.Release(cell);
+            retired = cell; // Run partition hooks after the change commits and locks are released.
         }
 
         ReleaseEmptyStorageMapsIfNeeded();
@@ -306,12 +309,12 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         return block;
     }
 
-    private void IncludeInScanCell(VoxelGrid grid, int key)
+    private void IncludeInScanCell(VoxelGrid grid, int key, ulong materializationSequence = 0)
     {
         if (!ScanCells!.TryGetValue(key, out ScanCell? cell))
         {
             cell = Pools.ScanCellPool.Rent();
-            cell.Initialize(grid, key);
+            cell.Initialize(grid, key, materializationSequence);
             ScanCells.Add(key, cell);
         }
 

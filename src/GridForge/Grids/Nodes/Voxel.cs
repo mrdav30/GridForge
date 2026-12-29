@@ -264,29 +264,7 @@ public class Voxel : IEquatable<Voxel>
         if (!_partitionProvider.IsEmpty)
         {
             lock (_partitionProvider)
-            {
-                PartitionProvider<VoxelPartition>.Enumerator partitions = _partitionProvider.GetEnumerator();
-                while (partitions.MoveNext())
-                {
-                    VoxelPartition partition = partitions.Current;
-                    try
-                    {
-                        partition.NotifyRemoved(this);
-                    }
-                    catch (Exception ex)
-                    {
-                        publication.Report("Partition", partition.GetType().Name, "OnRemoveFromVoxel", ex);
-                    }
-                }
-
-                // A later hook may still inspect an earlier entry. Release every instance only
-                // after all hooks have returned, while lookups are excluded by the provider lock.
-                partitions = _partitionProvider.GetEnumerator();
-                while (partitions.MoveNext())
-                    partitions.Current.ReleaseEntry();
-
-                _partitionProvider.Clear();
-            }
+                _partitionProvider.RemoveAll(this, "OnRemoveFromVoxel", ref publication);
         }
     }
 
@@ -403,43 +381,22 @@ public class Voxel : IEquatable<Voxel>
     /// Its entry is withdrawn and its side effects on other objects are preserved.</remarks>
     public bool TryAddPartition(VoxelPartition partition)
     {
-        if (partition == null || Monitor.IsEntered(_partitionProvider) || !partition.TryBeginAdd())
+        if (partition == null || Monitor.IsEntered(_partitionProvider) || !partition.Attachment.TryBeginAdd())
             return false;
 
         try
         {
-            Type partitionType = partition.GetType();
             lock (_partitionProvider)
             {
-                if (!_partitionProvider.TryAdd(partitionType, partition))
+                if (!_partitionProvider.TryAdd(partition.GetType(), partition))
                     return false;
-                partition.Publish(WorldIndex);
+                partition.Attachment.Publish(WorldIndex);
             }
-
-            try
-            {
-                partition.NotifyAdded(this);
-                return partition.IsPartitioned;
-            }
-            catch (Exception ex)
-            {
-                lock (_partitionProvider)
-                {
-                    // If the hook withdrew itself, another instance can already occupy its slot.
-                    // This instance cannot move to a new voxel until the enclosing add finishes.
-                    if (partition.IsPartitioned)
-                    {
-                        _partitionProvider.TryRemove(partitionType, out _);
-                        partition.ReleaseEntry();
-                    }
-                }
-                GridForgeLogger.Channel.Error($"Error attempting to attach partition {partitionType.Name}: {ex.Message}");
-                return false;
-            }
+            return partition.Attachment.FinishAdd(_partitionProvider, this, partition);
         }
         finally
         {
-            partition.EndAdd();
+            partition.Attachment.EndAdd();
         }
     }
 
@@ -461,7 +418,7 @@ public class Voxel : IEquatable<Voxel>
         lock (_partitionProvider)
         {
             _partitionProvider.TryRemove(partitionType, out partition);
-            partition?.Withdraw();
+            partition?.Attachment.Withdraw();
         }
 
         if (partition == null)
@@ -471,20 +428,7 @@ public class Voxel : IEquatable<Voxel>
             return false;
         }
 
-        try
-        {
-            partition.NotifyRemoved(this);
-        }
-        catch (Exception ex)
-        {
-            string partitionName = partitionType.Name;
-            GridForgeLogger.Channel.Error($"Attempting to call OnRemoveFromVoxel on {partitionName}: {ex.Message}");
-        }
-        finally
-        {
-            partition.ReleaseEntry();
-        }
-
+        partition.Attachment.FinishRemoval(partition, this, "OnRemoveFromVoxel");
         return true;
     }
 

@@ -203,6 +203,14 @@ with the same other payloads. An exhausted lookup charges the supplied
 allowance. Keep voxel and partition references within a serialized world phase.
 `CheckBoundedVoxelSnapshot(...)` checks the collected sequence without waiting.
 
+For a [scan-cell attachment](Occupants-and-Partitions.md#attach-a-scan-cell-partition),
+pass the saved `WorldScanCellIndex` first to `ScanCell.TryGetPartitionBounded<T>`.
+The same inspection charges and optional exclusions apply. A busy provider
+returns `WorldNotReady` and a retired identity returns `Stale`. Both cost
+zero. Only `Completed` with a null result establishes absence. These charges
+cover typed lookup alone. They do not bound tracing the region or visiting
+members of a payload.
+
 If the caller owns independent partition caches, use
 `Voxel.TryGetPartitionBounded<T, TFirstExcluded, TSecondExcluded>(...)` to
 exclude up to two exact cache types from the allowance. Each excluded type can

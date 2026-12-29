@@ -468,6 +468,8 @@ public sealed partial class GridWorld : IDisposable
         try
         {
             ActiveGrids.CopyTo(retiring, 0);
+            for (int i = 0; i < count; i++)
+                retiring[i].ScanOwner.AcceptsPartitions = false;
             ActiveGrids.Clear();
             _overlappingContactPairs = 0;
             _spatialIndex.Clear();
@@ -1620,6 +1622,7 @@ public sealed partial class GridWorld : IDisposable
                 Debug.Assert(removed);
                 _gridSlotsByName.Remove(gridToRemove.Name!);
                 RemoveGeometryMember(gridToRemove.Configuration.ToGridKey(), removeIndex);
+                gridToRemove.ScanOwner.AcceptsPartitions = false;
                 ActiveGrids.RemoveAt(removeIndex);
                 RecalculateMaxTopologyCellEdgeIfNeeded(removedMaxCellEdge);
 
@@ -2392,6 +2395,23 @@ public sealed partial class GridWorld : IDisposable
 
         result = resolvedGrid;
         return true;
+    }
+
+    /// <summary>Resolves a borrowed scan cell only while its world, grid and cell lifetimes match.</summary>
+    /// <param name="index">The saved runtime identity.</param>
+    /// <param name="cell">The current cell on success, otherwise null.</param>
+    /// <returns>False for missing, foreign or retired cells, including a sparse cell recreated in place.</returns>
+    public bool TryGetScanCell(WorldScanCellIndex index, out ScanCell? cell)
+    {
+        if (index.WorldSpawnToken == SpawnToken
+            && TryGetGrid(index.GridIndex, out VoxelGrid? grid)
+            && grid!.SpawnToken == index.GridSpawnToken
+            && grid.TryGetScanCell(index.CellKey, out cell)
+            && cell!.Matches(index))
+            return true;
+
+        cell = null;
+        return false;
     }
 
     /// <summary>

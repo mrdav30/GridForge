@@ -57,7 +57,9 @@ public class VoxelGrid
     /// <summary>
     /// Synchronizes occupant mutations for this grid.
     /// </summary>
-    internal object OccupantSyncRoot { get; } = new object();
+    internal object OccupantSyncRoot => ScanOwner;
+
+    internal ScanCellOwner ScanOwner { get; private set; } = new();
 
     /// <summary>The resolved ordinal name for this registration, or null after pool return.</summary>
     /// <value>The name assigned at admission, unique among active registrations in the owning world.</value>
@@ -282,6 +284,7 @@ public class VoxelGrid
         _topology = descriptor.Topology;
 
         SpawnToken = spawnToken;
+        ScanOwner.Initialize(world, spawnToken);
 
         Dimensions = descriptor.Dimensions;
         Size = descriptor.AddressCount;
@@ -326,6 +329,7 @@ public class VoxelGrid
         ObstacleCount = 0;
         BlockedVoxelCount = 0;
 
+        ScanOwner = ScanOwner.ForReuse();
         ReleaseActiveScanCells();
         ReleaseNeighbors();
 
@@ -752,13 +756,16 @@ public class VoxelGrid
     /// <summary>
     /// Removes a configured sparse voxel at runtime when it has no unsafe runtime state.
     /// Dense grids, missing voxels, occupied voxels, voxels with obstacle tokens, partitioned voxels,
-    /// and voxels with active event subscribers return false.
+    /// and voxels with active event subscribers return false. A scan-cell partition alone does
+    /// not pin physical addresses. Removing the last voxel retires the cell after commit.
     /// </summary>
     /// <param name="voxelIndex">The grid-local voxel index to remove.</param>
     /// <returns>True when the sparse voxel was removed; otherwise false.</returns>
     /// <exception cref="OverflowException">The removal would require an unavailable committed change stamp.</exception>
     public bool TryRemoveVoxel(VoxelIndex voxelIndex)
     {
+        ScanCell? retired;
+        ScanCellOwner owner;
         bool drainCommittedChanges;
         GridWorld? world = World;
         if (world == null || !world.IsActive)
@@ -778,7 +785,10 @@ public class VoxelGrid
 
                 world.EnsureChangeStampAvailable();
                 Vector3d affectedPosition = voxel!.WorldPosition;
-                _sparseStorage.TryRemoveVoxel(this, voxelIndex, out _);
+                owner = ScanOwner;
+                _sparseStorage.TryRemoveVoxel(this, voxelIndex, out retired);
+                if (retired != null)
+                    owner.BeginRelease();
 
                 IncrementVersion();
                 GridEventInfo eventInfo = world.CreateGridEventInfo(
@@ -799,8 +809,15 @@ public class VoxelGrid
             world.ExitReadLock();
         }
 
+        GridChangePublication publication = default;
+        if (retired != null)
+        {
+            ScanCellStorage.Release(retired, ref publication);
+            owner.EndRelease();
+        }
         if (drainCommittedChanges)
-            world.DrainCommittedChanges();
+            world.DrainCommittedChanges(ref publication);
+        publication.ThrowIfFailed();
         return true;
     }
 
@@ -1054,8 +1071,7 @@ public class VoxelGrid
         int xMax,
         int yMax,
         int zMax,
-        SwiftList<ScanCell> results,
-        SwiftHashSet<ScanCell> redundancy) =>
+        SwiftList<ScanCell> results) =>
         _storage?.AddScanCellsInRange(
             this,
             xMin,
@@ -1064,8 +1080,7 @@ public class VoxelGrid
             xMax,
             yMax,
             zMax,
-            results,
-            redundancy);
+            results);
 
     /// <summary>
     /// Enumerates all currently active scan cells within the grid.

@@ -17,15 +17,14 @@ using SwiftCollections.Utility;
 
 namespace GridForge.Grids;
 
-
-
-/// <summary>Groups occupant buckets from multiple topology-local voxels into one coarser spatial scan cell.</summary>
+/// <summary>Groups physical voxels for occupant scans and independent typed partitions.</summary>
 /// <remarks>
 /// Scan order follows the same ordered mutations across worlds. New voxel buckets append, and removing
 /// a bucket fills its position from the end. Entries within a bucket follow slot order.
 /// Instances and buckets are pooled. Finish enumeration before occupancy mutation or grid reset.
+/// Retain <see cref="WorldIndex"/> to resolve this lifetime after a sparse edit.
 /// </remarks>
-public class ScanCell
+public partial class ScanCell
 {
     #region Properties
 
@@ -39,7 +38,9 @@ public class ScanCell
     /// The world that owns this scan cell through its parent grid.
     /// </summary>
     /// <value>The world that owns this scan cell through its parent grid.</value>
-    public GridWorld? World { get; private set; }
+    public GridWorld? World => _owner?.World;
+
+    private ScanCellOwner? _owner;
 
     /// <summary>
     /// A unique identifier for this scan cell in the grid.
@@ -47,17 +48,22 @@ public class ScanCell
     /// <value>A unique identifier for this scan cell in the grid.</value>
     public int CellKey { get; private set; }
 
+    /// <summary>Identifies this cell until its last physical voxel or its grid is removed.</summary>
+    /// <remarks>Keep this value across operations. A pooled cell reference can be reused.</remarks>
+    public WorldScanCellIndex WorldIndex => Volatile.Read(ref _owner) is { } owner
+        ? new(owner.WorldToken, GridIndex, owner.GridToken, CellKey, _materializationSequence)
+        : default;
+
+    private ulong _materializationSequence;
+
+    internal bool Matches(WorldScanCellIndex index) => index.WorldSpawnToken != 0 && WorldIndex == index;
+
     // Sparse storage counts physical voxels independently of occupants and block lifetime.
     internal int ConfiguredVoxelCount;
 
-    // Every bucket shares this grid lifetime. Keep the tokens through teardown, even after
-    // the world has detached the grid. Traverse only the packed list, never the hash table.
-    private long _worldToken;
-    private long _gridToken;
+    // Traverse only the packed buckets.
     private SwiftDictionary<VoxelIndex, int>? _bucketIndices;
     private SwiftList<(VoxelIndex Index, SwiftSlotMap<OccupantEntry> Entries)>? _voxelOccupants;
-
-    private object? _occupantSyncRoot;
 
     private static long s_occupantGenerationCounter;
 
@@ -73,7 +79,7 @@ public class ScanCell
     /// Indicates whether this scan cell is currently allocated in the grid.
     /// </summary>
     /// <value>Indicates whether this scan cell is currently allocated in the grid.</value>
-    public bool IsAllocated { get; private set; }
+    public bool IsAllocated => _owner != null;
 
     /// <summary>
     /// Determines whether this scan cell is occupied by any occupants.
@@ -89,15 +95,13 @@ public class ScanCell
     /// <summary>
     /// Initializes the scan cell with its owning grid and unique cell key.
     /// </summary>
-    internal void Initialize(VoxelGrid grid, int cellKey)
+    internal void Initialize(VoxelGrid grid, int cellKey, ulong materializationSequence = 0)
     {
-        World = grid.World;
         GridIndex = grid.GridIndex;
-        _worldToken = grid.OwnerWorldToken;
-        _gridToken = grid.SpawnToken;
+        _materializationSequence = materializationSequence;
         CellKey = cellKey;
-        IsAllocated = true;
-        Volatile.Write(ref _occupantSyncRoot, grid.OccupantSyncRoot);
+        Volatile.Write(ref _owner, grid.ScanOwner);
+        InitializePartitions();
     }
 
     /// <summary>
@@ -106,7 +110,7 @@ public class ScanCell
     /// </summary>
     internal void Reset()
     {
-        object? syncRoot = Interlocked.Exchange(ref _occupantSyncRoot, null);
+        object? syncRoot = _owner;
         if (syncRoot == null)
             return;
 
@@ -132,12 +136,10 @@ public class ScanCell
             ConfiguredVoxelCount = 0;
             CellOccupantCount = 0;
 
-            World = null;
-            _worldToken = _gridToken = 0;
+            Volatile.Write(ref _owner, null);
+            _materializationSequence = 0;
             GridIndex = ushort.MaxValue;
             CellKey = byte.MaxValue;
-
-            IsAllocated = false;
         }
     }
 
@@ -223,16 +225,16 @@ public class ScanCell
 
     #region Occupant Retrieval
 
-    private WorldVoxelIndex AddressOf(VoxelIndex voxel) => new(_worldToken, GridIndex, _gridToken, voxel);
+    private WorldVoxelIndex AddressOf(VoxelIndex voxel) => new(_owner!.WorldToken, GridIndex, _owner.GridToken, voxel);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryGetBucketIndex(in WorldVoxelIndex index, out int position)
     {
         position = default;
         return _bucketIndices != null
-            && index.WorldSpawnToken == _worldToken
+            && index.WorldSpawnToken == _owner!.WorldToken
             && index.GridIndex == GridIndex
-            && index.GridSpawnToken == _gridToken
+            && index.GridSpawnToken == _owner.GridToken
             && _bucketIndices.TryGetValue(index.VoxelIndex, out position);
     }
 
@@ -416,13 +418,13 @@ public class ScanCell
         out IVoxelOccupant? voxelOccupant)
     {
         voxelOccupant = null;
-        object? syncRoot = Volatile.Read(ref _occupantSyncRoot);
-        if (syncRoot == null)
+        ScanCellOwner? owner = Volatile.Read(ref _owner);
+        if (owner == null)
             return false;
 
-        lock (syncRoot)
+        lock (owner)
         {
-            if (!ReferenceEquals(syncRoot, Volatile.Read(ref _occupantSyncRoot))
+            if (!ReferenceEquals(owner, Volatile.Read(ref _owner))
                 || !TryGetBucketIndex(index, out int position)
                 || !occupantTicket.IsValid
                 || !_voxelOccupants![position].Entries.TryGetValue(occupantTicket.Slot, out OccupantEntry entry)

@@ -10,6 +10,7 @@ using Xunit;
 
 namespace GridForge.Grids.Tests;
 
+/// <summary>Exercises dense and sparse storage at initialization, lookup and capacity boundaries.</summary>
 [Collection("GridForgeCollection")]
 public sealed class StorageGuardTests
 {
@@ -21,7 +22,6 @@ public sealed class StorageGuardTests
         SwiftList<Voxel> voxels = new SwiftList<Voxel>();
         SwiftHashSet<Voxel> voxelRedundancy = new SwiftHashSet<Voxel>();
         SwiftList<ScanCell> scanCells = new SwiftList<ScanCell>();
-        SwiftHashSet<ScanCell> scanCellRedundancy = new SwiftHashSet<ScanCell>();
 
         Assert.Equal(GridStorageKind.Dense, storage.Kind);
         Assert.Equal(0, storage.ConfiguredVoxelCount);
@@ -30,7 +30,7 @@ public sealed class StorageGuardTests
         Assert.Empty(storage.EnumerateVoxels().ToArray());
 
         storage.AddVoxelsInIndexRange(new VoxelIndex(0, 0, 0), new VoxelIndex(1, 1, 1), voxels, voxelRedundancy);
-        storage.AddScanCellsInRange(new VoxelGrid(), 0, 0, 0, 1, 1, 1, scanCells, scanCellRedundancy);
+        storage.AddScanCellsInRange(new VoxelGrid(), 0, 0, 0, 1, 1, 1, scanCells);
         storage.VisitVoxels(ref visitor);
         GridChangePublication publication = default;
         storage.Reset(new VoxelGrid(), ref publication);
@@ -53,19 +53,18 @@ public sealed class StorageGuardTests
         SwiftList<Voxel> voxels = new SwiftList<Voxel>();
         SwiftHashSet<Voxel> voxelRedundancy = new SwiftHashSet<Voxel>();
         SwiftList<ScanCell> scanCells = new SwiftList<ScanCell>();
-        SwiftHashSet<ScanCell> scanCellRedundancy = new SwiftHashSet<ScanCell>();
 
         storage.AddVoxelsInIndexRange(new VoxelIndex(0, 0, 0), new VoxelIndex(1, 0, 1), voxels, voxelRedundancy);
         int firstCount = voxels.Count;
         storage.AddVoxelsInIndexRange(new VoxelIndex(0, 0, 0), new VoxelIndex(1, 0, 1), voxels, voxelRedundancy);
-        storage.AddScanCellsInRange(grid, 0, 0, 0, 0, 0, 0, scanCells, scanCellRedundancy);
-        int firstScanCellCount = scanCells.Count;
-        storage.AddScanCellsInRange(grid, -1, 0, 0, 0, 0, 0, scanCells, scanCellRedundancy);
+        storage.AddScanCellsInRange(grid, 0, 0, 0, 0, 0, 0, scanCells);
+        var firstCell = Assert.Single(scanCells);
+        scanCells.Clear();
+        storage.AddScanCellsInRange(grid, -1, 0, 0, 0, 0, 0, scanCells);
 
         Assert.Equal(4, firstCount);
         Assert.Equal(firstCount, voxels.Count);
-        Assert.Equal(1, firstScanCellCount);
-        Assert.Equal(firstScanCellCount, scanCells.Count);
+        Assert.Same(firstCell, Assert.Single(scanCells));
     }
 
     [Fact]
@@ -76,7 +75,6 @@ public sealed class StorageGuardTests
         SwiftList<Voxel> voxels = new SwiftList<Voxel>();
         SwiftHashSet<Voxel> voxelRedundancy = new SwiftHashSet<Voxel>();
         SwiftList<ScanCell> scanCells = new SwiftList<ScanCell>();
-        SwiftHashSet<ScanCell> scanCellRedundancy = new SwiftHashSet<ScanCell>();
         VoxelGrid grid = new VoxelGrid();
 
         Assert.Equal(GridStorageKind.Sparse, storage.Kind);
@@ -88,11 +86,11 @@ public sealed class StorageGuardTests
         Assert.False(storage.TryGetScanCell(0, out ScanCell scanCell));
         Assert.Null(scanCell);
         Assert.Empty(storage.EnumerateVoxels().ToArray());
-        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(0, 0, 0), out Voxel removed));
+        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(0, 0, 0), out ScanCell removed));
         Assert.Null(removed);
 
         storage.AddVoxelsInIndexRange(new VoxelIndex(0, 0, 0), new VoxelIndex(1, 1, 1), voxels, voxelRedundancy);
-        storage.AddScanCellsInRange(grid, 0, 0, 0, 1, 1, 1, scanCells, scanCellRedundancy);
+        storage.AddScanCellsInRange(grid, 0, 0, 0, 1, 1, 1, scanCells);
         storage.VisitVoxels(ref visitor);
         GridChangePublication publication = default;
         storage.Reset(grid, ref publication);
@@ -139,7 +137,6 @@ public sealed class StorageGuardTests
         VoxelGrid grid = world.ActiveGrids[gridIndex];
         SparseVoxelGridStorage storage = new SparseVoxelGridStorage();
         SwiftList<ScanCell> scanCells = new SwiftList<ScanCell>();
-        SwiftHashSet<ScanCell> scanCellRedundancy = new SwiftHashSet<ScanCell>();
         storage.Initialize(grid, Array.Empty<VoxelIndex>());
 
         Assert.False(storage.TryAddVoxel(grid, new VoxelIndex(99, 0, 0), out Voxel invalidGridVoxel));
@@ -151,28 +148,28 @@ public sealed class StorageGuardTests
         Assert.False(storage.TryGetVoxel(0, 0, -2, out _));
         Assert.False(storage.TryAddVoxel(grid, new VoxelIndex(0, 0, 0), out Voxel duplicate));
         Assert.Null(duplicate);
-        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(-1, 0, 0), out Voxel invalidRemoved));
+        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(-1, 0, 0), out ScanCell invalidRemoved));
         Assert.Null(invalidRemoved);
-        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(-2, 0, 0), out Voxel invalidCellRemoved));
+        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(-2, 0, 0), out ScanCell invalidCellRemoved));
         Assert.Null(invalidCellRemoved);
-        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(2, 0, 0), out Voxel missingBlock));
+        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(2, 0, 0), out ScanCell missingBlock));
         Assert.Null(missingBlock);
-        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(1, 0, 0), out Voxel missing));
+        Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(1, 0, 0), out ScanCell missing));
         Assert.Null(missing);
 
         Assert.True(storage.TryAddVoxel(grid, new VoxelIndex(1, 0, 0), out Voxel outOfRange));
         Assert.NotNull(outOfRange);
 
-        storage.AddScanCellsInRange(grid, 0, 0, 0, 1, 0, 0, scanCells, scanCellRedundancy);
-        Assert.Single(scanCells);
-        storage.AddScanCellsInRange(grid, 0, 0, 0, 1, 0, 0, scanCells, scanCellRedundancy);
-        storage.AddScanCellsInRange(grid, 0, -1, 0, 0, -1, 0, scanCells, scanCellRedundancy);
-        storage.AddScanCellsInRange(grid, 0, 0, -1, 0, 0, -1, scanCells, scanCellRedundancy);
-        Assert.Single(scanCells);
+        storage.AddScanCellsInRange(grid, 0, 0, 0, 1, 0, 0, scanCells);
+        var firstCell = Assert.Single(scanCells);
+        scanCells.Clear();
+        storage.AddScanCellsInRange(grid, 0, 0, 0, 1, 0, 0, scanCells);
+        storage.AddScanCellsInRange(grid, 0, -1, 0, 0, -1, 0, scanCells);
+        storage.AddScanCellsInRange(grid, 0, 0, -1, 0, 0, -1, scanCells);
+        Assert.Same(firstCell, Assert.Single(scanCells));
 
         scanCells.Clear();
-        scanCellRedundancy.Clear();
-        storage.AddScanCellsInRange(grid, -1, 0, 0, -1, 0, 0, scanCells, scanCellRedundancy);
+        storage.AddScanCellsInRange(grid, -1, 0, 0, -1, 0, 0, scanCells);
         Assert.Empty(scanCells);
 
         SwiftList<Voxel> voxels = new SwiftList<Voxel>();
@@ -192,10 +189,13 @@ public sealed class StorageGuardTests
         Assert.Contains(added, voxels);
         Assert.Contains(outOfRange, voxels);
 
-        Assert.True(storage.TryRemoveVoxel(grid, new VoxelIndex(0, 0, 0), out Voxel removed));
-        Assert.Same(added, removed);
-        Assert.True(storage.TryRemoveVoxel(grid, new VoxelIndex(1, 0, 0), out _));
+        Assert.True(storage.TryRemoveVoxel(grid, new VoxelIndex(0, 0, 0), out ScanCell removed));
+        Assert.Null(removed);
+        Assert.False(added.IsAllocated);
+        Assert.True(storage.TryRemoveVoxel(grid, new VoxelIndex(1, 0, 0), out ScanCell retired));
+        Assert.NotNull(retired);
         GridChangePublication publication = default;
+        ScanCellStorage.Release(retired, ref publication);
         storage.Reset(grid, ref publication);
         publication.ThrowIfFailed();
     }

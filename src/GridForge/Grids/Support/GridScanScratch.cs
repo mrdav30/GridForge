@@ -19,8 +19,6 @@ public sealed class GridScanScratch
 
     internal SwiftList<ScanCell> ScanCells { get; } = new();
 
-    internal SwiftHashSet<ScanCell> ScanCellRedundancy { get; } = new();
-
     internal SwiftHashSet<WorldVoxelIndex>? HiddenRegistrations { get; private set; }
     private SwiftList<ushort>? _remoteCandidates;
     internal SwiftList<ushort> RemoteCandidates => _remoteCandidates ??= new SwiftList<ushort>();
@@ -35,7 +33,6 @@ public sealed class GridScanScratch
     {
         CandidateGrids.Clear();
         ScanCells.Clear();
-        ScanCellRedundancy.Clear();
         HiddenRegistrations?.Clear();
     }
 }

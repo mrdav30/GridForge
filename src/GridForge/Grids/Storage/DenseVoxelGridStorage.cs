@@ -14,6 +14,7 @@ using SwiftCollections;
 
 namespace GridForge.Grids.Storage;
 
+/// <summary>Stores a physical voxel at every grid address and materializes the full scan-cell overlay.</summary>
 internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
 {
     public GridStorageKind Kind
@@ -47,8 +48,9 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
     public void Reset(VoxelGrid grid, ref GridChangePublication publication)
     {
         ReleaseVoxels(grid, ref publication);
-        ScanCellStorage.Release(ScanCells);
+        var cells = ScanCells;
         ScanCells = null;
+        ScanCellStorage.Release(cells, ref publication);
 
         ConfiguredVoxelCount = 0;
         _height = 0;

@@ -1,13 +1,9 @@
 # Occupants and Partitions
 
-This page covers the two main extension-oriented ways to attach runtime meaning
-to a voxel:
-
-- occupants, which represent dynamic presence in the grid
-- partitions, which attach typed metadata or behavior directly to a voxel
-
-They solve different problems, and using the right one keeps both the code and
-the mental model cleaner.
+Use occupants for dynamic registrations. Use a [voxel partition](#the-partition-contract)
+for state on one physical address or a [scan-cell partition](#attach-a-scan-cell-partition)
+for state shared across a region. A partition can remain attached with
+zero occupants.
 
 ## The Core Difference
 
@@ -20,11 +16,9 @@ scan queries, and need runtime lookup by position, group, or ticket.
 
 ### Partitions
 
-Partitions answer "what typed metadata or behavior is attached to this voxel?"
-
-They are built for durable voxel-local extensions such as terrain tags,
-domain-specific rules, or custom behaviors that should live with the voxel
-itself instead of inside the scan system.
+A terrain tag belongs to a voxel. An alarm covering a whole floor can
+belong to a scan cell. The two parents have independent type slots and
+callbacks, even when a scan cell contains only one voxel.
 
 ## The Occupant Contract
 
@@ -172,8 +166,9 @@ That means:
 - occupant registration fails cleanly for missing sparse voxels
 - sparse scan queries inspect only configured scan cells that overlap the query
   region
-- partitions attach only to configured sparse voxels
-- removing a sparse voxel is rejected while it has occupants or partitions
+- voxel partitions attach only to configured physical addresses
+- occupants and voxel partitions prevent removal of their own voxel
+- a scan-cell partition lives until detached or its cell retires
 
 GridForge does not configure missing sparse voxels as a side effect of occupant
 registration, partition attachment, tracing, or scans.
@@ -288,6 +283,90 @@ registration order. Every original entry remains observable and reserved through
 the last hook. Attempts to add or remove a partition on the same voxel during
 those hooks return false. A diagnostic sink failure is delivered after teardown.
 See [world reset and change stamps](World-Changes-and-Composition.md).
+
+## Attach a scan-cell partition
+
+The two voxels below occupy separate storage blocks and share one scan
+cell. Removing the higher voxel empties its block. The remaining floor
+keeps the region and its attachment alive.
+
+```csharp
+using System;
+using FixedMathSharp;
+using GridForge.Configuration;
+using GridForge.Grids;
+using GridForge.Grids.Storage;
+using GridForge.Spatial;
+using GridForge.Utility;
+using SwiftCollections;
+
+using var world = new GridWorld();
+var layout = new GridLayout(new GridDimensions(8, 3, 8),
+    GridStorageKind.Sparse, sparseBlockSize: 16);
+var config = new GridConfiguration(Vector3d.Zero, new Vector3d(7, 16, 7), layout);
+var floor = new VoxelIndex(0, 15, 0);
+var above = new VoxelIndex(0, 16, 0);
+
+if (!world.TryAddGrid(config, new[] { floor, above }, out ushort slot))
+    throw new InvalidOperationException("Could not build the tower.");
+
+var grid = world.ActiveGrids[slot];
+var cells = new SwiftList<ScanCell>();
+var scratch = new GridScanScratch();
+GridTracer.GetCoveredScanCellsInto(world, grid.BoundsMin, grid.BoundsMax, cells, scratch);
+
+if (cells.Count != 1)
+    throw new InvalidOperationException("Expected one group spanning two blocks.");
+
+var cell = cells[0];
+WorldScanCellIndex saved = cell.WorldIndex;
+var alarms = new AlarmRegion();
+if (!cell.TryAddPartition(saved, alarms))
+    throw new InvalidOperationException("Could not attach the region.");
+
+cells.Clear();
+if (!grid.TryRemoveVoxel(above) || !world.TryGetScanCell(saved, out var current))
+    throw new InvalidOperationException("The floor should keep its region.");
+
+var status = current!.TryGetPartitionBounded<AlarmRegion>(
+    saved, 1, out ulong work, out var found);
+if (status != GridBoundedVoxelStatus.Completed || work != 1 || found != alarms)
+    throw new InvalidOperationException("Expected the original region.");
+
+if (!current.TryRemovePartition<AlarmRegion>(saved) ||
+    !grid.TryRemoveVoxel(floor) || world.TryGetScanCell(saved, out _))
+    throw new InvalidOperationException("The old region should be gone.");
+
+if (!grid.TryAddVoxel(floor, out _) ||
+    !grid.TryGetScanCell(floor, out var rebuilt) ||
+    !rebuilt!.TryAddPartition(rebuilt.WorldIndex, alarms))
+    throw new InvalidOperationException("Could not rebuild the region.");
+
+sealed class AlarmRegion : ScanCellPartition { }
+```
+
+Keep the `WorldScanCellIndex` across operations. It includes the world and
+grid lifetimes, grid slot, local key and the change that created this cell.
+Initial cells use zero for that change. A key can return at the same location
+after a sparse edit. The previous identity still fails. A surviving cell
+keeps its identity when its first voxel is replaced while another remains.
+
+- `TryGetPartition<T>` looks up the exact type. The [bounded lookup](GridTracer-and-Coverage.md#bounded-exact-queries)
+  reports absence only when it returns `Completed` with a null result.
+- `OnAddToScanCell` and `OnRemoveFromScanCell` follow the voxel rules
+  for publication, failed adds, withdrawal, overlapping hooks and reuse.
+  Bulk callbacks see all original entries on their own parent in registration
+  order. A detached grid rejects new attachments before voxel cleanup begins.
+- On the last sparse removal the world commits the edit before notifying
+  partitions. An old hook can resolve a newly created cell only with its
+  new identity. A diagnostic sink failure is reported after cleanup and
+  any queued changes owned by the operation have been published.
+- Serialize host edits and payload mutation with simulation. Resolve cells
+  again after an edit. Borrowed cells and payloads cannot be retained as
+  proof of membership. Rebuild attachments after loading host inputs.
+- A regional payload alone leaves physical edits legal. For [exact edit
+  protection](Sparse-Grid-Storage.md#runtime-sparse-mutation), keep a
+  voxel partition only on addresses that must stay present.
 
 ## When To Use An Occupant Vs A Partition
 

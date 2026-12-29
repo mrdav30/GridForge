@@ -444,6 +444,19 @@ tokens, partitions, or active voxel event subscribers. Successful add/remove
 operations update grid versioning, keep stateless neighbor lookup current, and
 notify active world-grid watchers.
 
+A [scan-cell partition](Occupants-and-Partitions.md#attach-a-scan-cell-partition)
+can represent a much larger region. It does not prevent edits within it.
+To keep an address present, attach a small `VoxelPartition` to that voxel.
+A host sharing the guard among several members should count those users
+and remove the guard only when the last leaves. Keep sleeping and static
+members protected too. Unrelated voxels in the group remain editable.
+
+A successful edit can change exact coverage without replacing a scan cell.
+Observe `GridWorld.OnChangeCommitted` and refresh affected physical coverage
+before the next query or simulation step, including stationary members.
+The last physical removal retires the region and its attachments. A later
+addition at that address creates a new lifetime.
+
 When a sparse voxel is added under an active blocker, blocker reconciliation
 reapplies the overlapping blocker state so the new voxel is not left incorrectly
 unblocked.

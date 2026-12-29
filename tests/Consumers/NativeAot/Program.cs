@@ -17,6 +17,7 @@ using MemoryPack;
 
 namespace GridForge.Tests.NativeAot;
 
+/// <summary>Replays saved host inputs under NativeAOT to verify grid registration, queries and partition lifetimes.</summary>
 internal static partial class Program
 {
     // Frozen host inputs. Live grids, pooled results and registration tickets are never persisted.
@@ -105,7 +106,26 @@ internal static partial class Program
         if (!definition.Equals(Sparse()) || !world.TryRegisterGrid(definition, out ushort slot) ||
             world.ActiveGrids[slot].SparseBlockSize != 16 || world.ActiveGrids[slot].ScanCellDimensions != new GridDimensions(8, 3, 5))
             throw new InvalidOperationException("Sparse layout changed.");
+
+        // Only the host inputs survive a load. Rebuild typed state for each materialization.
+        var grid = world.ActiveGrids[slot];
+        var address = new VoxelIndex(0, 0, 0);
+        var payload = new Region();
+        if (!grid.TryAddVoxel(address, out _) || !grid.TryGetScanCell(address, out var cell) ||
+            !cell!.TryAddPartition(cell.WorldIndex, payload))
+            throw new InvalidOperationException("Sparse cell attachment failed.");
+
+        var saved = payload.WorldIndex;
+        if (!grid.TryRemoveVoxel(address) || payload.IsPartitioned || world.TryGetScanCell(saved, out _) ||
+            !grid.TryAddVoxel(address, out _) || !grid.TryGetScanCell(address, out cell) ||
+            cell!.TryAddPartition(saved, payload) || !cell.TryAddPartition(cell.WorldIndex, payload) ||
+            cell.TryGetPartitionBounded(cell.WorldIndex, 1, out ulong work, out Region found)
+                != GridBoundedVoxelStatus.Completed || work != 1 || found != payload ||
+            !cell.TryRemovePartition<Region>(cell.WorldIndex))
+            throw new InvalidOperationException("Sparse cell ownership changed.");
     }
+
+    private sealed class Region : ScanCellPartition { }
 
     private static GridTopologyMetrics Metrics() =>
         GridTopologyMetrics.Rectangular(Fixed64.Zero, new Fixed64(3), new Fixed64(4));

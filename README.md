@@ -18,7 +18,7 @@ neighboring grids into an explicit `GridWorld`.
 - Register layers with priorities for terrain and overlays.
 - Size [sparse storage blocks](https://mrdav30.github.io/GridForge/guides/Sparse-Grid-Storage.html#choose-a-sparse-block-size) independently of [per-axis scan dimensions](https://mrdav30.github.io/GridForge/guides/Scan-Cells-and-Query-Flow.html#choose-scan-dimensions).
 - Trace lines and shapes, track nearby occupants, and apply blockers.
-- Attach typed state to voxels and inspect grid geometry and changes with
+- Attach typed state to voxels or [shared scan cells](https://mrdav30.github.io/GridForge/guides/Occupants-and-Partitions.html#attach-a-scan-cell-partition) and inspect grid changes with
   engine-neutral diagnostics.
 
 ## Install

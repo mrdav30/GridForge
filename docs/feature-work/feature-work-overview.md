@@ -38,8 +38,9 @@ has separated sparse block and scan-cell lifetimes and verified
 The [revised layout](spatial-cell-partitioning-and-resolution-independence-plan.md#layout-review)
 groups storage kind, sparse block edge and scan dimensions. Rebuild
 consumers and recreate saved grid settings when adopting it.
-Next, extend typed partitions to scan cells while preserving voxel
-attachments and their independent lifetimes.
+[Typed scan-cell partitions](spatial-cell-partitioning-and-resolution-independence-plan.md#shared-cell-partitions)
+now coexist with voxel attachments. The next integration must verify
+physical edit guards and refresh coverage for stationary bodies.
 
 [Phase 4](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4--verify-both-consumers)
 migrates Gravitas to spatial cells as its sole physics partition strategy

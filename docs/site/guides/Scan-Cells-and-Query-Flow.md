@@ -121,7 +121,10 @@ the same rules for eligible entries.
    can reuse a hole while neighbors remain. An emptied bucket starts fresh
    on reuse. Moving a whole bucket leaves its occupants' tickets intact.
 
-The scan cell retains its world and grid generations once for all buckets.
+Cells in one grid share the world and grid generations. A cell also records
+its own materialization for [typed partitions](Occupants-and-Partitions.md#attach-a-scan-cell-partition).
+The active set only tracks occupancy. Use `GridTracer.GetCoveredScanCellsInto`
+to find regions with static or retained payloads even when nobody occupies them.
 Exact lookup verifies the full address before using local coordinates.
 If different command histories must produce the same winner, break ties
 with a stable host key. Recreating only the final membership set can change

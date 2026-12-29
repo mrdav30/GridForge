@@ -11,6 +11,7 @@ using Xunit;
 
 namespace GridForge.Grids.Tests;
 
+/// <summary>Verifies grid initialization, topology-aware lookup and voxel lifecycle behavior.</summary>
 [Collection("GridForgeCollection")]
 public class VoxelGridTests : IDisposable
 {
@@ -507,7 +508,6 @@ public class VoxelGridTests : IDisposable
         SwiftList<Voxel> voxels = new SwiftList<Voxel>();
         SwiftHashSet<Voxel> voxelRedundancy = new SwiftHashSet<Voxel>();
         SwiftList<ScanCell> scanCells = new SwiftList<ScanCell>();
-        SwiftHashSet<ScanCell> scanCellRedundancy = new SwiftHashSet<ScanCell>();
 
         Assert.Equal(0, inactiveGrid.NeighborSlotCount);
         Assert.Null(inactiveGrid.TopologyKind);
@@ -523,7 +523,7 @@ public class VoxelGridTests : IDisposable
         Assert.Empty(inactiveGrid.GetActiveScanCells());
 
         inactiveGrid.AddVoxelsInIndexRange(new VoxelIndex(0, 0, 0), new VoxelIndex(0, 0, 0), voxels, voxelRedundancy);
-        inactiveGrid.AddScanCellsInRange(0, 0, 0, 0, 0, 0, scanCells, scanCellRedundancy);
+        inactiveGrid.AddScanCellsInRange(0, 0, 0, 0, 0, 0, scanCells);
         InvokeGridReset(inactiveGrid);
 
         Assert.Empty(voxels);

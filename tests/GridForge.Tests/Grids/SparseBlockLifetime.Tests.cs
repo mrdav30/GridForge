@@ -8,9 +8,13 @@ using Xunit;
 
 namespace GridForge.Grids.Tests;
 
+/// <summary>Checks that sparse blocks and scan cells can retire independently without invalidating surviving memberships.</summary>
 [Collection("GridForgeCollection")]
 public class SparseBlockLifetimeTests
 {
+    private sealed class Region : ScanCellPartition { }
+    private sealed class EditGuard : VoxelPartition { }
+
     private static VoxelGrid RegisterColumn(GridWorld world, params VoxelIndex[] indices)
     {
         GridConfiguration config = new(Vector3d.Zero, new Vector3d(0, 16, 0),
@@ -39,6 +43,16 @@ public class SparseBlockLifetimeTests
         Assert.True(grid.TryAddVoxelOccupant(survivor, resident, out OccupantTicket ticket));
 
         Assert.True(grid.TryGetVoxel(target, out Voxel original));
+        // A sleeping member still protects its physical voxel. The shared payload
+        // remains discoverable even when an unrelated neighbor in the group changes.
+        var topRegion = new Region();
+        Assert.True(top.TryAddPartition(top.WorldIndex, topRegion));
+        Assert.True(survivor.TryAddPartition(new EditGuard()));
+        Assert.False(grid.TryRemoveVoxel(middle));
+        Assert.True(grid.TryGetScanCell(target, out ScanCell targetCell));
+        var oldId = targetCell.WorldIndex;
+        if (layer == 14)
+            Assert.True(targetCell.TryAddPartition(oldId, new Region()));
         WorldVoxelIndex address = original.WorldIndex;
         int key = original.ScanCellKey;
         TestOccupant visitor = new(original.WorldPosition);
@@ -51,7 +65,13 @@ public class SparseBlockLifetimeTests
         Assert.True(grid.TryRemoveObstacle(original, obstacle));
         Assert.False(grid.TryAddVoxel(target, out _));
 
+        Assert.True(original.TryAddPartition(new EditGuard()));
+        Assert.False(grid.TryRemoveVoxel(target));
+        Assert.True(original.TryRemovePartition<EditGuard>());
         Assert.True(grid.TryRemoveVoxel(target));
+        Assert.True(world.TryGetScanCell(topRegion.WorldIndex, out ScanCell live));
+        Assert.True(live.TryGetPartition(topRegion.WorldIndex, out Region retained));
+        Assert.Same(topRegion, retained);
         Assert.False(grid.TryGetScanCell(target, out _));
         Assert.Equal(layer == 16, grid.TryGetScanCell(key, out _));
         Assert.Equal(remainingInTopCell, top.ConfiguredVoxelCount);
@@ -65,6 +85,11 @@ public class SparseBlockLifetimeTests
 
         Assert.True(grid.TryAddVoxel(target, out Voxel restored));
         Assert.Equal(key, restored.ScanCellKey);
+        Assert.True(grid.TryGetScanCell(key, out ScanCell restoredCell));
+        Assert.Equal(layer == 16, world.TryGetScanCell(oldId, out _));
+        Assert.Equal(layer == 16, restoredCell.WorldIndex == oldId);
+        Assert.Equal(layer == 16, restoredCell.TryGetPartition<Region>(oldId, out _));
+        Assert.True(survivor.HasPartition<EditGuard>());
         Assert.True(grid.TryAddVoxelOccupant(restored, visitor, out OccupantTicket fresh));
         Assert.False(GridOccupantManager.TryRemoveVoxelOccupant(world, address, visitor, stale));
         Assert.True(GridScanManager.TryGetVoxelOccupant(world, address, fresh, out found));
