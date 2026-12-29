@@ -56,6 +56,8 @@ repositories:
 
 - [FixedMathSharp](https://github.com/mrdav30/FixedMathSharp)
 - [SwiftCollections](https://github.com/mrdav30/SwiftCollections)
+- [Gravitas](https://github.com/mrdav30/Gravitas) for resident coverage and physics partitions
+- [Trailblazer](https://github.com/mrdav30/Trailblazer) for navigation, occupant scans and its optional Gravitas adapter
 - [GridForge-Unity](https://github.com/mrdav30/GridForge-Unity)
 
 ## Source Of Truth
@@ -173,7 +175,7 @@ The runtime is built around explicit world ownership:
   occupant registration registry, versioning, lifecycle, and world-level events.
   Oversized grids are routed to the secondary fixed BVH automatically.
 - `GridConfiguration` carries per-grid storage and topology intent through
-  `GridStorageKind`, `GridTopologyKind`, and `GridTopologyMetrics`.
+  `GridLayout`, `GridTopologyKind`, and `GridTopologyMetrics`.
 - `GridRegistrationDefinition` adds an immutable ordinal name and signed
   priority to the existing configuration wire type. Keep the unique-name index
   and the unique-geometry view coherent at lifecycle publication. Retain the
@@ -198,10 +200,11 @@ The runtime is built around explicit world ownership:
 - Dense storage materializes every in-bounds topology-local voxel. Sparse
   storage uses bounds as an address space and materializes only configured
   voxels. `GridConfiguration.Layout` owns storage kind, sparse block
-  edge and independent scan counts. Use `GridDimensions` for grid and
-  scan counts. Use `VoxelGrid.ScanCellDimensions`
-  and its shared projection for both topologies. Validate scan and block
-  map counts separately. A sparse scan cell lives from
+  edge and independent scan dimensions. `VoxelGrid.ScanCellDimensions`
+  counts local addresses per axis in one region. `ScanCellCounts` counts
+  regions across the grid. Use the shared projection and
+  `TryGetScanCellRange` for clipped address bounds on both topologies.
+  Validate scan and block map counts separately. A sparse scan cell lives from
   its first configured voxel through its last, regardless of occupancy or
   block turnover. Preserve both maps through voxel teardown callbacks.
 - `Voxel` owns local and world-scoped identity, obstacle state, occupant count,
@@ -236,8 +239,9 @@ The runtime is built around explicit world ownership:
   overlay.
 - `Blocker`, `BoundsBlocker`, and `AreaBlocker` translate world-space boxes or
   layer-locked X/Z areas into obstacle application and removal.
-- `PartitionProvider`, `VoxelPartition`, and `IVoxelOccupant` are the primary
-  extension points for domain-specific behavior.
+- Use `IVoxelOccupant` for registrations and `VoxelPartition` or
+  `ScanCellPartition` for typed attachments. Keep consumer role lists
+  and collision policy outside GridForge.
 
 The library supports a single grid, many conjoined grids, and dynamic
 load/unload patterns. Higher-level hierarchy should live above GridForge unless
@@ -259,7 +263,9 @@ Always prefer:
 - Stable ordering when traversing grids, voxels, scan cells, occupants,
   blockers, partitions, or pooled collections.
 - Explicit `GridWorld` ownership over hidden process-global state.
-- `WorldVoxelIndex` for cross-system voxel identity.
+- `WorldVoxelIndex` for voxel identity and `WorldScanCellIndex` for one
+  materialization of a region. Resolve captured identities after edits.
+  A reused local key can refer to a different region.
 - Exact assertions in tests for snapped coordinates, identity, and event data.
 
 Avoid introducing:
@@ -309,7 +315,10 @@ Rules:
 - Do not retain pooled arrays, lists, sets, scan cells, voxels, or
   `GridVoxelSet` results beyond their documented lifetime.
 - Benchmark changes that touch pooling, tracing, scan flow, registration, or
-  other allocation-sensitive paths.
+  other allocation-sensitive paths. When testing
+  [partition prewarming](docs/site/guides/Occupants-and-Partitions.md#attach-a-scan-cell-partition),
+  measure setup, sparse materialization and first overflow separately from
+  warmed movement. Keep lazy allocation available to other hosts.
 - Avoid LINQ in hot paths unless the surrounding code already accepts the cost
   and benchmarks support it.
 
@@ -480,7 +489,11 @@ an ID after resolution, closure, promotion, or removal.
   effects. A pooled partition becomes available after withdrawal and completion
   of its active add and removal hooks.
 - Verify registration, removal, scan-cell ticketing, active scan-cell tracking,
-  callback failure behavior, and blocked voxel behavior.
+  callback failure behavior, and blocked voxel behavior. Keep physical
+  geometry fixed when varying block or scan dimensions. At fixed scan
+  dimensions, storage changes must preserve scan order. When regrouping
+  changes raw order, check registration multiplicity and caller decisions.
+  Keep scan dimensions identical across lockstep peers.
 - Add tests around attach/remove behavior and grid mutation side effects.
 
 ## Release And Packaging Notes

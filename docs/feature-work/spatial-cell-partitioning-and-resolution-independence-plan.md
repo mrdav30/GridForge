@@ -3,24 +3,25 @@
 **Opened:** 2026-12-28
 
 **Status:** [Phase 4 integration](#consumer-results) verified locally on
-2026-12-29. [Phase 5](#phase-5--measure-harden-and-hand-back) is next.
-The performance and adoption decision remains open.
+2026-12-29. [Phase 5](#phase-5--measure-harden-and-hand-back) starts with
+standalone formation allocations. The [combined host](#combined-host-follow-up)
+is deferred by the owner. Its performance decision remains open.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
 physics memberships at every block boundary? Can a host shorten the vertical
 extent of a partition to keep upstairs and downstairs crowds apart, while
 leaving the building, paths and exact contacts unchanged?
 
-**Design decision · 2026-12-29.** GridForge will support typed partitions
-on both individual voxels and spatial cells (`ScanCell`). Gravitas will
-use spatial cells as its sole partition strategy across 3D, 2D and Mixed.
-Occupant queries and physics will share one overlay sized independently
+**Design decision · 2026-12-29.** GridForge supports typed partitions
+on both individual voxels and spatial cells (`ScanCell`). Gravitas uses
+spatial cells as its sole partition strategy across 3D, 2D and Mixed.
+Occupant queries and physics share one overlay sized independently
 of sparse storage. [Phase 2](#phase-2-results) established feasibility.
 
 GridForge owns storage, addressing, traversal and typed attachment.
 Trailblazer owns steering and navigation. Gravitas owns collision eligibility,
-response and replay. Its game-scale Phase 8 is on hold through the
-[verification and handoff](#phase-5--measure-harden-and-hand-back).
+response and replay. Resume Gravitas game-scale Phase 8 after the
+[standalone handoff](#phase-5--measure-harden-and-hand-back).
 Record dated results and the decision to continue or stop under each phase.
 
 ## What the measurements tell us
@@ -838,9 +839,8 @@ hosts ran both guide examples and checked the sparse save fixture against
 and the Pages check verified 250 rendered pages. Local evidence is in
 `artifacts/gflayout4/`.
 
-**Consumer follow-up.** When Trailblazer updates its pin, read
-`Map.GridBinding.Configuration.Layout.StorageKind` in `NavigationMapInstance`.
-Migrate consumer test and benchmark constructors with each pin change.
+**Consumer follow-up.** See [Phase 4](#consumer-results) for the migration
+of Trailblazer's storage lookup and consumer grid construction.
 In GridForge-Unity, extend both conversions in `SerializableGridConfiguration`
 and test 8 × 3 × 8 scans with block size 16. The six-field adapter loses
 layout settings. Unity tooling stays outside this plan.
@@ -1139,9 +1139,8 @@ verification scans. These are early windows with growth still visible.
 | Layout only | 22.57 / 33.43 | 64,232 | 2 |
 | Shared | 24.57 / 34.51 | 157,488 | 2 |
 
-Every shared run was slower than both controls. **Hold adoption** pending
-Phase 5. Separate the adapter and physics costs before changing layout or
-attributing the additional 93,256 bytes to a particular library. This
+Every shared run was slower than both controls. The additional 93,256 bytes
+have yet to be attributed to a library. This
 mixed workload and the supported formation exercise different kinds of
 motion. Their results do not establish a layout conflict.
 
@@ -1160,11 +1159,10 @@ the Windows adapter suites with the final planar callback fix.
 Local evidence under `%TEMP%/GRV_Scan4` includes the isolated source archive
 `accepted-source.tar`, `host/Program.cs`, `host/v1`, `host/timings`,
 `quiet.ps1`, `quiet/` and `replays/`. The source IDs in those captures
-identify the base commits. The archive includes the pending changes.
-Pin the reviewed GridForge commit first, rebuild Gravitas against it,
-then pin both in Trailblazer. The voxel and layout-only revisions above
-are controls and cannot supply the new attachment preparation and range
-APIs.
+identify the base commits. The archive includes the edits tested before commit.
+GridForge `f44ecbb`, Gravitas `8948e50b` and Trailblazer `1836dbf1` record
+the migration. Recheck the actual dependency pins before reusing results.
+The voxel and layout-only revisions remain comparison controls.
 
 ## Layout decision
 
@@ -1185,22 +1183,26 @@ and reopening condition. Return that decision to Gravitas.
 
 ## Phase 5 — Measure, harden and hand back
 
-- Start with the [500-actor regression](#phase-4-measurements). Separate
-  navigation, physics, per-controller preparation and commit, then trace
-  allocations in the slower stage. Retain the 1,024-actor passage as a
-  control. Recheck both under default runtime settings.
+**2026-12-29 · Standalone work first.** The migration is committed.
+Reproduce the [respawn allocation](#phase-4-measurements) against the
+committed source graph before tuning. Use Gravitas's
+[unit-world commands](https://github.com/mrdav30/Gravitas/blob/develop/tests/Gravitas.Benchmarks/SCENARIOS.md#unit-world-3d-reference)
+at 512 and 1,024. Attribute the 287,976 march bytes and 107,368 passage bytes
+by frame and allocation site. Repeat the same replacement cycle to distinguish
+capacity growth from recurring work. Preserve the original warmup and measure
+any extra preparation separately. Protect clearance in 22 ticks, contact
+counts and replay at 1,024. Check the first-passage misses as well as respawn.
+
 - Repeat Phase 1 on the final source graph. Keep 055 rotation with and
   without departures, 056 formation and 033 distributed wake separate.
   Check 058 melee for crowded groups and 059 volleys at 512 and 1,024
   shots for fast traversal. Keep stacked floors, long static geometry,
-  sparse churn and standalone scans as controls. Repeat the shared-world
-  crowd and report steering, navigation, physics and full host time
-  separately. Keep steering within the navigation total.
+  sparse churn and standalone scans as controls.
 - Compare the migration with the committed voxel reference. Repeat the
   [eight-actor host](#eight-actor-host) on dense and sparse grids. Profile
   the extra dense tick cost and the sparse edit separately. Test 1³
   alongside 8³, 8 × 3 × 8 and 16 × 4 × 16 at fixed storage. Track the
-  395,344 extra respawn march and passage bytes in the integrated build
+  395,344 extra respawn march and passage bytes in the standalone formation
   separately from the earlier prototype's 155,728 bytes and the common
   196,608 wake bytes.
 - Establish a production spatial-cell baseline in Gravitas before tuning
@@ -1223,8 +1225,8 @@ and reopening condition. Return that decision to Gravitas.
   improvement. Check unused-feature cost and all protected controls.
   Investigate adverse or ambiguous results. A measured regression needs
   explicit acceptance. Record budget misses even when the candidate wins.
-- Run affected suites and replay gates across GridForge, Gravitas and
-  Trailblazer, including the adapter. For GridForge
+- Run affected suites and replay gates, including adapter compatibility
+  when shared contracts change. For GridForge
   build both targets, verify full line, branch and executable-method
   coverage in Release and ReleaseLean and run [NativeAOT replay](../site/guides/Testing-and-Benchmarking.md#nativeaot-replay)
   in both profiles. Check the public setup example, updated guides,
@@ -1234,9 +1236,26 @@ and reopening condition. Return that decision to Gravitas.
   callers. Keep GridForge independent of both consumers. After upstream
   changes land, update adopting consumers' build/test pins in dependency
   order and recheck the pinned graph. Record the verified configuration
-  or no-change reason and reopening condition. Return 056 and 033 to
-  Gravitas Phase 8 with the next measured constraint. Keep signal status
-  with its original owner.
+  or no-change reason and reopening condition. After standalone verification,
+  return 056 and 033 to Gravitas Phase 8 with the next measured constraint.
+  Keep signal status with its original owner. This handoff can proceed
+  independently of the combined host decision.
+
+### Combined host follow-up
+
+**Deferred by the owner on 2026-12-29.** Resume only when the owner asks
+to revisit the combined Trailblazer and Gravitas workload. Keep the
+[500-actor comparison](#phase-4-measurements) open. Trailblazer hardening
+may change the result. It has yet to establish the cause or a fix.
+
+On resumption, freeze compatible revisions and repeat the grouped crossing
+at 32 Hz. Verify the same transfers, accepted poses, contacts and selected
+neighbors. Compare default runtime settings and the original tiering
+control separately. Report navigation including steering, physics,
+controller preparation, commit and total step time without double counting.
+Trace the extra bytes and missed deadlines before choosing an owner or
+revisiting the [shared layout](#layout-decision). Record an explicit
+decision before claiming combined capacity or closing this follow-up.
 
 [groups]: https://github.com/mrdav30/Trailblazer/blob/d4c4ecbdca151be0c7419eb08d088ab283e53a2e/tests/Trailblazer.Benchmarks/Pathing/NavigationMovementGroupFrameBenchmarks.cs
 [frame]: https://github.com/mrdav30/Trailblazer/blob/d4c4ecbdca151be0c7419eb08d088ab283e53a2e/docs/site/guides/Gravitas.md#one-fixed-frame

@@ -30,26 +30,25 @@ plans instead of burying it in notes.
 
 ## Active Coordination
 
-[Spatial Cell Partitioning and Resolution Independence](spatial-cell-partitioning-and-resolution-independence-plan.md)
-uses [independent sparse blocks and one shared scan overlay](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-2-results).
-[Phase 3](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-3--implement-the-gridforge-contract)
-has separated sparse block and scan-cell lifetimes and verified
-[per-axis scan dimensions](spatial-cell-partitioning-and-resolution-independence-plan.md#per-axis-scan-dimensions).
-The [revised layout](spatial-cell-partitioning-and-resolution-independence-plan.md#layout-review)
-groups storage kind, sparse block edge and scan dimensions. Rebuild
-consumers and recreate saved grid settings when adopting it.
-[Typed scan-cell partitions](spatial-cell-partitioning-and-resolution-independence-plan.md#shared-cell-partitions)
-coexist with voxel attachments.
+[Spatial Cell Partitioning and Resolution Independence](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
+is in Phase 5. GridForge supports typed partitions on voxels and scan cells.
+Gravitas uses scan cells for all physics roles and retains exact resident
+voxel coverage. Follow this order.
 
-[Phase 4](spatial-cell-partitioning-and-resolution-independence-plan.md#consumer-results)
-verified shared-world navigation and physics on the same scan overlay.
-Gravitas uses scan-cell roles across 3D, 2D and Mixed. It retains exact
-physical coverage and guards occupied sparse addresses. Upgrade GridForge
-first, then Gravitas and the Trailblazer adapter with matching source pins.
-[Phase 5](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
-starts with the [500-actor shared-host regression](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4-measurements).
-Keep adoption open while isolating the added time and allocations.
-Retain the faster 1,024-actor passage as a control.
+1. **Isolate respawn allocations.** Reproduce the [1,024-actor formation](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4-measurements)
+   on the committed stack. Trace the extra march and passage bytes separately
+   from wake-up. Protect the 512-actor case, clearance time and replay.
+2. **Verify standalone costs and hand back to Gravitas.** Check first passage,
+   distributed wake, rotation, melee, volleys and sparse edits. Vary scan
+   dimensions independently of physical geometry and storage. Return the
+   remaining physics costs to Gravitas Phase 8.
+3. **Keep [GF-Benchmark-018](benchmark-signal-hardening-backlog.md#gf-benchmark-018--registration-aware-spatial-queries)
+   separate.** Recheck registration costs against Trailblazer's spatial and
+   top-down crowds before proposing a different query result.
+
+The [500-actor combined host](spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
+is deferred until the owner requests a rerun. Its regression remains open.
+Standalone work can proceed during Trailblazer hardening.
 
 ## Deferred Design
 
