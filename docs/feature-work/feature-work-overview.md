@@ -30,7 +30,12 @@ plans instead of burying it in notes.
 
 ## Active Coordination
 
-No active coordination items at this time.
+[Spatial Cell Partitioning and Resolution Independence](spatial-cell-partitioning-and-resolution-independence-plan.md)
+is planned. Start with a unit-voxel world and measure Gravitas formation
+movement against its current voxel partitions. Test configurable grouping
+per axis while keeping terrain edits, occupant scans and collision results
+stable. The first decision is whether physics can share the scan-cell
+overlay or needs a separate layout.
 
 ## Deferred Design
 
