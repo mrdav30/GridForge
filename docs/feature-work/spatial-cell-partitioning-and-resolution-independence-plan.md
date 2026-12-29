@@ -3,8 +3,8 @@
 **Opened:** 2026-12-28
 
 **Status:** [Phase 1 measured](#phase-1-results) on 2026-12-28.
-Resolve [GF-Issue-028](issue-tracker.md#gf-issue-028) before Phase 2.
-Runtime and public APIs remain unchanged.
+[Occupant scan order](#occupant-scan-order) fixed before Phase 2.
+Independent sizing and shared coverage are next.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
 physics memberships at every block boundary? Can a host shorten the vertical
@@ -135,9 +135,9 @@ candidate rejection and actual floor response.
 ### Phase 1 results — 2026-12-28
 
 **Decision.** Keep the unit grid as the physical reference. Test fewer
-membership changes and smaller ordered partition lists first. Fix
-[GF-Issue-028](issue-tracker.md#gf-issue-028) before judging cross-world
-scan order in Phase 2. No layout or runtime changed in this phase.
+membership changes and smaller ordered partition lists first. Phase 1
+exposed [GF-Issue-028](issue-tracker.md#gf-issue-028) and left the
+layout and runtime unchanged.
 
 #### Reproduce the comparison
 
@@ -288,6 +288,73 @@ distinct scan cells. Include these checks before attaching coarse payloads.
 Local evidence under `artifacts/gfunit-v1/` includes paired frame logs,
 source revisions, binary hashes, temporary probe sources, phase clocks
 and per-tick fingerprints. Recreate the matched baselines before Phase 2.
+
+### Occupant scan order
+
+**GF-Issue-028 · 2026-12-28.** Reproduced on Windows x64 .NET 10 Release
+at `a18ecf6` after the initial finding on `244d913`. In each fresh world,
+create a default dense grid (0,0,0)…(7,0,7). Register 1/2/3 at (1,0,1),
+(1,0,5) and (5,0,1). Two resident radius-four scans at (1,0,1) gave
+1/2/3 twice in world one and 2/3/1 twice in world two. Separately,
+emptying one voxel in ascending slot order and refilling it returned
+3/2/1. Dense, sparse and reuse [regressions](../../tests/GridForge.Tests/Grids/ScanCell.Tests.cs)
+all failed before the runtime change.
+
+[ScanCell](../../src/GridForge/Grids/Nodes/ScanCell.cs) stores both
+generation tokens once per cell. It checks both tokens and the grid
+slot before local lookup, rebuilding addresses for visibility and
+teardown. [Traversal](../site/guides/Scan-Cells-and-Query-Flow.md#occupant-traversal-order)
+uses a pooled list of occupied buckets. The last removal returns a
+populated slot map so clearing resets the free list. No per-scan sort,
+public API or payload change. All 12 fresh worlds returned 1/2/3 twice.
+Keep mutation order fixed for layout comparisons. Compare selected
+neighbors separately when changing which voxels share a scan cell.
+
+**Comparison with `a18ecf6`.** Used the Phase 1 host and dependencies
+with Gravitas `e009af32`. Four Release process pairs alternated which
+build ran first, with tiering disabled and matching dependency hashes.
+The first prototype repeated the world address in the lookup and list,
+adding about 740 KB on the first four-wave run of 8,192 occupants.
+Sharing tokens removed that cost. Reconstructing an address on ticket
+lookup still cost 5–10% in paired thread cycles, so the final version
+checks the lifetime fields directly.
+
+| Median per workload | HEAD | Fixed |
+| --- | ---: | ---: |
+| Sparse control, 64 resident scans | 60.8 µs | 50.2 µs |
+| Shared host, nearest search | 7.5 µs | 6.8 µs |
+| Shared host, complete step | 87.8 µs | 87.2 µs |
+| 100 guided actors, complete frame | 6.24 ms | 6.25 ms |
+| 500 guided actors, complete frame | 28.48 ms | 29.22 ms |
+
+The same 30 sparse worlds per launch retained every neighbor. Scans
+allocated 0 B. Shared ticks 17–96 kept trace `6A2E65C3B3AF1305` and
+the 3,808 B crossing pattern. For Trailblazer `group-capture 1 Ungrouped`,
+a temporary copy corrected the stale zero-center preflight to
+`Fixed64.MaxValue / 3` in both arms (TRB-Benchmark-035). All 192
+measured frames per size and build matched hashes and allocated 0 B.
+Timing was noisy. Sparse p99 was 115 versus 789 µs and 500-actor p99
+was 36.7 versus 170 ms. Earlier runs had spikes on either build.
+
+To check the 500-actor difference, load both assemblies in isolated
+contexts in one process. Alternate eight pairs of 16-frame blocks after
+two warmup pairs and repeat in reverse load order. Median paired thread
+cycles for `Simulate16Frames` including validation fell 2.8% and 2.1%.
+This did not reproduce a sustained slowdown. The slow frames remain
+unexplained. Repeat on an otherwise idle host before setting a budget.
+
+[Occupant waves](../../tests/GridForge.Benchmarks/Memory/OccupantWaveBenchmarks.cs)
+used four waves per invocation. Median first-call allocation fell from
+16,973,392 to 16,758,352 B. Warm calls kept 14,309,120 B and took
+27.49 versus 27.97 ms. Exact ticket lookup kept 0 B. Alternating both
+assemblies in one process for 60 pairs after 20 warmups, the lookup
+cycle difference changed sign with load order (−10% to +7% across
+four launches). No consistent lookup gain or loss.
+
+The CI-pinned source stack passed 1,724 tests per Windows and Linux x64
+Release and ReleaseLean run, full reported line, branch and executable
+method coverage, and all 12 NativeAOT operations. Each operation replayed
+twice with the same frozen inputs.
 
 ## Phase 2 — Prove independent sizing and shared coverage
 

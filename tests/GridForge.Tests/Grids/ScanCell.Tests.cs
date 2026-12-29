@@ -29,6 +29,108 @@ public class ScanCellTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    [Theory]
+    [InlineData(GridStorageKind.Dense)]
+    [InlineData(GridStorageKind.Sparse)]
+    public void EquivalentWorlds_ShouldVisitBucketsInTheSameOrder(GridStorageKind storage)
+    {
+        using var other = GridWorldTestFactory.CreateWorld();
+        VoxelIndex[] indices = { new(1, 0, 1), new(1, 0, 5), new(5, 0, 1) };
+        GridConfiguration configuration = new(Vector3d.Zero, new Vector3d(7, 0, 7), storageKind: storage);
+        TestOccupant first = new(new Vector3d(1, 0, 1), 1);
+        TestOccupant second = new(new Vector3d(1, 0, 5), 2);
+        TestOccupant third = new(new Vector3d(5, 0, 1), 3);
+        WorldVoxelIndex previous = default;
+        // Keep the first world live while replacing the grid in the second.
+        foreach (GridWorld world in new[] { _world, other, other })
+        {
+            Assert.True(world.TryAddGrid(configuration, storage == GridStorageKind.Sparse ? indices : null, out ushort id));
+            VoxelGrid grid = world.ActiveGrids[id];
+            Assert.True(GridOccupantManager.TryRegister(world, first));
+            Assert.True(GridOccupantManager.TryRegister(world, second));
+            Assert.True(grid.TryGetVoxel(third.Position, out Voxel tail));
+            Assert.True(grid.TryAddVoxelOccupant(tail, third, out OccupantTicket ticket));
+            Assert.True(grid.TryGetScanCell(first.Position, out ScanCell cell));
+            AssertVisitOrder(world, cell, first, second, third);
+
+            Assert.True(GridOccupantManager.TryDeregister(world, first));
+            if (storage == GridStorageKind.Sparse)
+            {
+                Assert.True(grid.TryRemoveVoxel(indices[0]));
+                Assert.True(grid.TryAddVoxel(indices[0], out _));
+            }
+            Assert.True(GridOccupantManager.TryRegister(world, first));
+            Assert.True(cell.TryGetOccupantAt(tail.WorldIndex, ticket, out IVoxelOccupant found));
+            Assert.Same(third, found);
+            WorldVoxelIndex wrongGrid = tail.WorldIndex;
+            wrongGrid.GridIndex++;
+            Assert.Empty(cell.GetOccupantsFor(wrongGrid));
+            Assert.Empty(cell.GetOccupantsFor(previous));
+            Assert.False(cell.TryGetOccupantAt(previous, ticket, out _));
+            Assert.False(cell.TryRemoveOccupant(previous, ticket));
+            previous = tail.WorldIndex;
+            AssertVisitOrder(world, cell, third, second, first);
+
+            Assert.True(grid.TryAddVoxelOccupant(tail, first));
+            Assert.False(grid.TryAddVoxelOccupant(tail, first));
+            AssertVisitOrder(world, cell, third, first, second, first);
+            if (world == other)
+                Assert.True(world.TryRemoveGrid(id));
+        }
+    }
+
+    private static void AssertVisitOrder(GridWorld world, ScanCell cell, params IVoxelOccupant[] expected)
+    {
+        Assert.Equal(expected, cell.GetOccupants());
+        Assert.Equal(expected, cell.GetConditionalOccupants(groupConditional: id => id > 0));
+        SwiftList<IVoxelOccupant> results = new();
+        GridScanScratch scratch = new();
+        List<IVoxelOccupant> visited = new();
+        bool Visit(IVoxelOccupant occupant)
+        {
+            visited.Add(occupant);
+            return occupant.OccupantGroupId != 2;
+        }
+        void Check()
+        {
+            Assert.Equal(expected, visited);
+            Assert.Equal(expected.Where(o => o.OccupantGroupId != 2), results);
+            visited.Clear();
+        }
+
+        Vector3d center = new(1, 0, 1);
+        Vector2d planar = new(1, 1);
+        GridScanManager.ScanRadiusInto(world, center, (Fixed64)4, results, scratch, Visit);
+        Check();
+        GridScanManager.Resident.ScanRadiusInto(world, center, (Fixed64)4, results, scratch, Visit);
+        Check();
+        GridScanManager.ScanRadiusInto(world, planar, (Fixed64)4, results, scratch, occupantCondition: Visit);
+        Check();
+        GridScanManager.Resident.ScanRadiusInto(world, planar, (Fixed64)4, results, scratch, occupantCondition: Visit);
+        Check();
+    }
+
+    [Fact]
+    public void RecycledBucket_ShouldStartWithFreshSlotOrder()
+    {
+        Assert.True(_world.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.Zero), out ushort id));
+        VoxelGrid grid = _world.ActiveGrids[id];
+        Assert.True(grid.TryGetVoxel(Vector3d.Zero, out Voxel voxel));
+        TestOccupant[] occupants = { new(Vector3d.Zero), new(Vector3d.Zero), new(Vector3d.Zero) };
+        OccupantTicket[] tickets = new OccupantTicket[occupants.Length];
+        for (int i = 0; i < occupants.Length; i++)
+            Assert.True(grid.TryAddVoxelOccupant(voxel, occupants[i], out tickets[i]));
+        foreach (int i in Enumerable.Range(0, occupants.Length).OrderBy(i => tickets[i].Slot))
+            Assert.True(grid.TryRemoveVoxelOccupant(occupants[i]));
+
+        foreach (TestOccupant occupant in occupants)
+            Assert.True(grid.TryAddVoxelOccupant(voxel, occupant));
+        Assert.Equal(occupants, grid.GetOccupants(voxel.Index));
+        Assert.True(grid.TryGetScanCell(Vector3d.Zero, out ScanCell cell));
+        foreach (OccupantTicket ticket in tickets)
+            Assert.False(cell.TryGetOccupantAt(voxel.WorldIndex, ticket, out _));
+    }
+
     [Fact]
     public void GetOccupantsFor_ShouldReturnCorrectList()
     {

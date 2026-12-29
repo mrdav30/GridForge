@@ -86,7 +86,8 @@ dotnet test GridForge.slnx --configuration Debug --no-build
 
 The native consumer saves a registration definition, normalized topology metrics
 and host-owned occupant records. It compares each payload with a frozen fixture.
-Each load starts in a fresh process and builds a new world from those fixtures.
+Each load starts in a fresh process. Each operation replays the same inputs
+twice, disposing the first world before renting storage for the second.
 Both paths check named registration, fixed-point cell boundaries, ordered 2D and
 3D radius scans and voxel traces before and after replacing an occupant.
 

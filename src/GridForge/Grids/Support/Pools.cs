@@ -70,7 +70,9 @@ internal static class Pools
 
     #region Node Pooling
 
-    public static readonly SwiftDictionaryPool<WorldVoxelIndex, SwiftSlotMap<OccupantEntry>> VoxelOccupantDictionaryPool = new();
+    public static readonly SwiftDictionaryPool<VoxelIndex, int> VoxelOccupantIndexPool = new();
+
+    public static readonly SwiftListPool<(VoxelIndex Index, SwiftSlotMap<OccupantEntry> Entries)> VoxelOccupantListPool = new();
 
     public static readonly SwiftObjectPool<SwiftSlotMap<OccupantEntry>> VoxelOccupantBucketPool = new(
         createFunc: () => new SwiftSlotMap<OccupantEntry>(),
@@ -90,7 +92,8 @@ internal static class Pools
         SparseVoxelBlockPool.Clear();
         SparseVoxelBlockCapacityPool.Clear();
         ScanCellPool.Clear();
-        VoxelOccupantDictionaryPool.Clear();
+        VoxelOccupantIndexPool.Clear();
+        VoxelOccupantListPool.Clear();
         VoxelOccupantBucketPool.Clear();
     }
 }

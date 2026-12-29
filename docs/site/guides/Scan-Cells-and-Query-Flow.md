@@ -60,17 +60,35 @@ retrieval straightforward.
 
 ## What A `ScanCell` Stores
 
-`ScanCell` owns four important pieces of runtime state:
+`ScanCell` keeps exact lookup and scan order separate.
 
 | Member              | Purpose                                                                  |
 | ------------------- | ------------------------------------------------------------------------ |
 | `GridIndex`         | Recyclable world-local slot of the owning grid                           |
 | `CellKey`           | Grid-local scan-cell value                                               |
 | `CellOccupantCount` | How many occupants are currently indexed here                            |
-| `_voxelOccupants`   | Buckets of occupant-plus-generation entries grouped by `WorldVoxelIndex` |
+| `_bucketIndices`    | Maps a grid-local voxel index to its position in the list                |
+| `_voxelOccupants`   | Packed list of occupied voxels and their occupant buckets                |
 
-That last point matters a lot: a scan cell is not just a flat bag of occupants.
-It preserves which voxel each occupant came from.
+### Occupant traversal order
+
+For the same grid layout and ordered mutations, equivalent worlds visit
+registrations in the same order. Within each scan cell, ordinary and
+resident radius scans, their predicates and whole-cell queries follow
+the same rules for eligible entries.
+
+1. The first registration in a voxel appends a bucket. Emptying a bucket
+   moves the last bucket into the gap. For example, removing A from
+   A/B/C and filling A again gives C/B/A.
+2. Within a voxel, entries follow ascending slot order. A new registration
+   can reuse a hole while neighbors remain. An emptied bucket starts fresh
+   on reuse. Moving a whole bucket leaves its occupants' tickets intact.
+
+The scan cell retains its world and grid generations once for all buckets.
+Exact lookup verifies the full address before using local coordinates.
+If different command histories must produce the same winner, break ties
+with a stable host key. Recreating only the final membership set can change
+which occupant appears first.
 
 ### Current retrieval scope
 
@@ -88,8 +106,7 @@ query the entire scan cell. `ScanCell.GetOccupantsFor` and ticket-based lookup
 select the exact voxel bucket, including its world and grid generations.
 
 For voxel-specific queries, the bucket is selected at the query call; entries
-and predicates are enumerated lazily in bucket slot order. Slot order is not
-guaranteed to match registration order after removals or pooled reuse. The
+and predicates are enumerated lazily in bucket slot order. The
 returned sequence is a borrowed view: finish enumeration before any occupancy
 mutation, grid reset, or reuse, including between creating the sequence and
 starting enumeration. Copy results into caller-owned storage if they must be
@@ -229,8 +246,10 @@ ticket, combined with `WorldVoxelIndex`, can later be used to retrieve the exact
 occupant directly.
 
 Lookup and removal first perform `TryGetValue(ticket.Slot, ...)`, then require
-the stored generation to equal `ticket.Generation`. Both operations remain O(1),
-and stale or default tickets fail without indexing or mutating the live entry.
+the stored generation to equal `ticket.Generation`. Exact lookup and bucket
+removal take expected constant time. Releasing the last registration also
+clears the bucket up to its peak occupancy, at most 255 slots. Stale or
+default tickets fail without mutating the live entry.
 The generation domain is process-wide, so tickets cannot alias across worlds and
 are not reset when a world is reset without deactivation.
 

@@ -177,7 +177,9 @@ references fail instead of aliasing replacement state.
 These generations are transient validation metadata. They are not serialized,
 durable across processes, or authoritative ordering inputs. Persist host-owned
 content identity such as `IVoxelOccupant.GlobalId`, then resolve fresh runtime
-handles when rebuilding a world.
+handles when rebuilding a world. To reproduce [occupant traversal order](Scan-Cells-and-Query-Flow.md#occupant-traversal-order),
+replay the same registration and removal sequence on the same layout.
+Use an explicit host tie-breaker when rebuilding from unordered snapshots.
 
 World, grid, obstacle and occupant generation issuers reject exhausted positive
 64-bit identity space before reusing a value. Ordinary reset retains the world's

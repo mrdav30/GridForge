@@ -1,5 +1,13 @@
 # GridForge Migration Guide
 
+## Unreleased — Occupant scan order
+
+Upgrade lockstep peers together. Radius results, predicate calls and
+whole-cell enumeration can differ from earlier builds that visited
+voxel buckets in hash order. [Traversal now follows ordered mutations](site/guides/Scan-Cells-and-Query-Flow.md#occupant-traversal-order).
+Review first-match choices and replay baselines. Public signatures and
+serialized formats are unchanged.
+
 ## Migrating from GridForge 12.0.2 to 12.0.3
 
 Keep one profile across the stack. If you pin dependencies directly, use

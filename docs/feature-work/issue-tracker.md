@@ -19,34 +19,7 @@ feature work.
 
 ## Active Issues
 
-<a id="gf-issue-028"></a>
-
-### GF-Issue-028 — Equivalent worlds return different occupant scan order
-
-**High priority · 2026-12-28.** Reproduced during the
-[unit-world reference](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-1-results)
-on GridForge `244d913`, SwiftCollections `ca432c1`, Windows x64 .NET 10
-Release. A host using traversal order to break ties can observe world
-creation history. No downstream steering divergence was observed in the
-eight-actor control.
-
-In a fresh process keep two new worlds alive. Give each one dense grid
-from (0,0,0) through (7,0,7) with default metrics and scan size. Register
-occupants 1, 2 and 3 in that order at (1,0,1), (1,0,5) and (5,0,1).
-Use `GridScanManager.Resident.ScanRadiusInto` twice per world at (1,0,1)
-with radius 4. Both launches returned 1/2/3 twice in world 1 and 2/3/1
-twice in world 2. The membership set matched.
-
-Expect equivalent explicit inputs to traverse consistently. No distance
-sort is required. [ScanCell](../../src/GridForge/Grids/Nodes/ScanCell.cs)
-enumerates voxel buckets in dictionary order. The
-[address hash](../../src/GridForge/Spatial/WorldVoxelIndex.cs) includes
-world and grid generations, which are
-[transient validation metadata](../site/guides/Determinism-Snapping-and-Pooling.md).
-Add a failing cross-world regression before changing bucket ordering.
-Check planar and spatial, ordinary and resident scans, sparse edits,
-replacement, duplicate registrations, callbacks and reuse. Preserve stale
-ticket rejection and measure complete steering frames and warm allocation.
+No active issues.
 
 ## Resolved Issues
 
@@ -57,6 +30,7 @@ identified explicitly below.
 
 | Issue                                                                                                                                                                                                                                                | Resolved/closed | Outcome                                                                                                                                                                                                                                                                                                                                                                                                               | Evidence                                                                                                                                                                                                                                                                                                                                     |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="gf-issue-028"></a>GF-Issue-028 | 2026-12-28 | High. Equivalent worlds visited voxel buckets in generation-dependent hash order. Recycled buckets could also inherit free slots. Scans now follow ordered mutations and fresh buckets start in slot order. | [Reproduction, regression and steering checks](spatial-cell-partitioning-and-resolution-independence-plan.md#occupant-scan-order) |
 | <a id="gf-issue-027"></a>GF-Issue-027 | 2026-12-28 | Medium. Linux Lean teardown checks could observe grids or voxels rented by a parallel test after reset. Added `GridSpatialIndexTests` and `GridTraversalTests` to `GridForgeCollection` to isolate the shared pools. Kept the teardown assertions. | On `5ca34a3`, rent the same sparse grid in a second world before [checking the retired object](../../tests/GridForge.Tests/Grids/GridObstacleManager.Ownership.Tests.cs#L411). The instance reactivates while its saved address stays invalid. Reopen if another fixture rents outside the collection. |
 | <a id="gf-issue-026"></a>GF-Issue-026 | 2026-12-27 | High. Removing a sparse voxel could replace a live neighbor with a pooled object in ordered enumeration. Both indexes now release the voxel before pooling. | [Reproduction and regression](done/hexagonal-voxel-tracing-plan.md#sparse-removal-regression) |
 | <a id="gf-issue-025"></a>GF-Issue-025                                                                                                                                                                                                                | 2026-12-15      | Fixed release ZIPs containing local identities and obsolete framework output. Both profiles now finish validation before any archive is replaced.                                                                                                                                                                                                                                                                     | [Reproduction and verification](#gf-issue-025---release-archive-isolation)                                                                                                                                                                                                                                                                   |

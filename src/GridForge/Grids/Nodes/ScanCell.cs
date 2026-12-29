@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using FixedMathSharp;
 using GridForge.Grids.Topology;
@@ -19,7 +20,11 @@ namespace GridForge.Grids;
 
 
 /// <summary>Groups occupant buckets from multiple topology-local voxels into one coarser spatial scan cell.</summary>
-/// <remarks>Instances and their voxel buckets are grid-owned and pooled. Queries return live references rather than immutable snapshots; finish enumeration before occupancy mutation or grid reset.</remarks>
+/// <remarks>
+/// Scan order follows the same ordered mutations across worlds. New voxel buckets append, and removing
+/// a bucket fills its position from the end. Entries within a bucket follow slot order.
+/// Instances and buckets are pooled. Finish enumeration before occupancy mutation or grid reset.
+/// </remarks>
 public class ScanCell
 {
     #region Properties
@@ -42,10 +47,12 @@ public class ScanCell
     /// <value>A unique identifier for this scan cell in the grid.</value>
     public int CellKey { get; private set; }
 
-    /// <summary>
-    /// Maps a <see cref="Voxel.WorldIndex"/> to a bucket of associated <see cref="IVoxelOccupant"/> instances.
-    /// </summary>
-    private SwiftDictionary<WorldVoxelIndex, SwiftSlotMap<OccupantEntry>>? _voxelOccupants;
+    // Every bucket shares this grid lifetime. Keep the tokens through teardown, even after
+    // the world has detached the grid. Traverse only the packed list, never the hash table.
+    private long _worldToken;
+    private long _gridToken;
+    private SwiftDictionary<VoxelIndex, int>? _bucketIndices;
+    private SwiftList<(VoxelIndex Index, SwiftSlotMap<OccupantEntry> Entries)>? _voxelOccupants;
 
     private object? _occupantSyncRoot;
 
@@ -83,6 +90,8 @@ public class ScanCell
     {
         World = grid.World;
         GridIndex = grid.GridIndex;
+        _worldToken = grid.OwnerWorldToken;
+        _gridToken = grid.SpawnToken;
         CellKey = cellKey;
         IsAllocated = true;
         Volatile.Write(ref _occupantSyncRoot, grid.OccupantSyncRoot);
@@ -102,22 +111,25 @@ public class ScanCell
         {
             if (_voxelOccupants != null)
             {
-                foreach (var kvp in _voxelOccupants)
+                foreach (var (voxel, bucket) in _voxelOccupants)
                 {
-                    SwiftSlotMap<OccupantEntry> bucket = kvp.Value;
+                    WorldVoxelIndex address = AddressOf(voxel);
                     foreach (OccupantEntry entry in bucket)
-                        GridOccupantManager.ForgetTrackedOccupancy(World, entry.Occupant, kvp.Key);
+                        GridOccupantManager.ForgetTrackedOccupancy(World, entry.Occupant, address);
 
                     Pools.VoxelOccupantBucketPool.Release(bucket);
                 }
 
-                Pools.VoxelOccupantDictionaryPool.Release(_voxelOccupants);
+                Pools.VoxelOccupantIndexPool.Release(_bucketIndices!);
+                Pools.VoxelOccupantListPool.Release(_voxelOccupants);
+                _bucketIndices = null;
                 _voxelOccupants = null;
             }
 
             CellOccupantCount = 0;
 
             World = null;
+            _worldToken = _gridToken = 0;
             GridIndex = ushort.MaxValue;
             CellKey = byte.MaxValue;
 
@@ -132,20 +144,22 @@ public class ScanCell
     /// <summary>
     /// Adds an occupant to this scan cell and tracks its presence.
     /// </summary>
-    /// <param name="index">The global index of the voxel where the occupant resides.</param>
+    /// <param name="index">The grid-local index of the voxel validated by the occupant manager.</param>
     /// <param name="occupant">The occupant instance to add.</param>
     /// <returns>A generation-aware ticket for the occupant's bucket slot.</returns>
-    internal OccupantTicket AddOccupant(WorldVoxelIndex index, IVoxelOccupant occupant)
+    internal OccupantTicket AddOccupant(VoxelIndex index, IVoxelOccupant occupant)
     {
         long generation = RuntimeIdentityAllocator.Allocate(ref s_occupantGenerationCounter);
-        _voxelOccupants ??= Pools.VoxelOccupantDictionaryPool.Rent();
-        if (!_voxelOccupants.TryGetValue(index, out SwiftSlotMap<OccupantEntry> bucket))
+        _bucketIndices ??= Pools.VoxelOccupantIndexPool.Rent();
+        _voxelOccupants ??= Pools.VoxelOccupantListPool.Rent();
+        if (!_bucketIndices.TryGetValue(index, out int position))
         {
-            bucket = Pools.VoxelOccupantBucketPool.Rent();
-            _voxelOccupants.Add(index, bucket);
+            position = _voxelOccupants.Count;
+            _bucketIndices.Add(index, position);
+            _voxelOccupants.Add((index, Pools.VoxelOccupantBucketPool.Rent()));
         }
 
-        int slot = bucket.Add(new OccupantEntry(occupant, generation));
+        int slot = _voxelOccupants[position].Entries.Add(new OccupantEntry(occupant, generation));
         CellOccupantCount++;
         return new OccupantTicket(slot, generation);
     }
@@ -163,22 +177,37 @@ public class ScanCell
         if (!IsOccupied)
             return false;
 
-        if (!_voxelOccupants!.TryGetValue(index, out var bucket))
+        if (!TryGetBucketIndex(index, out int position))
             return false;
 
+        SwiftSlotMap<OccupantEntry> bucket = _voxelOccupants![position].Entries;
         if (!ticket.IsValid
             || !bucket.TryGetValue(ticket.Slot, out OccupantEntry entry)
-            || entry.Generation != ticket.Generation
-            || !bucket.TryRemoveAt(ticket.Slot))
+            || entry.Generation != ticket.Generation)
         {
             return false;
         }
 
-        // If the occupant was the last in its bucket, remove the entire bucket
-        if (bucket.Count == 0)
+        if (bucket.Count == 1)
         {
-            _voxelOccupants.Remove(index);
+            // Fill the gap from the tail without changing any surviving occupant tickets.
+            _bucketIndices!.Remove(index.VoxelIndex);
+            int last = _voxelOccupants.Count - 1;
+            if (position != last)
+            {
+                var moved = _voxelOccupants[last];
+                _voxelOccupants[position] = moved;
+                _bucketIndices[moved.Index] = position;
+            }
+            _voxelOccupants.RemoveAt(last);
+
+            // Release while populated. SwiftSlotMap.Clear skips empty maps and would
+            // leave the previous free-slot order visible to the next renter.
             Pools.VoxelOccupantBucketPool.Release(bucket);
+        }
+        else
+        {
+            bucket.RemoveAt(ticket.Slot);
         }
 
         CellOccupantCount--;
@@ -190,21 +219,24 @@ public class ScanCell
 
     #region Occupant Retrieval
 
+    private WorldVoxelIndex AddressOf(VoxelIndex voxel) => new(_worldToken, GridIndex, _gridToken, voxel);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool TryGetBucketIndex(in WorldVoxelIndex index, out int position)
+    {
+        position = default;
+        return _bucketIndices != null
+            && index.WorldSpawnToken == _worldToken
+            && index.GridIndex == GridIndex
+            && index.GridSpawnToken == _gridToken
+            && _bucketIndices.TryGetValue(index.VoxelIndex, out position);
+    }
+
     /// <summary>
     /// Retrieves all occupants associated with this ScanCell.
     /// </summary>
     /// <returns>An enumerable of occupants within this scan cell.</returns>
-    public IEnumerable<IVoxelOccupant> GetOccupants()
-    {
-        if (_voxelOccupants == null)
-            yield break;
-
-        foreach (SwiftSlotMap<OccupantEntry> bucket in _voxelOccupants.Values)
-        {
-            foreach (OccupantEntry entry in bucket)
-                yield return entry.Occupant;
-        }
-    }
+    public IEnumerable<IVoxelOccupant> GetOccupants() => GetConditionalOccupants();
 
     /// <summary>
     /// Retrieves occupants whose group Ids match a given condition.
@@ -219,19 +251,12 @@ public class ScanCell
         if (_voxelOccupants == null)
             yield break;
 
-        // Loop through each voxel's bucket and filter by the cluster condition
-        foreach (var bucket in _voxelOccupants.Values)
+        foreach (var (_, bucket) in _voxelOccupants)
         {
             foreach (OccupantEntry entry in bucket)
             {
-                IVoxelOccupant occupant = entry.Occupant;
-                if (occupantCondition != null && !occupantCondition(occupant))
-                    continue;
-
-                if (groupConditional != null && !groupConditional(occupant.OccupantGroupId))
-                    continue;
-
-                yield return occupant;
+                if (OccupantPassesFilters(entry.Occupant, occupantCondition, groupConditional))
+                    yield return entry.Occupant;
             }
         }
     }
@@ -250,11 +275,10 @@ public class ScanCell
         if (_voxelOccupants == null)
             return;
 
-        foreach (var kvp in _voxelOccupants)
+        foreach (var (voxel, bucket) in _voxelOccupants)
         {
-            if (hidden != null && hidden.Contains(kvp.Key))
+            if (hidden != null && hidden.Contains(AddressOf(voxel)))
                 continue;
-            SwiftSlotMap<OccupantEntry> bucket = kvp.Value;
             foreach (OccupantEntry entry in bucket)
             {
                 IVoxelOccupant occupant = entry.Occupant;
@@ -282,14 +306,13 @@ public class ScanCell
         if (_voxelOccupants == null)
             return;
 
-        foreach (var kvp in _voxelOccupants)
+        foreach (var (voxel, bucket) in _voxelOccupants)
         {
-            if (kvp.Key.VoxelIndex.y != localLayerY)
+            if (voxel.y != localLayerY)
                 continue;
 
-            if (hidden != null && hidden.Contains(kvp.Key))
+            if (hidden != null && hidden.Contains(AddressOf(voxel)))
                 continue;
-            SwiftSlotMap<OccupantEntry> bucket = kvp.Value;
             foreach (OccupantEntry entry in bucket)
             {
                 IVoxelOccupant occupant = entry.Occupant;
@@ -313,23 +336,22 @@ public class ScanCell
 
         VoxelGrid grid = world.ActiveGrids[GridIndex];
         int layer = planar ? GridScanManager.GetScanCellLocalLayerY(world, this, layerY) : -1;
-        foreach (var registration in _voxelOccupants)
+        foreach (var (voxel, _) in _voxelOccupants)
         {
-            WorldVoxelIndex address = registration.Key;
-            if (planar && address.VoxelIndex.y != layer)
+            if (planar && voxel.y != layer)
                 continue;
 
-            Vector3d center = grid.GetWorldPosition(address.VoxelIndex);
+            Vector3d center = grid.GetWorldPosition(voxel);
             SwiftList<ushort> candidates = scratch.CandidateGrids;
             bool needsOwner = composed;
             if (Vector3d.Clamp(center, min, max) != center)
             {
                 candidates = scratch.RemoteCandidates;
-                TopologyVoxelAabb cell = TopologyVoxelAabb.FromIndex(grid, address.VoxelIndex);
+                TopologyVoxelAabb cell = TopologyVoxelAabb.FromIndex(grid, voxel);
                 needsOwner = world.CollectCellCompositionCandidates(cell.Min, cell.Max, candidates);
             }
             if (needsOwner && world.ResolveCellOwner(grid, center, candidates) != grid)
-                scratch.Hide(address);
+                scratch.Hide(AddressOf(voxel));
         }
     }
 
@@ -359,10 +381,10 @@ public class ScanCell
         Func<IVoxelOccupant, bool>? occupantCondition,
         Func<byte, bool>? groupCondition)
     {
-        if (_voxelOccupants == null || !_voxelOccupants.TryGetValue(index, out SwiftSlotMap<OccupantEntry> voxelOccupants))
+        if (!TryGetBucketIndex(index, out int position))
             return Array.Empty<IVoxelOccupant>();
 
-        return EnumerateVoxelOccupants(voxelOccupants, occupantCondition, groupCondition);
+        return EnumerateVoxelOccupants(_voxelOccupants![position].Entries, occupantCondition, groupCondition);
     }
 
     private static IEnumerable<IVoxelOccupant> EnumerateVoxelOccupants(
@@ -397,10 +419,9 @@ public class ScanCell
         lock (syncRoot)
         {
             if (!ReferenceEquals(syncRoot, Volatile.Read(ref _occupantSyncRoot))
-                || _voxelOccupants == null
-                || !_voxelOccupants.TryGetValue(index, out SwiftSlotMap<OccupantEntry> voxelOccupants)
+                || !TryGetBucketIndex(index, out int position)
                 || !occupantTicket.IsValid
-                || !voxelOccupants.TryGetValue(occupantTicket.Slot, out OccupantEntry entry)
+                || !_voxelOccupants![position].Entries.TryGetValue(occupantTicket.Slot, out OccupantEntry entry)
                 || entry.Generation != occupantTicket.Generation)
             {
                 return false;

@@ -81,6 +81,7 @@ internal static partial class Program
             throw new InvalidOperationException("Registration, topology or occupant data changed.");
 
         Replay(definition, agents);
+        Replay(definition, agents); // Same host inputs after world disposal and pooled reuse.
         Console.WriteLine($"NativeAOT {args[0]} replay passed.");
     }
 
@@ -128,11 +129,11 @@ internal static partial class Program
                 throw new InvalidOperationException("Occupant registration failed.");
 
         // Occupant 3 is on the upper layer. Only the 3D radius includes it.
-        CheckQueries(world, [Id(2), Id(1)], [Id(2), Id(3), Id(1)]);
+        CheckQueries(world, [Id(1), Id(2)], [Id(1), Id(2), Id(3)]);
         if (!grid.TryRemoveVoxelOccupant(agents[0]) ||
             !grid.TryAddVoxelOccupant(new Agent(Id(4), new Vector3d(1, 0, 0), 2)))
             throw new InvalidOperationException("Occupant replacement failed.");
-        CheckQueries(world, [Id(2), Id(4)], [Id(2), Id(3), Id(4)]);
+        CheckQueries(world, [Id(2), Id(4)], [Id(3), Id(2), Id(4)]);
     }
 
     private static void CheckQueries(GridWorld world, Guid[] planar, Guid[] spatial)

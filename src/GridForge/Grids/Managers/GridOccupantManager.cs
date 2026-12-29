@@ -413,7 +413,7 @@ public static class GridOccupantManager
         ticket = default;
         if (!targetVoxel.HasVacancy)
             return false;
-        ticket = scanCell.AddOccupant(targetVoxel.WorldIndex, occupant);
+        ticket = scanCell.AddOccupant(targetVoxel.Index, occupant);
         if (!TryTrackOccupancy(world, id, occupant, targetVoxel.WorldIndex, ticket, ref diagnostic))
         {
             scanCell.TryRemoveOccupant(targetVoxel.WorldIndex, ticket);
