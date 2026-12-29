@@ -4,7 +4,8 @@
 
 **Status:** [Phase 5](#phase-5--measure-harden-and-hand-back) in progress.
 The [respawn investigation](#formation-respawn) separated recurring coverage
-allocations from initial partition growth. The [combined host](#combined-host-follow-up)
+allocations from initial partition growth. [Distributed wake](#distributed-wake)
+is now a control for the formation comparison. The [combined host](#combined-host-follow-up)
 is deferred by the owner. Its performance decision remains open.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
@@ -1329,11 +1330,46 @@ fixtures matched across those four lanes. ARM64 remains a CI check.
 Independent review covered the dimensional callers and fallback. The
 change adds 27 net runtime lines to the existing shared coverage owner.
 
+### Distributed wake
+
+**2026-12-29.** [Gravitas 033](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-wake-closeout)
+traced the spike to collecting contacts for sleeping actors. At the first
+wake, 1,048 cells without an awake member supplied 72,192 of 73,448
+candidate entries. Deferring those entries until needed and sharing
+cleared contact buffers within each physics service cut frame 33 from
+14,553,952 to 103,120 physics bytes on unit voxels. That matches the
+pre-migration reference. Repeated wake and replacement incurred zero
+physics bytes across two 10,240-tick runs at the default layout.
+Registration still costs host time and memory.
+
+Hold GridForge `f96a58ee`, the dense unit world and the same 1,024 actors
+fixed. Change only `GridLayout` in the spatial strategy driver. These are
+single-process diagnostics per layout, Release x64 with tiering disabled.
+Each active stage has 32 measured frames. All four traces match
+`7d5989865c6955f27327b885ee026509`, with the same work counts, contact
+chains on frame 67 and 103,120 B at frame 33.
+
+| Scan dimensions | Sparse median ms | Crowded median ms | Physics over 5 ms | Active physics B |
+| --- | ---: | ---: | ---: | ---: |
+| 1³ | 5.326 | 16.793 | 58/64 | 1,375,408 |
+| 8³ | 0.914 | 3.898 | 0/64 | 920,496 |
+| 8 × 3 × 8 | 0.965 | 3.666 | 0/64 | 954,928 |
+| 16 × 4 × 16 | 0.777 | 3.640 | 0/64 | 1,035,336 |
+
+Keep 8³ as the default. A scan cell for every voxel remains expensive
+in this scene. Both flatter layouts used more cold memory and the short
+samples cannot establish a timing advantage. Retain distributed wake as
+a control for formation work. The [longer runs](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#distributed-wake-closeout)
+also vary **physical voxel size** with the scan dimensions held fixed.
+Those runs still have occasional slow ticks. No GridForge runtime or
+storage change is needed for 033.
+
 ### Remaining standalone checks
 
-- Start with [Gravitas 033](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-033).
-  Attribute frame 33 and the sustained cost independently. Hold unit voxels
-  fixed against the committed voxel reference before varying scan dimensions.
+- Compare [056](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-056)
+  formation first passage and repeat crossings at 512 and 1,024 actors.
+  Keep physical voxels and storage fixed across scan dimensions. Check
+  growth after replacement independently of distributed wake.
 - Repeat Phase 1 on the final source graph. Keep 055 rotation with and
   without departures, 056 formation and 033 distributed wake separate.
   Check 058 melee for crowded groups and 059 volleys at 512 and 1,024
@@ -1377,7 +1413,7 @@ change adds 27 net runtime lines to the existing shared coverage owner.
   changes land, update adopting consumers' build/test pins in dependency
   order and recheck the pinned graph. Record the verified configuration
   or no-change reason and reopening condition. After standalone verification,
-  return 056 and 033 to Gravitas Phase 8 with the next measured constraint.
+  return 056 to Gravitas Phase 8. Retain 033 as a regression control.
   Keep signal status with its original owner. This handoff can proceed
   independently of the combined host decision.
 

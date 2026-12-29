@@ -35,12 +35,13 @@ is in Phase 5. GridForge supports typed partitions on voxels and scan cells.
 Gravitas uses scan cells for all physics roles and retains exact resident
 voxel coverage. Follow this order.
 
-1. **Check distributed wake and formation across layouts.** Isolate the
-   first wake on frame 33 from sustained cost on unit voxels. Use the
+1. **Compare formation across layouts.** Check first passage and repeat
+   crossings at 512 and 1,024 actors. Vary scan dimensions independently
+   of physical geometry and storage. Use the
    [respawn results](spatial-cell-partitioning-and-resolution-independence-plan.md#formation-respawn)
-   to separate first replacement growth from recurring wake and movement.
-   Compare first passage and repeat crossings at 512 and 1,024 actors.
-   Vary scan dimensions independently of physical geometry and storage.
+   to distinguish first replacement growth from recurring costs. Retain
+   [distributed wake](spatial-cell-partitioning-and-resolution-independence-plan.md#distributed-wake)
+   as a control.
 2. **Verify the remaining standalone controls and hand back to Gravitas.**
    Check rotation, melee, volleys and sparse edits. Return the remaining
    physics costs to Gravitas Phase 8.
