@@ -2,7 +2,9 @@
 
 **Opened:** 2026-12-28
 
-**Status:** Planned. Start with Phase 1. No runtime or API changes yet.
+**Status:** [Phase 1 measured](#phase-1-results) on 2026-12-28.
+Resolve [GF-Issue-028](issue-tracker.md#gf-issue-028) before Phase 2.
+Runtime and public APIs remain unchanged.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
 physics memberships at every block boundary? Can a host shorten the vertical
@@ -127,6 +129,165 @@ and the parent-specific behavior that stays separate.
 If the reference fails correctness or cannot run, resolve that first.
 Record the smallest test that distinguishes traversal, membership churn,
 candidate rejection and actual floor response.
+
+<a id="phase-1-results"></a>
+
+### Phase 1 results — 2026-12-28
+
+**Decision.** Keep the unit grid as the physical reference. Test fewer
+membership changes and smaller ordered partition lists first. Fix
+[GF-Issue-028](issue-tracker.md#gf-issue-028) before judging cross-world
+scan order in Phase 2. No layout or runtime changed in this phase.
+
+#### Reproduce the comparison
+
+Windows x64, i7-9700K, 32 GiB, SDK 10.0.405, .NET 10.0.16 Release.
+Isolated Git archives of GridForge `244d913`, Gravitas `554f1879` (both
+docs-only since the starting references), Trailblazer `d4c4ecbd`,
+FixedMathSharp `f038d79`, SwiftCollections `ca432c1` and Chronicler
+`93a526a`. Built serially with `UseLocalLsfStack=true` and
+`DisableTransitiveProjectReferences=true`. Checked host resolution
+and identical core DLL hashes across the uninstrumented benchmark,
+sparse probe and adapter host. Diagnostic builds were separate.
+
+Run the original 056 and 033 commands first, then the
+[unit-world v1 driver](https://github.com/mrdav30/Gravitas/blob/develop/tests/Gravitas.Benchmarks/SCENARIOS.md#unit-world-3d-reference).
+Use `GRAVITAS_STRATEGY_FRAME_CSV=1`, tiering off and one fresh process
+per case. Run each control then its unit case in ascending population
+order, distributed last. Reverse the entire sequence for the second
+launch of each. Report nearest ranks over both launches. Keep preliminary
+and runtime-default launches separate. The 8 × 4 × 8 control shares
+snapped bounds with unit voxels. Size 16 expands the formation's Z bounds.
+
+Gravitas's pinned stack (GridForge `0f9b614d`, SwiftCollections `1ea7caf5`,
+Chronicler `66e67060`, same math) reproduced both 1,024 size-8 traces.
+Trailblazer's pins (GridForge `11caa680`, Gravitas `0915f871`, math
+`b2cf4205`, Chronicler `9cf9296f`, same collections) reproduced the
+eight-actor trace below. Keep pinned timings separate.
+
+Provisional limits for the next comparison at 32 / 60 Hz are 2 / 1 ms
+steering, 10 / 5 ms physics and 31.25 / 16.67 ms for the full host tick.
+Flag p99 over budget, allow eight ticks to recover, screen at 4 GiB peak
+process working set and require stable retention with no added warm bytes.
+Only the small adapter trial includes steering. Scenario debt for the
+larger runs is a lower bound on host debt.
+
+#### Complete physics ticks
+
+056 uses 22 passage ticks per launch (27–48), 033 uses 32 crowded ticks
+(65–96) with 128 peak awake. Each pair of medians shows the two launches
+separately. Peak memory covers the process, including verification.
+
+| Case | Voxel | Median ms by launch | Pooled p95 / p99 ms | Over cap | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 056 · 512 | 8 × 4 × 8 | 2.88 / 2.86 | 3.22 / 3.31 | 0/44 | 62 |
+| 056 · 512 | Unit | 5.77 / 7.18 | 7.89 / 8.64 | 0/44 | 261 |
+| 056 · 1,024 | 8 × 4 × 8 | 6.87 / 6.10 | 8.02 / 8.16 | 0/44 | 77 |
+| 056 · 1,024 | Unit | 14.13 / 14.48 | 15.15 / 15.80 | 44/44 | 352 |
+| 033 · 1,024 | 8 × 4 × 8 | 3.00 / 2.99 | 3.42 / 4.06 | 0/64 | 72 |
+| 033 · 1,024 | Unit | 22.47 / 22.26 | 23.91 / 25.00 | 64/64 | 1,460 |
+
+- The 32-mover unit smoke run took 0.29 ms median in passage. At 512,
+  first wake took 13.41 / 14.82 ms. Respawn passage missed once. At
+  1,024, first wake took 15.12 / 13.13 ms, march 15.09 ms median and
+  recovered rest 0.78 ms. First passage allocated 4,687,680 physics
+  bytes per launch. Reset and respawn passages allocated zero and still
+  missed every tick at 14.81 and 15.22 ms median. Scenario debt peaked
+  at 2.85 / 0.53 ms on respawn entry (tick 137) and cleared next tick.
+- Distributed unit physics rose from 2.77 ms at rest to 3.63 ms median
+  during sparse activity (12/64 misses). The crowded stage ended with
+  173.67 / 171.97 ms scenario debt. Recovery remains unobserved.
+- One separate default-runtime run gave 12.36 ms for unit 056 at 1,024
+  and 20.47 ms for unit 033. The latter's size-8 control also missed
+  27/32 ticks at 5.23 ms median. These are screening results.
+
+#### What changed the cost
+
+Separate diagnostic builds timed phases or counted work. Both repeated
+the uninstrumented traces. On the first construction pass, grid creation
+and floor registration took 229 and 228 ms for 353 × 13 × 113 centers
+(056 at 1,024), 969 and 506 ms for 385 × 17 × 385 (033, four floors).
+These single cold samples include compilation. The corresponding third
+passes took 207 / 133 and 838 / 496 ms. Exclude setup from tick time.
+
+| Work across one 1,024-actor window | 056 size 8 | 056 unit | 033 size 8 | 033 unit |
+| --- | ---: | ---: | ---: | ---: |
+| Dynamic adds / removals | 15,360 / 15,360 | 184,320 / 184,320 | 936 / 792 | 17,240 / 18,760 |
+| Pair visits after voxel pruning | 1,374,346 | 189,892 | 101,452 | 101,920 |
+| Unique pairs summed per tick | 1,027,536 | 106,170 | 54,340 | 9,984 |
+| Repeat visits | 346,810 | 83,722 | 47,112 | 91,936 |
+| Bounds rejects | 1,297,990 | 104,072 | 68,880 | 17,376 |
+| Admitted updates / contacts | 22,528 / 22,528 | 22,528 / 22,528 | 9,736 / 9,720 | 7,048 / 7,032 |
+| Normal solver rows | 22,528 | 22,528 | 35,344 | 35,344 |
+
+- **056.** Twelve times as many membership changes outweighed fewer
+  candidates. Median partition preparation rose from 0.97 to 4.73 ms.
+  Ordering the eligible list took another 0.46 ms to collect and 1.55 ms
+  to sort on the unit grid. Distribution took 2.55 ms and response 2.07 ms.
+- **033.** The unit run rebuilt the order on 31/32 ticks. Median list size
+  rose from 3,696 to 71,920. Collection took 3.13 ms and sorting 12.69 ms
+  median on rebuilds. Response remained near 1.45 ms. Compare unchanged
+  versus crossing memberships at fixed floor coverage and awake population.
+  Track eligible list size, rebuilds and live wake propagation separately.
+
+#### Replay and boundary checks
+
+All three passes matched the ordered work counters and fingerprints of
+dynamic membership, changes, visits, admissions, contact points, event
+notifications and solver order within each configuration. Compare every
+state and scheduled query on the two untimed passes. The measured pass
+checks queries and terminal state. Unit v1 traces follow.
+
+| Case | Trace |
+| --- | --- |
+| Formation 32 | `1bc5919ab188181e3d5484642227913f` |
+| Formation 512 | `05f69c0748c75c7e8422053f0e90825d` |
+| Formation 1,024 | `db76c416185ad867be11b880635a39be` |
+| Distributed 1,024 | `7d5989865c6955f27327b885ee026509` |
+
+Across matched 1,024 resolutions, slot-ordered IDs, poses, velocities,
+sleep and query hashes matched each tick. Formation state hashes matched.
+Distributed state hashes differed from tick 33. On tick 67 the coarse
+grid admitted 88 additional contacts, all sleeping spheres against floors.
+An awake member enables work for other bodies sharing its voxel. Preserve
+the **unit** contact and event reference when changing only scan layout.
+Do not use equal motion alone to approve a different wake policy.
+
+Two half-radius spheres at X 1.25 and 1.75, Y = Z = 2, shared a scan
+cell with configured X addresses 0 and 3. A Y ray at X 1.5 from 1 to 3
+and contact processing both missed. Adding X 1 produced two hits and
+one enter. On stacked floors with tops at Y 4 and 8, moving the grid
+origin from Y 0 to −1 preserved poses and enter order. Two spheres moving
+from X 3 through 9 held 54 dynamic memberships across 2/2/2/4/4/2
+distinct scan cells. Include these checks before attaching coarse payloads.
+
+#### Coupled storage and shared host
+
+- **Sparse control.** In 32 × 24 × 32 addresses, configure both full X/Z
+  sheets at Y 4 and 8 with scan and block edge 8. After five warmups,
+  medians across 30 worlds were 1.25 ms creation, 161 µs for 2,048 hits
+  plus 2,048 Y 6 misses, 314 µs for 64 add/remove cycles emptying the
+  same block at Y 18 and 91 µs disposal after deregistration. Those edits
+  allocated 737,568 bytes per batch. Bounds (0,4,0)…(7,8,7) took 10.55 µs
+  with 128 outputs and 2,689 work. One less gave incomplete status at 127.
+  For 64 occupants at pitch four starting X/Z 1 on Y 4, 64 resident
+  radius-four scans took 56.55 µs. Lookup, bounds and scans allocated zero.
+  Registration sets matched across worlds. Bucket order varied.
+- **Shared host.** Eight kinematic half-radius spheres at X 4, Y 0,
+  Z 0…14 step two on a supported lane. Scan nearest at range three,
+  command +X at four units/s, prepare all, resolve once and commit in
+  order for 96 ticks at 32 Hz. Each run verified 768 pose, neighbor,
+  support and ticket samples, 96 voxel transfers and 16 scan transfers.
+  Trace `6A2E65C3B3AF1305`. Across four launches, ticks 17–96 had
+  median nearest search 7.1 µs, physics 35.0 µs and complete step
+  83.6 µs (p99 127.1 µs). A separate allocation probe attributed
+  3,808 bytes every eighth tick in this window to physics late simulation.
+  Retain that crossing cost as a control. This small host does not
+  establish crowd capacity.
+
+Local evidence under `artifacts/gfunit-v1/` includes paired frame logs,
+source revisions, binary hashes, temporary probe sources, phase clocks
+and per-tick fingerprints. Recreate the matched baselines before Phase 2.
 
 ## Phase 2 — Prove independent sizing and shared coverage
 

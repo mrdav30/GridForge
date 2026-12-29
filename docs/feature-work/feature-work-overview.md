@@ -31,10 +31,11 @@ plans instead of burying it in notes.
 ## Active Coordination
 
 [Spatial Cell Partitioning and Resolution Independence](spatial-cell-partitioning-and-resolution-independence-plan.md)
-is planned. Establish a unit-voxel baseline, separate sparse block sizing
-from per-axis scan dimensions and reuse one scan-cell overlay for occupants
-and physics partitions. Measure Trailblazer steering and Gravitas collision
-work together. Revisit a separate physics layout only if the
+has a [unit-voxel reference](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-1-results).
+Resolve [cross-world scan ordering](issue-tracker.md#gf-issue-028) first.
+Then test separate sparse block sizing and per-axis scan dimensions with
+one shared overlay for occupants and physics partitions. Revisit a
+separate physics layout only if the
 [shared-world comparison](spatial-cell-partitioning-and-resolution-independence-plan.md#layout-decision)
 demonstrates competing requirements.
 

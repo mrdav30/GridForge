@@ -5,7 +5,7 @@ feature work.
 
 ## Intake
 
-- Assign the next stable ID, `GF-Issue-028`. Check Git history before advancing
+- Assign the next stable ID, `GF-Issue-029`. Check Git history before advancing
   the counter. Keep all assigned IDs and legacy anchors reserved.
 - Record priority, discovery date, affected subsystem, revision and profile,
   expected and observed behavior, impact, portable reproduction steps, and the
@@ -19,7 +19,34 @@ feature work.
 
 ## Active Issues
 
-Highest priority first. No active issues.
+<a id="gf-issue-028"></a>
+
+### GF-Issue-028 — Equivalent worlds return different occupant scan order
+
+**High priority · 2026-12-28.** Reproduced during the
+[unit-world reference](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-1-results)
+on GridForge `244d913`, SwiftCollections `ca432c1`, Windows x64 .NET 10
+Release. A host using traversal order to break ties can observe world
+creation history. No downstream steering divergence was observed in the
+eight-actor control.
+
+In a fresh process keep two new worlds alive. Give each one dense grid
+from (0,0,0) through (7,0,7) with default metrics and scan size. Register
+occupants 1, 2 and 3 in that order at (1,0,1), (1,0,5) and (5,0,1).
+Use `GridScanManager.Resident.ScanRadiusInto` twice per world at (1,0,1)
+with radius 4. Both launches returned 1/2/3 twice in world 1 and 2/3/1
+twice in world 2. The membership set matched.
+
+Expect equivalent explicit inputs to traverse consistently. No distance
+sort is required. [ScanCell](../../src/GridForge/Grids/Nodes/ScanCell.cs)
+enumerates voxel buckets in dictionary order. The
+[address hash](../../src/GridForge/Spatial/WorldVoxelIndex.cs) includes
+world and grid generations, which are
+[transient validation metadata](../site/guides/Determinism-Snapping-and-Pooling.md).
+Add a failing cross-world regression before changing bucket ordering.
+Check planar and spatial, ordinary and resident scans, sparse edits,
+replacement, duplicate registrations, callbacks and reuse. Preserve stale
+ticket rejection and measure complete steering frames and warm allocation.
 
 ## Resolved Issues
 
