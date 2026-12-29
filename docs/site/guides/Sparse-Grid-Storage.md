@@ -112,6 +112,47 @@ if (!sparseHexWorld.TryAddGrid(sparseHexConfig, configuredHexes, out ushort spar
     throw new InvalidOperationException("Could not add the sparse hex grid.");
 ```
 
+## Choose a sparse block size
+
+Use `GridLayout` when physical lookup and occupant scans need different
+group sizes. For example, store a tall column in blocks of 16 addresses
+per axis while grouping occupants every three addresses.
+
+```csharp
+using GridWorld tower = new GridWorld();
+var column = new GridConfiguration(
+    Vector3d.Zero, new Vector3d(0, 16, 0),
+    scanCellSize: 3, storageKind: GridStorageKind.Sparse,
+    layout: new GridLayout(sparseBlockSize: 16));
+var definition = new GridRegistrationDefinition(column, "tower");
+VoxelIndex[] floors = { new(0, 14, 0), new(0, 15, 0), new(0, 16, 0) };
+
+if (!tower.TryRegisterGrid(definition, floors, out ushort slot))
+    throw new InvalidOperationException("Could not register the tower.");
+
+VoxelGrid towerGrid = tower.ActiveGrids[slot];
+// towerGrid.SparseBlockSize is 16 and towerGrid.ScanCellSize is 3.
+```
+
+Both groupings start at local zero and clip at the grid edge. Removing
+Y 16 empties the upper block. Y 15 keeps its scan cell alive. Starting
+again, removing Y 14 retires its scan cell while Y 15 keeps the lower
+block alive. Occupant tickets at Y 15 survive either edit. A borrowed
+scan cell expires when its last physical voxel leaves or its grid unloads.
+
+The same configuration works with a mask or an initially empty grid.
+Omit the layout to keep the normalized `ScanCellSize` as the block edge. An
+explicit edge must be positive and requires sparse storage. Both maps
+use direct indexing, so memory depends on the largest key in use.
+An override admits at most 2²⁹ possible keys per map. Dense grids
+report a null `SparseBlockSize`.
+
+Save the configuration or its registration definition. Both preserve
+the immutable layout. Save the configured voxel addresses separately.
+See [saving and upgrading configurations](Determinism-Snapping-and-Pooling.md#saving-grid-configurations).
+The override leaves geometry, derived names, priority and scan keys unchanged. It can
+change rectangular traversal order and the [bounded query work budget](GridTracer-and-Coverage.md#bounded-exact-queries).
+
 ## Generate connected floor with shared exits
 
 ### Rectangular regions along X
@@ -414,15 +455,14 @@ Sparse behavior is storage-neutral from the caller's point of view:
 | Workflow                                                        | Sparse behavior                                                           |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `GridTracer.GetCoveredVoxels(...)`                              | Returns configured voxels on the winning registration                     |
-| `GridTracer.GetCoveredScanCells(...)`                           | Returns scan cells that exist for configured sparse blocks                |
+| `GridTracer.GetCoveredScanCells(...)`                           | Returns scan cells containing configured voxels                          |
 | `BoundsBlocker.ApplyBlockage()` / `AreaBlocker.ApplyBlockage()` | Applies obstacle state only to covered configured voxels                  |
 | Occupant registration                                           | Requires the target configured voxel to exist and have vacancy            |
 | Partitions                                                      | Attach to configured voxels only                                          |
 | Neighbor lookup                                                 | Missing sparse neighbors are absent                                       |
 | Radius scans                                                    | Filter by registration visibility before occupant predicates and distance |
 
-Sparse scan cells are block buckets for configured voxels, not proof that every
-local coordinate inside the block is configured. Use `grid.ContainsVoxel(...)`
+Sparse scan cells can contain holes. Use `grid.ContainsVoxel(...)`
 or `grid.TryGetVoxel(...)` when code needs to know whether a specific sparse
 voxel physically exists.
 

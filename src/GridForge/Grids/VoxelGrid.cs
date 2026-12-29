@@ -181,6 +181,10 @@ public class VoxelGrid
     /// <value>Size of a scan cell used for spatial partitioning.</value>
     public int ScanCellSize => Configuration.ScanCellSize;
 
+    /// <summary>Resolved sparse storage block edge, independent of scan cell membership.</summary>
+    /// <value>Local addresses per axis, or null for dense or inactive grids.</value>
+    public int? SparseBlockSize => _sparseStorage.BlockSize > 0 ? _sparseStorage.BlockSize : null;
+
     /// <summary>
     /// Collection of scan cells indexed by their grid-local scan cell key.
     /// </summary>
@@ -1119,7 +1123,7 @@ public class VoxelGrid
     /// <summary>
     /// Enumerates all currently active scan cells within the grid.
     /// </summary>
-    /// <returns>A lazy view of scan cells currently containing occupants. Occupancy mutation invalidates enumeration; cells are borrowed until grid reset.</returns>
+    /// <returns>A lazy view of scan cells currently containing occupants. Occupancy mutation invalidates enumeration; a borrowed cell expires at grid reset or removal of its last configured voxel.</returns>
     public IEnumerable<ScanCell> GetActiveScanCells()
     {
         if (!IsActive || !IsOccupied)

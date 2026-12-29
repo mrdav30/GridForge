@@ -1,12 +1,34 @@
 # GridForge Migration Guide
 
+## Unreleased — Grid configuration and binary saves
+
+Rebuild hosts and adapters together. Existing constructor calls still compile.
+`GridConfiguration` now holds an optional immutable `GridLayout` reference.
+Replace unmanaged constraints, raw copies and stack allocation of configurations
+or containing types. Include the layout when copying settings into host models.
+Omitting it retains the previous sparse block size equal to the scan size.
+
+Both profiles read existing JSON. A missing layout stays omitted on save.
+
+**Standard MemoryPack saves from earlier versions are incompatible** for
+`GridConfiguration`, `GridRegistrationDefinition` and containers holding them.
+Recreate these settings from your host inputs or export them as JSON with
+the previous build before upgrading. Keep configured voxel addresses separately.
+
+Advance the host save version so older bytes never reach the new reader.
+Registration schema version 1 does not identify the binary format. The new
+format uses numbered fields so readers can skip future additions.
+
+Upgrade lockstep peers together before choosing a
+[different block size](site/guides/Sparse-Grid-Storage.md#choose-a-sparse-block-size).
+
 ## Unreleased — Occupant scan order
 
 Upgrade lockstep peers together. Radius results, predicate calls and
 whole-cell enumeration can differ from earlier builds that visited
 voxel buckets in hash order. [Traversal now follows ordered mutations](site/guides/Scan-Cells-and-Query-Flow.md#occupant-traversal-order).
-Review first-match choices and replay baselines. Public signatures and
-serialized formats are unchanged.
+Review first-match choices and replay baselines. The scan order change itself preserves
+public signatures and serialized formats.
 
 ## Migrating from GridForge 12.0.2 to 12.0.3
 

@@ -92,8 +92,9 @@ Both paths check named registration, fixed-point cell boundaries, ordered 2D and
 3D radius scans and voxel traces before and after replacing an occupant.
 
 Both profiles use source-generated JSON with reflection disabled. Standard also
-checks MemoryPack for the definition and metrics. Occupants always use host
-JSON. The fixtures exclude live worlds, runtime tickets and pooled results.
+checks MemoryPack for the definition and metrics. A separate sparse fixture
+checks that a block size of 16 survives registration with scan size 8.
+Occupants always use host JSON. The fixtures exclude live worlds, runtime tickets and pooled results.
 
 Run from the repository root in PowerShell on Windows x64 with the NativeAOT
 toolchain installed.

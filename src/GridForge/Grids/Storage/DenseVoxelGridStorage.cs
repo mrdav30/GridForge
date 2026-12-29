@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using GridForge.Spatial;
@@ -48,7 +47,8 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
     public void Reset(VoxelGrid grid, ref GridChangePublication publication)
     {
         ReleaseVoxels(grid, ref publication);
-        ReleaseScanCells();
+        ScanCellStorage.Release(ScanCells);
+        ScanCells = null;
 
         ConfiguredVoxelCount = 0;
         _height = 0;
@@ -69,13 +69,6 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
     {
         result = Voxels![Offset(closestIndex.x, closestIndex.y, closestIndex.z)];
         return true;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryGetScanCell(int key, out ScanCell? result)
-    {
-        result = null;
-        return ScanCells?.TryGetValue(key, out result) == true;
     }
 
     public IEnumerable<Voxel> EnumerateVoxels()
@@ -143,42 +136,6 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
                     results.Add(voxel);
                     if (source != Voxels)
                         return;
-                }
-            }
-        }
-    }
-
-    public void AddScanCellsInRange(
-        VoxelGrid grid,
-        int xMin,
-        int yMin,
-        int zMin,
-        int xMax,
-        int yMax,
-        int zMax,
-        SwiftList<ScanCell> results,
-        SwiftHashSet<ScanCell> redundancy)
-    {
-        if (ScanCells == null)
-            return;
-
-        for (long x = xMin; x <= xMax; x++)
-        {
-            for (long y = yMin; y <= yMax; y++)
-            {
-                for (long z = zMin; z <= zMax; z++)
-                {
-                    int scanCellKey = grid.GetScanCellKey(
-                        (int)x,
-                        (int)y,
-                        (int)z);
-                    if (scanCellKey >= 0)
-                    {
-                        bool found = ScanCells.TryGetValue(scanCellKey, out ScanCell? scanCell);
-                        Debug.Assert(found);
-                        if (redundancy.Add(scanCell!))
-                            results.Add(scanCell!);
-                    }
                 }
             }
         }
@@ -253,17 +210,5 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
             Pools.VoxelPool.Release(voxel);
             return true;
         }
-    }
-
-    private void ReleaseScanCells()
-    {
-        if (ScanCells == null)
-            return;
-
-        foreach (ScanCell cell in ScanCells.Values)
-            Pools.ScanCellPool.Release(cell);
-
-        Pools.ScanCellMapPool.Release(ScanCells);
-        ScanCells = null;
     }
 }

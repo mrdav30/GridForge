@@ -188,13 +188,19 @@ The runtime is built around explicit world ownership:
   Effective contacts require two visible physical cells. Keep visibility probes
   resumable and charge them against the candidate budget. Trailblazer accounts
   for the resident cursor allocation separately from effective query state.
+- Keep MemoryPack field numbers stable on configuration, layout and registration.
+  Append new fields and keep the numbered save fixtures stable. A managed layout
+  reference keeps MemoryPack from serializing the configuration as raw memory.
 - `VoxelGrid` owns one grid's snapped bounds, dimensions, topology instance,
   dense or sparse physical voxel storage, scan-cell overlay, active scan-cell
   set, neighbor relationships, obstacle count, occupancy summary, and grid
   version.
 - Dense storage materializes every in-bounds topology-local voxel. Sparse
   storage uses bounds as an address space and materializes only configured
-  voxels; missing sparse voxels are intentional absence.
+  voxels. `GridConfiguration.Layout` owns the optional sparse block edge independently
+  of `ScanCellSize`. Key each map separately. A sparse scan cell lives from
+  its first configured voxel through its last, regardless of occupancy or
+  block turnover. Preserve both maps through voxel teardown callbacks.
 - `Voxel` owns local and world-scoped identity, obstacle state, occupant count,
   partitions, boundary awareness, world position, and neighbor query
   entrypoints.

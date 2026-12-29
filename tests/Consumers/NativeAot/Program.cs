@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using FixedMathSharp;
 using GridForge.Configuration;
 using GridForge.Grids;
+using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using GridForge.Utility;
@@ -20,11 +21,13 @@ internal static partial class Program
 {
     // Frozen host inputs. Live grids, pooled results and registration tickets are never persisted.
     private const string DefinitionJson = """{"Version":1,"Configuration":{"BoundsMin":{"X":{"m_rawValue":0},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"BoundsMax":{"X":{"m_rawValue":8589934592},"Y":{"m_rawValue":4294967296},"Z":{"m_rawValue":0}},"ScanCellSize":8,"TopologyKind":0,"TopologyMetrics":{"CellRadius":{"m_rawValue":0},"CellWidth":{"m_rawValue":4294967296},"LayerHeight":{"m_rawValue":4294967296},"CellLength":{"m_rawValue":4294967296},"HexOrientation":1},"StorageKind":0},"Name":" A ","Priority":-2147483648}""";
+    private const string SparseJson = """{"Version":1,"Configuration":{"BoundsMin":{"X":{"m_rawValue":0},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"BoundsMax":{"X":{"m_rawValue":8589934592},"Y":{"m_rawValue":4294967296},"Z":{"m_rawValue":0}},"ScanCellSize":8,"TopologyKind":0,"TopologyMetrics":{"CellRadius":{"m_rawValue":0},"CellWidth":{"m_rawValue":4294967296},"LayerHeight":{"m_rawValue":4294967296},"CellLength":{"m_rawValue":4294967296},"HexOrientation":1},"StorageKind":1,"Layout":{"SparseBlockSize":16}},"Name":" A ","Priority":-2147483648}""";
     private const string MetricsJson = """{"CellRadius":{"m_rawValue":0},"CellWidth":{"m_rawValue":4294967296},"LayerHeight":{"m_rawValue":12884901888},"CellLength":{"m_rawValue":17179869184},"HexOrientation":1}""";
     private const string AgentsJson = """[{"GlobalId":"00000001-0000-0000-0000-000000000000","Position":{"X":{"m_rawValue":8589934592},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"OccupantGroupId":2},{"GlobalId":"00000002-0000-0000-0000-000000000000","Position":{"X":{"m_rawValue":0},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"OccupantGroupId":1},{"GlobalId":"00000003-0000-0000-0000-000000000000","Position":{"X":{"m_rawValue":4294967296},"Y":{"m_rawValue":4294967296},"Z":{"m_rawValue":0}},"OccupantGroupId":2}]""";
 
 #if !GRIDFORGE_DISABLE_MEMORYPACK
-    private const string DefinitionBinary = "BAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAABAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAAPz///8DAAAAIEEgAAAAgA==";
+    private const string DefinitionBinary = "BARtCwQBAAAABxgYBAQoBAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAABAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAAAAAAA//z///8DAAAAIEEgAAAAgA==";
+    private const string SparseBinary = "BARyCwQBAAAABxgYBAQoBAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAABAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAABAAAAAQQQAAAA/P///wMAAAAgQSAAAACA";
     private const string MetricsBinary = "AAAAAAAAAAAAAAAAAQAAAAAAAAADAAAAAAAAAAQAAAABAAAAAAAAAA==";
 #endif
 
@@ -43,12 +46,14 @@ internal static partial class Program
                 definition = Definition();
                 metrics = Metrics();
                 agents = SaveAgents();
-                if (JsonSerializer.Serialize(definition, json.GridRegistrationDefinition) != DefinitionJson ||
+                if (JsonSerializer.Serialize(Sparse(), json.GridRegistrationDefinition) != SparseJson ||
+                    JsonSerializer.Serialize(definition, json.GridRegistrationDefinition) != DefinitionJson ||
                     JsonSerializer.Serialize(metrics, json.GridTopologyMetrics) != MetricsJson)
                     throw new InvalidOperationException("JSON snapshot changed.");
                 break;
 
             case ["load"]:
+                CheckSparse(JsonSerializer.Deserialize(SparseJson, json.GridRegistrationDefinition));
                 definition = JsonSerializer.Deserialize(DefinitionJson, json.GridRegistrationDefinition);
                 metrics = JsonSerializer.Deserialize(MetricsJson, json.GridTopologyMetrics);
                 agents = JsonSerializer.Deserialize(AgentsJson, json.AgentArray);
@@ -59,13 +64,15 @@ internal static partial class Program
                 definition = Definition();
                 metrics = Metrics();
                 agents = SaveAgents();
-                if (Convert.ToBase64String(MemoryPackSerializer.Serialize(definition)) != DefinitionBinary ||
+                if (Convert.ToBase64String(MemoryPackSerializer.Serialize(Sparse())) != SparseBinary ||
+                    Convert.ToBase64String(MemoryPackSerializer.Serialize(definition)) != DefinitionBinary ||
                     Convert.ToBase64String(MemoryPackSerializer.Serialize(metrics)) != MetricsBinary)
                     throw new InvalidOperationException("MemoryPack snapshot changed.");
                 break;
 
             case ["binary-load"]:
                 definition = MemoryPackSerializer.Deserialize<GridRegistrationDefinition>(Convert.FromBase64String(DefinitionBinary));
+                CheckSparse(MemoryPackSerializer.Deserialize<GridRegistrationDefinition>(Convert.FromBase64String(SparseBinary)));
                 metrics = MemoryPackSerializer.Deserialize<GridTopologyMetrics>(Convert.FromBase64String(MetricsBinary));
                 agents = JsonSerializer.Deserialize(AgentsJson, json.AgentArray);
                 break;
@@ -87,6 +94,18 @@ internal static partial class Program
 
     private static GridRegistrationDefinition Definition() =>
         new GridRegistrationDefinition(new GridConfiguration(Vector3d.Zero, new Vector3d(2, 1, 0)), " A ", int.MinValue);
+
+    private static GridRegistrationDefinition Sparse() =>
+        new(new GridConfiguration(Vector3d.Zero, new Vector3d(2, 1, 0),
+            storageKind: GridStorageKind.Sparse, layout: new GridLayout(16)), " A ", int.MinValue);
+
+    private static void CheckSparse(GridRegistrationDefinition definition)
+    {
+        using GridWorld world = new();
+        if (!definition.Equals(Sparse()) || !world.TryRegisterGrid(definition, out ushort slot) ||
+            world.ActiveGrids[slot].SparseBlockSize != 16 || world.ActiveGrids[slot].ScanCellSize != 8)
+            throw new InvalidOperationException("Sparse layout changed.");
+    }
 
     private static GridTopologyMetrics Metrics() =>
         GridTopologyMetrics.Rectangular(Fixed64.Zero, new Fixed64(3), new Fixed64(4));

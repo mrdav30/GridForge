@@ -54,7 +54,7 @@ The grid derives:
 - a linear `CellKey` for each scan cell
 
 Dense grids create overlay cells for the whole grid address space. Sparse grids
-create scan-cell blocks only where configured voxels exist. Every physical voxel
+create each scan cell with its first configured voxel. Every physical voxel
 stores its `ScanCellKey`, which makes later occupant registration and scan
 retrieval straightforward.
 
@@ -196,9 +196,9 @@ So the query gets cheaper in layers:
 - optional filters
 - exact distance
 
-For sparse grids, candidate scan cells only come from configured sparse blocks.
-Missing sparse regions do not create scan cells and do not participate in scan
-candidate enumeration.
+Sparse scans visit cells with at least one configured voxel. A cell can
+span several [storage blocks](Sparse-Grid-Storage.md#choose-a-sparse-block-size)
+and a block can contain voxels from several scan cells.
 
 For hex-prism grids, candidate scan cells are found through topology-aware hex
 coverage. The broad phase uses axial candidate ranges, and the final scan still
@@ -324,8 +324,8 @@ No single type does all of it, and that separation is intentional.
   by tracer coverage, not by shared scan-cell storage.
 - Empty dense scan cells still exist as part of the grid overlay, but only
   occupied ones participate in active occupancy summaries.
-- Sparse scan cells exist only for configured sparse blocks; absent blocks are
-  intentional absence.
+- Removing the last configured voxel retires a sparse scan cell. Removing
+  the last occupant only ends its active status.
 - The same scan cell can contain occupants from multiple voxels, which is why
   voxel-bucket grouping still exists inside the scan cell.
 

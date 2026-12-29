@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.InteropServices;
 using Chronicler.Diagnostics;
 using FixedMathSharp;
 using GridForge.Grids;
@@ -21,22 +20,15 @@ public class NormalizedGridConfigurationTests
     {
         Vector3d first = Vector3d.FromDouble(2.25, 0.25, 0);
         Vector3d second = Vector3d.FromDouble(0.25, 1.25, 0);
-        GridConfiguration authored = new(first, second);
-        // An unmanaged configuration payload can preserve corners that bypassed the constructor.
 #if GRIDFORGE_DISABLE_MEMORYPACK
-        byte[] bytes = MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(in authored, 1)).ToArray();
+        GridConfiguration restored = new(first, second);
 #else
-        byte[] bytes = MemoryPackSerializer.Serialize(authored);
-#endif
-        MemoryMarshal.Write(bytes.AsSpan((int)Marshal.OffsetOf<GridConfiguration>(nameof(GridConfiguration.BoundsMin))), in first);
-        MemoryMarshal.Write(bytes.AsSpan((int)Marshal.OffsetOf<GridConfiguration>(nameof(GridConfiguration.BoundsMax))), in second);
-#if GRIDFORGE_DISABLE_MEMORYPACK
-        GridConfiguration restored = MemoryMarshal.Read<GridConfiguration>(bytes);
-#else
-        GridConfiguration restored = MemoryPackSerializer.Deserialize<GridConfiguration>(bytes);
-#endif
+        // A numbered configuration can store reversed corners that the public constructor would order.
+        const string reversed = "BxgYBAQoBAEAAABAAgAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEABAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAAAAAAA/w==";
+        GridConfiguration restored = MemoryPackSerializer.Deserialize<GridConfiguration>(Convert.FromBase64String(reversed));
         Assert.Equal(first, restored.BoundsMin);
         Assert.Equal(second, restored.BoundsMax);
+#endif
         Assert.True(restored.TryNormalize(out NormalizedGridConfiguration descriptor));
         Assert.Equal(Vector3d.Zero, descriptor.Configuration.BoundsMin);
         Assert.Equal(new Vector3d(3, 2, 0), descriptor.Configuration.BoundsMax);

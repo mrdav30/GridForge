@@ -29,8 +29,6 @@ internal interface IVoxelGridStorage
         Vector3d position,
         out Voxel? result);
 
-    bool TryGetScanCell(int key, out ScanCell? result);
-
     IEnumerable<Voxel> EnumerateVoxels();
 
     void VisitVoxels<TVisitor>(ref TVisitor visitor)
@@ -43,15 +41,4 @@ internal interface IVoxelGridStorage
         VoxelIndex max,
         SwiftList<Voxel> results,
         SwiftHashSet<Voxel>? redundancy);
-
-    void AddScanCellsInRange(
-        VoxelGrid grid,
-        int xMin,
-        int yMin,
-        int zMin,
-        int xMax,
-        int yMax,
-        int zMax,
-        SwiftList<ScanCell> results,
-        SwiftHashSet<ScanCell> redundancy);
 }

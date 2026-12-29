@@ -15,20 +15,13 @@ namespace GridForge.Grids.Storage;
 
 internal sealed class SparseVoxelBlock
 {
-    public int CellKey { get; private set; } = -1;
-
-    public ScanCell? ScanCell { get; private set; }
-
     public int Count => _count;
 
     private Voxel[]? _voxels;
     private int _count;
 
-    public void Initialize(VoxelGrid grid, int cellKey, int capacity)
+    public void Initialize(int capacity)
     {
-        CellKey = cellKey;
-        ScanCell = Pools.ScanCellPool.Rent();
-        ScanCell.Initialize(grid, cellKey);
         _voxels = capacity > 0
             ? ArrayPool<Voxel>.Shared.Rent(capacity)
             : null;
@@ -135,13 +128,13 @@ internal sealed class SparseVoxelBlock
         _voxels = replacement;
     }
 
-    private Voxel CreateVoxel(VoxelGrid grid, VoxelIndex index, ulong materializationSequence)
+    private static Voxel CreateVoxel(VoxelGrid grid, VoxelIndex index, ulong materializationSequence)
     {
         Voxel voxel = Pools.VoxelPool.Rent();
         voxel.Initialize(
             new WorldVoxelIndex(grid.World!.SpawnToken, grid.GridIndex, grid.SpawnToken, index),
             grid.GetWorldPosition(index),
-            CellKey,
+            grid.GetScanCellKey(index),
             grid.IsOnBoundary(index),
             grid.Version,
             materializationSequence);
@@ -180,11 +173,6 @@ internal sealed class SparseVoxelBlock
 
         if (_voxels != null)
             ArrayPool<Voxel>.Shared.Return(_voxels, clearArray: true);
-        if (ScanCell != null)
-            Pools.ScanCellPool.Release(ScanCell);
-
-        CellKey = -1;
-        ScanCell = null;
         _voxels = null;
         _count = 0;
     }

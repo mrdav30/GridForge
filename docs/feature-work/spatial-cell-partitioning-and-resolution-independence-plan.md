@@ -2,9 +2,9 @@
 
 **Opened:** 2026-12-28
 
-**Status:** [Phase 2 measured](#phase-2-results) on 2026-12-28.
-Next, [separate sparse storage](#phase-3--implement-the-gridforge-contract)
-while preserving GridForge's voxel attachments and occupant APIs.
+**Status:** [Phase 3 in progress](#phase-3--implement-the-gridforge-contract).
+[Independent block and scan-cell lifetimes](#independent-lifetimes)
+verified on 2026-12-29. Per-axis scan dimensions are next.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
 physics memberships at every block boundary? Can a host shorten the vertical
@@ -40,13 +40,13 @@ coarse partitions over a fixed unit world. The first comparison here must.
 
 ## Proposed host contract
 
-Choose three properties at grid setup. Names for new inputs are provisional.
+Choose three properties at grid setup. The scan dimensions input is provisional.
 The example describes one building and sets no new defaults.
 
 | Host choice | Example | Responsibility |
 | --- | --- | --- |
 | Physical geometry (`GridTopologyMetrics`) | Unit rectangular voxels | World-space scale, individual edits, blockers, occupancy and navigation. A voxel does not automatically create a collider. |
-| Sparse storage (`SparseBlockSize`) | 16 addresses per axis | Group configured voxels for storage, lookup and mutation. Dense grids need no sparse block setting. |
+| Sparse storage (`GridConfiguration.Layout` → `SparseBlockSize`) | 16 addresses per axis | Group configured voxels for storage, lookup and mutation. Dense grids need no sparse block setting. |
 | Shared spatial overlay (`ScanCellDimensions`) | 8 × 3 × 8 addresses | Group occupant scans and physics partitions on the same `ScanCell` instances. Either consumer can run alone. |
 
 - Use a positive scalar for sparse blocks and three positive counts for
@@ -83,13 +83,11 @@ The example describes one building and sets no new defaults.
 | [Voxel](../../src/GridForge/Grids/Nodes/Voxel.cs) and [VoxelPartition](../../src/GridForge/Spatial/VoxelPartition.cs) | Share reservation, publication, withdrawal and callback rules where both owners exercise them. Keep the physical parent and hooks truthful. A region cannot pose as one of its voxels. |
 | [Gravitas partitions][partitions] and [retained lifecycle][retained] | Keep role sets, live awake checks, delta refresh, pooling, empty eligibility and expiry. Identify which operations actually require a voxel parent before extracting shared logic. |
 
-Today [sparse storage](../../src/GridForge/Grids/Storage/SparseVoxelGridStorage.cs)
-already has separate block and scan-cell maps, but each
-[block](../../src/GridForge/Grids/Storage/SparseVoxelBlock.cs) rents one
-scan cell, passes its key to every voxel and releases the cell on teardown.
-Reuse those maps with independent keys and lifetimes. Keep physical lookup
-on the block map and scan traversal on the shared overlay. Preserve
-`Voxel.ScanCellKey` as a scan address. Avoid a second provider implementation,
+The [sparse storage owner](../../src/GridForge/Grids/Storage/SparseVoxelGridStorage.cs)
+manages independent maps. Each [block](../../src/GridForge/Grids/Storage/SparseVoxelBlock.cs)
+stores its physical voxels. Dense and sparse grids share
+[scan lookup, traversal and release](../../src/GridForge/Grids/Storage/ScanCellStorage.cs).
+Preserve `Voxel.ScanCellKey` as a scan address. Avoid a second provider implementation,
 a duplicate collision pipeline or two complete physics membership lists.
 For each shared operation, identify its callers, the rule they share
 and the parent-specific behavior that stays separate.
@@ -598,9 +596,10 @@ handles stay invalid. Repeat with a blocked removal and clipped edges.
 
 - Preserve [configuration](../../src/GridForge/Configuration/GridConfiguration.cs)
   normalization, geometry equality, named registration and priority.
-  Prefer a separate setup input over widening the unmanaged MemoryPack
-  layout. Verify existing JSON and Standard MemoryPack fixtures plus
-  explicit save and restore of both new host inputs in supported profiles.
+  Carry layout through configuration, including normalization and
+  registration definitions. Preserve JSON without overrides. Use the
+  numbered binary format as the compatibility baseline. Test additive
+  fields in nested saves and recheck NativeAOT with each new setting.
 - Check [sparse traversal and work limits](../site/guides/GridTracer-and-Coverage.md#bounded-exact-queries).
   Rectangular voxel bounds follow block order. Bounded lookup reserves
   comparisons from the live block count. Changing scan dimensions alone
@@ -636,6 +635,115 @@ handles stay invalid. Repeat with a blocked removal and clipped edges.
 and rebuild without private access. Existing GridForge voxel partition
 and occupant callers pass unchanged. Review the shared code and its users
 before extending the consumer.
+
+### Independent lifetimes
+
+**2026-12-29 · Phase 3, step 1.** [GridLayout](../../src/GridForge/Configuration/GridLayout.cs)
+supplies the optional sparse block edge through `GridConfiguration.Layout`.
+Empty grids, index lists and masks use the same admission checks.
+Omission follows the normalized scalar scan size. Keep this default
+when a later host overrides only the scan dimensions.
+See the [tower example](../site/guides/Sparse-Grid-Storage.md#choose-a-sparse-block-size).
+
+The [column tests](../../tests/GridForge.Tests/Grids/SparseBlockLifetime.Tests.cs)
+use 16-address blocks and scalar scan size 3. Removing Y 16 or Y 14
+preserved the ticket at 15. Re-adding the removed voxel rejected the
+old ticket. Duplicate adds, occupied and blocked removals, unloading
+and reuse passed. [Registration and coverage tests](../../tests/GridForge.Tests/Grids/GridLayout.Tests.cs)
+cover rejected inputs before publication, named grids, both hex
+orientations and rectangular block order. Repeat the column with
+8 × 3 × 8 dimensions in step 2 and with typed attachments in step 3.
+
+**Measurement.** Ran the Phase 1 sparse sheets on committed `d700e15`
+first. For the initial separate-layout prototype, swapped only GridForge
+in the same external host on the Windows x64 Phase 1 machine. Used the CI source pins, Release with
+tiering off, five warmups and 30 worlds per launch. The first trial
+added 48 bytes per removal through two boxed map indexer checks.
+Using `TryGetValue` restored the edit allocation baseline.
+
+Median of launch medians in µs. Eight pairs alternated HEAD and the
+candidate with the original host. Four launches per explicit block
+edge reversed the sweep order. All used size-8 scans.
+
+| Block edge | Create | 4,096 lookups | 64 edit cycles | Bounded query | 64 scans | Dispose |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| HEAD 8 | 1,296 | 180 | 377 | 10.65 | 49.2 | 116 |
+| Default 8 | 1,305 | 177 | 363 | 10.57 | 48.9 | 113 |
+| Explicit 4 | 1,331 | 142 | 343 | 8.66 | 49.5 | 131 |
+| Explicit 8 | 1,303 | 177 | 328 | 10.86 | 48.4 | 109 |
+| Explicit 16 | 1,310 | 220 | 344 | 14.57 | 48.9 | 119 |
+
+Paired time differences changed sign. Default setup and edits retained
+835,920 and 737,568 bytes per batch. Edge 4 used 896 more setup bytes
+and 32 more edit bytes than edge 8. Lookup, bounded coverage and scans
+allocated zero. Edges 4/8/16 charged 2,049/2,689/3,649 units for the same
+128 outputs. One less stopped at 127. All size-8 scans reproduced
+`6425A121E12A3E90`. Keep the legacy default.
+
+**Verification.** Windows and Linux x64 each passed 1,736 tests in
+Release and ReleaseLean with full reported line, branch and executable
+method coverage. All 12 NativeAOT operations passed twice against the
+existing fixtures. Windows Debug passed 1,733 tests. The public tower
+example ran separately and DocFX passed with warnings as errors.
+Local probes, binary hashes and results are in `artifacts/gfphase3a/`.
+
+### Configuration and save compatibility
+
+**2026-12-29 · Phase 3, step 1 review.** Configuration now owns one
+immutable, value-comparable layout. The existing registration methods
+carry it through normalization. Storage consumes the validated size.
+Geometry keys, derived names and priority remain independent of layout.
+The three prototype registration overloads are gone.
+
+The managed layout reference lets MemoryPack use generated numbered fields.
+Rebuild consumers. The [migration guide](../MIGRATION.md#unreleased--grid-configuration-and-binary-saves)
+covers the binary break. Hosts recreate the settings or export JSON before
+upgrading. GridForge maintains one binary format. The [compatibility tests](../../tests/GridForge.Tests/Configuration/GridConfigurationMemoryPackTests.cs)
+check omitted layouts, unknown nested fields and registration admission.
+Keep registration schema 1 separate from the host save format.
+
+**Measurement for review.** Repeated committed `d700e15` first. Recompiled
+the same external hosts against each build. Four alternating pairs on the
+same Windows x64 machine used the Phase 1 pins, Release and tiering off.
+Median of launch medians, with five warmups and 30 worlds per sparse
+launch. The default configuration kept the same work, partial count,
+scan digest and zero warm lookup, bounded query and scan allocations.
+
+| Sparse sheets, µs | Create | 4,096 lookups | 64 edits | Bounded query | 64 scans | Dispose |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| HEAD | 1,260 | 167.3 | 318.6 | 10.62 | 48.1 | 101.4 |
+| Embedded layout, omitted | 1,259 | 168.3 | 320.5 | 10.58 | 48.7 | 99.4 |
+
+Setup rose from 835,920 to 835,984 bytes per world. Edits stayed at
+737,568 bytes per batch. Small timing shifts do not establish a speedup.
+
+The default named fixture used two warmup batches and seven measured
+batches of 10,000 operations per launch. Writes include a new byte array.
+Numbers below compare HEAD → candidate. Registration reads include the name.
+
+| Host value | Payload bytes | Read ns | Write ns | Read B | Write B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard binary configuration | 104 → 109 | 5 → 59 | 52 → 139 | 0 → 0 | 128 → 136 |
+| Standard binary registration | 124 → 133 | 50 → 122 | 56 → 289 | 32 → 32 | 152 → 160 |
+| JSON registration | 475 → 475 | 5,594 → 5,636 | 2,253 → 2,252 | 3,648 → 3,688 | 1,448 → 1,464 |
+
+The new format costs more at save and load. The separate sparse fixture
+with an explicit block edge of 16 uses 138 binary or 507 JSON bytes.
+Review those costs with the API change before committing.
+
+**Verification.** Windows and Linux x64 each passed 1,739 Release and
+1,737 ReleaseLean tests with full reported line, branch and executable
+method coverage. All 12 NativeAOT operations passed twice. Standard
+publish retains upstream MemoryPack warnings. Windows Debug passed
+1,736 tests. The tower example, DocFX and Pages checks passed. A .NET
+10 host referencing the matching .NET Standard 2.1 assemblies reproduced
+the binary fixtures and sparse JSON. Local evidence is in
+`artifacts/gfconfig3/`.
+
+**Adapter follow-up.** Before exposing layout controls in GridForge-Unity,
+extend both conversions in `SerializableGridConfiguration` and test a
+scan size of 3 with block size 16. The current six-field copy drops the
+override. Unity tooling stays outside this plan.
 
 ## Phase 4 — Verify both consumers
 

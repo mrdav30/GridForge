@@ -33,8 +33,10 @@ plans instead of burying it in notes.
 [Spatial Cell Partitioning and Resolution Independence](spatial-cell-partitioning-and-resolution-independence-plan.md)
 will use [independent sparse blocks and one shared scan overlay](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-2-results).
 [Phase 3](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-3--implement-the-gridforge-contract)
-separates block and scan-cell lifetimes, adds per-axis dimensions and
-extends typed partitions to scan cells while preserving voxel attachments.
+has separated sparse block and scan-cell lifetimes. The optional layout
+travels with [configuration and saves](spatial-cell-partitioning-and-resolution-independence-plan.md#configuration-and-save-compatibility).
+Next, add per-axis scan dimensions and typed scan-cell partitions while
+preserving voxel attachments.
 
 [Phase 4](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-4--verify-both-consumers)
 migrates Gravitas to spatial cells as its sole physics partition strategy

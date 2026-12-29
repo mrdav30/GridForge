@@ -133,6 +133,27 @@ derived dimensions and configuration keys from the authored input when
 migrating. Positive radii as small as one raw unit remain eligible. Exact prism
 queries can have stricter requirements.
 
+## Saving grid configurations
+
+Save a `GridConfiguration` or a `GridRegistrationDefinition` for a named
+grid. Both include the optional [sparse layout](Sparse-Grid-Storage.md#choose-a-sparse-block-size).
+Keep configured voxel addresses and other host data separately. Validate
+restored settings with `TryNormalize` or world registration. Reading a save
+does not restore live grids or registration tokens.
+
+- JSON uses the normalizing constructor in both profiles. Missing or null
+  layouts follow the scan size. Writers omit a null layout.
+- Standard MemoryPack restores the recorded fields. A serialized default
+  configuration remains invalid through MemoryPack. JSON resolves the same
+  default to unit rectangular metrics and scan size 8.
+- Configuration, layout and registration use numbered MemoryPack fields.
+  Readers skip unknown additions. Registration still requires schema
+  version 1. Keep field numbers and their encoded types stable.
+
+The numbered format starts with layout support. Recreate configurations
+and registrations saved in the previous Standard binary format or export
+them as JSON with the previous build. See the [migration guide](https://github.com/mrdav30/GridForge/blob/develop/docs/MIGRATION.md#unreleased--grid-configuration-and-binary-saves).
+
 ## Runtime Generations Validate Reuse
 
 ### Value defaults and topology distinctions
@@ -149,12 +170,7 @@ struct value bypasses that initialization and fails normalization because its
 metrics are zero. Hex configurations require explicit positive radius and layer
 height; omitted hex metrics remain invalid. Similarly, a default
 `GridDiagnosticQuery` has a zero output budget; `AllPhysical()` supplies the
-normal 65536-cell budget. JSON restores GridConfiguration through its
-normalizing constructor, while Standard MemoryPack restores its unmanaged fields
-directly. A serialized default therefore becomes a valid unit rectangular
-configuration through JSON but remains invalid through MemoryPack. Validate
-restored input explicitly. Restoration does not register a live grid or restore
-transient registration tokens.
+normal 65536-cell budget.
 
 Positive coverage padding expands supplied corners before snapping. Null, zero,
 and negative padding select zero expansion. Rectangular grid floor and ceiling

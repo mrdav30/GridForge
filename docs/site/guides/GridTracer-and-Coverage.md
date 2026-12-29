@@ -250,9 +250,10 @@ That means:
 
 - `GetCoveredVoxels(...)` skips missing sparse voxels instead of materializing
   them.
-- `GetCoveredScanCells(...)` returns only scan cells that exist for configured
-  sparse blocks.
-- Rectangular bounds skip absent blocks by scan-cell key. Unmetered hex
+- `GetCoveredScanCells(...)` visits existing scan cells independently of
+  [sparse block size](Sparse-Grid-Storage.md#choose-a-sparse-block-size).
+- Rectangular voxel bounds skip absent blocks by storage key and visit
+  configured voxels in index order within each block. Unmetered hex
   bounds seek the next configured row in the ordered voxel list and read
   only the requested R interval. A custom result list can run code during
   `Add`, so hex tracing checks each selected address against live storage

@@ -16,6 +16,7 @@ rectangular or hex-prism cells. Store full volumes or sparse regions and stream
 neighboring grids into an explicit `GridWorld`.
 
 - Register layers with priorities for terrain and overlays.
+- Size [sparse storage blocks](https://mrdav30.github.io/GridForge/guides/Sparse-Grid-Storage.html#choose-a-sparse-block-size) independently of occupant scan cells with `GridConfiguration.Layout`.
 - Trace lines and shapes, track nearby occupants, and apply blockers.
 - Attach typed state to voxels and inspect grid geometry and changes with
   engine-neutral diagnostics.
@@ -29,6 +30,9 @@ dotnet add package GridForge
 GridForge targets .NET Standard 2.1 and .NET 10. Compare the Standard and Lean
 profiles in the
 [package table](https://mrdav30.github.io/GridForge/#package-family).
+
+Rebuild hosts when upgrading to the layout-aware configuration. For existing
+Standard binary saves, follow the [migration guide](https://github.com/mrdav30/GridForge/blob/develop/docs/MIGRATION.md#unreleased--grid-configuration-and-binary-saves).
 
 ## Learn more
 

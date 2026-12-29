@@ -47,6 +47,9 @@ public class ScanCell
     /// <value>A unique identifier for this scan cell in the grid.</value>
     public int CellKey { get; private set; }
 
+    // Sparse storage counts physical voxels independently of occupants and block lifetime.
+    internal int ConfiguredVoxelCount;
+
     // Every bucket shares this grid lifetime. Keep the tokens through teardown, even after
     // the world has detached the grid. Traverse only the packed list, never the hash table.
     private long _worldToken;
@@ -126,6 +129,7 @@ public class ScanCell
                 _voxelOccupants = null;
             }
 
+            ConfiguredVoxelCount = 0;
             CellOccupantCount = 0;
 
             World = null;

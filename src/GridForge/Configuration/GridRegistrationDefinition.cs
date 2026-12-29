@@ -13,27 +13,30 @@ using MemoryPack;
 namespace GridForge.Configuration;
 
 /// <summary>Immutable authored settings for one named world registration.</summary>
-/// <remarks>Use the original <see cref="GridConfiguration"/> reader for legacy payloads, then wrap that
-/// configuration in this definition. No live world identity is serialized. Admission validates the
+/// <remarks>No live world identity is serialized. Admission validates the
 /// schema, normalizes the geometry, and resolves an omitted name using the versioned naming convention.</remarks>
 [Serializable]
-[MemoryPackable]
+[MemoryPackable(GenerateType.VersionTolerant)]
 public readonly partial struct GridRegistrationDefinition
 {
     /// <summary>The schema version of the authored definition.</summary>
     /// <value>One for the supported schema; zero for an uninitialized definition.</value>
+    [MemoryPackOrder(0)]
     public int Version { get; }
 
     /// <summary>The geometry, storage and scan settings to normalize when registering.</summary>
     /// <value>The authored configuration before world admission and snapping.</value>
+    [MemoryPackOrder(1)]
     public GridConfiguration Configuration { get; }
 
     /// <summary>The requested case-sensitive name, or null to derive a name from normalized geometry and priority.</summary>
     /// <value>The original name, including any surrounding whitespace, or null for a derived name.</value>
+    [MemoryPackOrder(2)]
     public string? Name { get; }
 
     /// <summary>The priority for automatic selection. Larger values win and equal values use the lower live slot.</summary>
     /// <value>A signed Int32. The default is zero.</value>
+    [MemoryPackOrder(3)]
     public int Priority { get; }
 
     /// <summary>Creates a version-one registration definition.</summary>

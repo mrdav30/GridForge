@@ -16,7 +16,7 @@ GridForge is organized as a small set of cooperating layers:
 | Layer                      | Main Types                                                                                                                   | Primary Responsibility                                                                      |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | World coordination         | `GridWorld`                                                                                                                  | World lifecycle, registration, adaptive top-level lookup, world events                      |
-| Configuration and identity | `GridConfiguration`, `GridConfigurationKey`, `BoundsKey`, `ObstacleToken`, `OccupantTicket`, `VoxelIndex`, `WorldVoxelIndex` | Configuration and geometry values plus exact transient runtime identity                     |
+| Configuration and identity | `GridConfiguration`, `GridLayout`, `GridConfigurationKey`, `BoundsKey`, `ObstacleToken`, `OccupantTicket`, `VoxelIndex`, `WorldVoxelIndex` | Configuration and geometry values plus exact transient runtime identity                     |
 | Per-grid storage           | `VoxelGrid`, `Voxel`, `ScanCell`, dense/sparse storage strategies                                                            | Core spatial data, local lookup, grid neighbors, occupancy and obstacle state               |
 | Mutation services          | `GridObstacleManager`, `GridOccupantManager`, `Blocker`                                                                      | Safe state changes, events, and higher-level world-space mutations                          |
 | Query services             | `GridScanManager`, `GridTracer`                                                                                              | Radius scans, filtered retrieval, line tracing, coverage enumeration                        |
@@ -91,6 +91,8 @@ flowchart TD
 ### `ScanCell` owns
 
 - a grid-local cell key
+- the count of configured sparse voxels sharing that cell, independent
+  of [storage block boundaries](Sparse-Grid-Storage.md#choose-a-sparse-block-size)
 - occupant-plus-generation buckets grouped by voxel
 - generation-aware tickets used for O(1) retrieval and stale-slot rejection
 - fast "is there anything here?" state for scan-oriented queries
@@ -112,7 +114,8 @@ That is why `GridWorld` sits above everything else:
 
 ```text
 GridConfiguration
-  -> GridWorld normalization and snapped bounds key
+  -> GridConfiguration.TryNormalize validates geometry and optional layout
+  -> GridWorld uses the snapped geometry key
   -> resolve registration name and check world-local uniqueness
   -> pooled VoxelGrid rent
   -> VoxelGrid.Initialize(...)

@@ -20,9 +20,9 @@ namespace GridForge.Configuration;
 /// Defines the configuration parameters for a grid, including boundaries, topology, storage, and scan cell size.
 /// Used to describe grid properties before a world normalizes and registers the grid.
 /// </summary>
-/// <remarks>An explicitly constructed configuration orders bounds per component, replaces nonpositive scan-cell sizes with 8, and resolves default metrics to unit edges for rectangular topology. Hex topology requires explicit positive radius and layer height. <c>default(GridConfiguration)</c> and parameterless struct construction bypass that initialization: scan-cell size and metrics remain zero, and normalization fails. System.Text.Json restoration uses this type's normalizing constructor. Standard MemoryPack uses generated unmanaged field restoration without that constructor. In particular, a serialized default value restores with scan-cell size 8 and unit rectangular metrics through JSON, but retains zero fields through MemoryPack. Neither restore path registers a live grid; validate and normalize restored input explicitly.</remarks>
+/// <remarks>An explicitly constructed configuration orders bounds per component, replaces nonpositive scan-cell sizes with 8, and resolves default metrics to unit edges for rectangular topology. Hex topology requires explicit positive radius and layer height. <c>default(GridConfiguration)</c> and parameterless struct construction bypass that initialization: scan-cell size and metrics remain zero, and normalization fails. System.Text.Json restoration uses this type's normalizing constructor. Standard MemoryPack restores the recorded field values without normalizing them. In particular, a serialized default value restores with scan-cell size 8 and unit rectangular metrics through JSON, but retains zero fields through MemoryPack. Neither restore path registers a live grid; validate and normalize restored input explicitly.</remarks>
 [Serializable]
-[MemoryPackable]
+[MemoryPackable(GenerateType.VersionTolerant)]
 public readonly partial struct GridConfiguration
 {
     /// <summary>
@@ -36,14 +36,14 @@ public readonly partial struct GridConfiguration
     /// The minimum boundary of the grid in world coordinates.
     /// </summary>
     [JsonInclude]
-    [MemoryPackInclude]
+    [MemoryPackOrder(0)]
     public readonly Vector3d BoundsMin;
 
     /// <summary>
     /// The maximum boundary of the grid in world coordinates.
     /// </summary>
     [JsonInclude]
-    [MemoryPackInclude]
+    [MemoryPackOrder(1)]
     public readonly Vector3d BoundsMax;
 
     /// <summary>
@@ -51,7 +51,7 @@ public readonly partial struct GridConfiguration
     /// Customizable based on grid density and expected entity distribution.
     /// </summary>
     [JsonInclude]
-    [MemoryPackInclude]
+    [MemoryPackOrder(2)]
     public readonly int ScanCellSize;
 
     /// <summary>
@@ -60,7 +60,7 @@ public readonly partial struct GridConfiguration
     /// interpret it as axial Q, vertical layer, and axial R.
     /// </summary>
     [JsonInclude]
-    [MemoryPackInclude]
+    [MemoryPackOrder(3)]
     public readonly GridTopologyKind TopologyKind;
 
     /// <summary>
@@ -69,7 +69,7 @@ public readonly partial struct GridConfiguration
     /// Hex-prism metrics define horizontal radius, layer height, and orientation.
     /// </summary>
     [JsonInclude]
-    [MemoryPackInclude]
+    [MemoryPackOrder(4)]
     public readonly GridTopologyMetrics TopologyMetrics;
 
     /// <summary>
@@ -77,8 +77,17 @@ public readonly partial struct GridConfiguration
     /// sparse storage materializes only explicitly configured voxels.
     /// </summary>
     [JsonInclude]
-    [MemoryPackInclude]
+    [MemoryPackOrder(5)]
     public readonly GridStorageKind StorageKind;
+
+    /// <summary>
+    /// Optional authored layout, preserved when normalizing or saving this configuration.
+    /// </summary>
+    /// <value>Null to use the normalized scan cell size for sparse blocks.</value>
+    [JsonInclude]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [MemoryPackOrder(6)]
+    public readonly GridLayout? Layout;
 
     /// <summary>
     /// The center point of the grid's bounding volume.
@@ -102,6 +111,7 @@ public readonly partial struct GridConfiguration
     /// <param name="topologyKind">The topology kind used by the grid. Defaults to rectangular-prism.</param>
     /// <param name="topologyMetrics">Cell geometry in world units. Default resolves unit rectangular metrics. Hex configurations require explicit positive radius and layer height; nondefault values are stored until validation.</param>
     /// <param name="storageKind">The physical voxel storage kind. Defaults to dense storage.</param>
+    /// <param name="layout">Optional sparse block settings. Validated during normalization.</param>
     [JsonConstructor]
     public GridConfiguration(
         Vector3d boundsMin,
@@ -109,20 +119,35 @@ public readonly partial struct GridConfiguration
         int scanCellSize = DefaultScanCellSize,
         GridTopologyKind topologyKind = GridTopologyKind.RectangularPrism,
         GridTopologyMetrics topologyMetrics = default,
-        GridStorageKind storageKind = GridStorageKind.Dense)
+        GridStorageKind storageKind = GridStorageKind.Dense,
+        GridLayout? layout = null)
+        : this(layout, Vector3d.Min(boundsMin, boundsMax), Vector3d.Max(boundsMin, boundsMax),
+            scanCellSize > 0 ? scanCellSize : DefaultScanCellSize, topologyKind,
+            topologyMetrics == default ? GridTopologyMetrics.Normalize(topologyKind, topologyMetrics) : topologyMetrics,
+            storageKind)
     {
         if (boundsMin > boundsMax)
             GridForgeLogger.Channel.Warn($"GridMin was greater than GridMax, auto-correcting values.");
+    }
 
-        BoundsMin = Vector3d.Min(boundsMin, boundsMax);
-        BoundsMax = Vector3d.Max(boundsMin, boundsMax);
-
-        ScanCellSize = scanCellSize > 0 ? scanCellSize : DefaultScanCellSize;
+    // Binary restoration must preserve uninitialized values and unordered corners until admission.
+    [MemoryPackConstructor]
+    private GridConfiguration(
+        GridLayout? layout,
+        Vector3d boundsMin,
+        Vector3d boundsMax,
+        int scanCellSize,
+        GridTopologyKind topologyKind,
+        GridTopologyMetrics topologyMetrics,
+        GridStorageKind storageKind)
+    {
+        BoundsMin = boundsMin;
+        BoundsMax = boundsMax;
+        ScanCellSize = scanCellSize;
         TopologyKind = topologyKind;
-        TopologyMetrics = topologyMetrics == default
-            ? GridTopologyMetrics.Normalize(topologyKind, topologyMetrics)
-            : topologyMetrics;
+        TopologyMetrics = topologyMetrics;
         StorageKind = storageKind;
+        Layout = layout;
     }
 
     #endregion
@@ -138,7 +163,7 @@ public readonly partial struct GridConfiguration
     /// Creates an exact identity key for this configuration's current bounds and topology.
     /// </summary>
     /// <remarks>Use the descriptor from <see cref="TryNormalize"/> for a normalized geometry key. Multiple named registrations can share that key.</remarks>
-    /// <returns>An exact bounds/topology key. Storage kind and scan-cell size are excluded.</returns>
+    /// <returns>An exact bounds/topology key. Storage kind, scan-cell size and layout are excluded.</returns>
     public readonly GridConfigurationKey ToGridKey() =>
         new(BoundsMin, BoundsMax, TopologyKind, TopologyMetrics);
 
@@ -149,7 +174,7 @@ public readonly partial struct GridConfiguration
     /// The normalized configuration, exact binding key, dimensions, and local-index validator.
     /// </param>
     /// <returns>
-    /// True when the topology and dimensions are supported; otherwise false and
+    /// True when the topology, dimensions and optional layout are supported; otherwise false and
     /// <paramref name="descriptor"/> is default.
     /// </returns>
     /// <remarks>
@@ -167,7 +192,7 @@ public readonly partial struct GridConfiguration
         if (!GridTopologyFactory.TryCreate(this, out IGridTopology? topology))
             return false;
 
-        // Unmanaged restoration can bypass the constructor's component-wise ordering.
+        // Binary restoration can bypass the constructor's component-wise ordering.
         GridDimensions dimensions = topology!.NormalizeConfiguration(
             Vector3d.Min(BoundsMin, BoundsMax),
             Vector3d.Max(BoundsMin, BoundsMax),
@@ -188,7 +213,10 @@ public readonly partial struct GridConfiguration
         }
 
         GridConfiguration normalizedConfiguration = new GridConfiguration(
-            boundsMin, boundsMax, ScanCellSize, TopologyKind, TopologyMetrics, StorageKind);
+            boundsMin, boundsMax, ScanCellSize, TopologyKind, TopologyMetrics, StorageKind, Layout);
+        if (Layout != null && !Layout.IsValid(normalizedConfiguration, dimensions))
+            return false;
+
         descriptor = new NormalizedGridConfiguration(normalizedConfiguration, topology, dimensions);
         return true;
     }

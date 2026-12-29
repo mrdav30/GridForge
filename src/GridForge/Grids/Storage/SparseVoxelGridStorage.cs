@@ -8,6 +8,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
 using GridForge.Grids.Topology;
@@ -31,21 +32,21 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
 
     private SwiftSparseMap<SparseVoxelBlock>? _blocks;
     private Voxel[]? _voxels;
-    private int _scanCellSize;
-    private int _scanWidth;
-    private int _scanHeight;
-    private int _scanLength;
-    private int _scanLayerSize;
+    internal int BlockSize { get; private set; }
+    private int _blockWidth;
+    private int _blockHeight;
+    private int _blockLength;
+    private int _blockLayerSize;
     private SwiftFixedBVH<Voxel>? _closestVoxelTree;
     private int[]? _closestQueryStack;
 
     public void Initialize(VoxelGrid grid, VoxelIndex[] configuredVoxels)
     {
-        _scanCellSize = grid.ScanCellSize;
-        _scanWidth = grid.ScanWidth;
-        _scanHeight = grid.ScanHeight;
-        _scanLength = grid.ScanLength;
-        _scanLayerSize = grid.ScanWidth * grid.ScanHeight;
+        BlockSize = grid.Configuration.Layout?.SparseBlockSize ?? grid.ScanCellSize;
+        _blockWidth = (grid.Width - 1) / BlockSize + 1;
+        _blockHeight = (grid.Height - 1) / BlockSize + 1;
+        _blockLength = (grid.Length - 1) / BlockSize + 1;
+        _blockLayerSize = _blockWidth * _blockHeight;
 
         ConfiguredVoxelCount = configuredVoxels.Length;
         if (ConfiguredVoxelCount == 0)
@@ -54,7 +55,7 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         SwiftDictionary<int, int> blockCapacities = Pools.SparseVoxelBlockCapacityPool.Rent();
         try
         {
-            CountConfiguredVoxelsPerBlock(grid, configuredVoxels, blockCapacities);
+            CountConfiguredVoxelsPerBlock(configuredVoxels, blockCapacities);
             ScanCells = Pools.ScanCellMapPool.Rent();
             _blocks = Pools.SparseVoxelBlockMapPool.Rent();
             _voxels = ArrayPool<Voxel>.Shared.Rent(ConfiguredVoxelCount);
@@ -63,17 +64,12 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
             for (int i = 0; i < configuredVoxels.Length; i++)
             {
                 VoxelIndex index = configuredVoxels[i];
-                int cellKey = grid.GetScanCellKey(index);
-
-                if (!_blocks.TryGetValue(cellKey, out SparseVoxelBlock? block))
-                {
-                    block = Pools.SparseVoxelBlockPool.Rent();
-                    block.Initialize(grid, cellKey, blockCapacities[cellKey]);
-                    _blocks.Add(cellKey, block);
-                    ScanCells.Add(cellKey, block.ScanCell!);
-                }
+                int key = GetBlockKey(index.x, index.y, index.z);
+                if (!_blocks.TryGetValue(key, out SparseVoxelBlock? block))
+                    block = CreateBlock(key, blockCapacities[key]);
 
                 Voxel voxel = block.AddPreparedVoxel(grid, index);
+                IncludeInScanCell(grid, voxel.ScanCellKey);
                 _voxels[i] = voxel;
                 AddVoxelToClosestTree(voxel, ConfiguredVoxelCount);
             }
@@ -87,7 +83,8 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
     public void Reset(VoxelGrid grid, ref GridChangePublication publication)
     {
         ReleaseBlocks(grid, ref publication);
-        ReleaseScanCells();
+        ScanCellStorage.Release(ScanCells);
+        ScanCells = null;
         ReleaseVoxelCache();
         ReleaseClosestVoxelTree();
 
@@ -130,7 +127,7 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         if (_blocks == null)
             return null;
 
-        _blocks.TryGetValue(GetScanCellKey(x, y, z), out SparseVoxelBlock? block);
+        _blocks.TryGetValue(GetBlockKey(x, y, z), out SparseVoxelBlock? block);
         return block;
     }
 
@@ -149,13 +146,6 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
 
         result = GetClosestVoxelFromTree(position);
         return true;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool TryGetScanCell(int key, out ScanCell? result)
-    {
-        result = null;
-        return ScanCells?.TryGetValue(key, out result) == true;
     }
 
     public IEnumerable<Voxel> EnumerateVoxels()
@@ -183,25 +173,20 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
     public bool TryAddVoxel(VoxelGrid grid, VoxelIndex index, out Voxel? voxel, ulong materializationSequence = 0)
     {
         voxel = null;
-        int cellKey = grid.GetScanCellKey(index);
-        if (cellKey < 0)
+        int key = GetBlockKey(index.x, index.y, index.z);
+        if (key < 0)
             return false;
 
         EnsureStorageMaps();
+        if (!_blocks!.TryGetValue(key, out SparseVoxelBlock? block))
+            block = CreateBlock(key, 1);
 
-        if (!_blocks!.TryGetValue(cellKey, out SparseVoxelBlock? block))
-        {
-            block = Pools.SparseVoxelBlockPool.Rent();
-            block.Initialize(grid, cellKey, capacity: 1);
-            _blocks.Add(cellKey, block);
-            ScanCells!.Add(cellKey, block.ScanCell!);
-        }
-
-        if (!block!.TryAddVoxel(grid, index, out voxel, materializationSequence))
+        if (!block.TryAddVoxel(grid, index, out voxel, materializationSequence))
             return false;
 
-        AddVoxelToCache(voxel!);
-        AddVoxelToClosestTree(voxel!, ConfiguredVoxelCount + 1);
+        IncludeInScanCell(grid, voxel!.ScanCellKey);
+        AddVoxelToCache(voxel);
+        AddVoxelToClosestTree(voxel, ConfiguredVoxelCount + 1);
         ConfiguredVoxelCount++;
         return true;
     }
@@ -212,11 +197,11 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         if (_blocks == null)
             return false;
 
-        int cellKey = grid.GetScanCellKey(index);
-        if (cellKey < 0)
+        int blockKey = GetBlockKey(index.x, index.y, index.z);
+        if (blockKey < 0)
             return false;
 
-        if (!_blocks.TryGetValue(cellKey, out SparseVoxelBlock? block))
+        if (!_blocks.TryGetValue(blockKey, out SparseVoxelBlock? block))
             return false;
 
         if (!block!.TryDetachVoxel(index, out voxel))
@@ -226,11 +211,25 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         RemoveVoxelFromCache(index);
         RemoveVoxelFromClosestTree(voxel!);
         ConfiguredVoxelCount--;
-        voxel!.Reset(grid);
+        int scanKey = voxel!.ScanCellKey;
+        voxel.Reset(grid);
         Pools.VoxelPool.Release(voxel);
 
         if (block.Count == 0)
-            ReleaseBlock(cellKey, block);
+        {
+            _blocks.Remove(blockKey);
+            Pools.SparseVoxelBlockPool.Release(block);
+        }
+
+        // Every configured voxel has a cell. TryGetValue avoids boxing the key
+        // in the map indexer's exception guards on successful removals.
+        bool found = ScanCells!.TryGetValue(scanKey, out ScanCell? cell);
+        Debug.Assert(found);
+        if (--cell!.ConfiguredVoxelCount == 0)
+        {
+            ScanCells.Remove(scanKey);
+            Pools.ScanCellPool.Release(cell);
+        }
 
         ReleaseEmptyStorageMapsIfNeeded();
         return true;
@@ -277,77 +276,62 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         SwiftList<Voxel> results,
         SwiftHashSet<Voxel>? redundancy)
     {
-        if (_blocks == null || _scanCellSize <= 0)
+        if (_blocks == null)
             return;
 
-        int scanXMin = min.x / _scanCellSize;
-        int scanYMin = min.y / _scanCellSize;
-        int scanZMin = min.z / _scanCellSize;
-        int scanXMax = max.x / _scanCellSize;
-        int scanYMax = max.y / _scanCellSize;
-        int scanZMax = max.z / _scanCellSize;
+        int blockXMin = min.x / BlockSize;
+        int blockYMin = min.y / BlockSize;
+        int blockZMin = min.z / BlockSize;
+        int blockXMax = max.x / BlockSize;
+        int blockYMax = max.y / BlockSize;
+        int blockZMax = max.z / BlockSize;
 
-        for (long scanX = scanXMin; scanX <= scanXMax; scanX++)
+        for (long blockX = blockXMin; blockX <= blockXMax; blockX++)
         {
-            for (long scanY = scanYMin; scanY <= scanYMax; scanY++)
+            for (long blockY = blockYMin; blockY <= blockYMax; blockY++)
             {
-                for (long scanZ = scanZMin; scanZ <= scanZMax; scanZ++)
+                for (long blockZ = blockZMin; blockZ <= blockZMax; blockZ++)
                 {
-                    int cellKey = GetScanCellKeyFromScanCoordinates(
-                        (int)scanX,
-                        (int)scanY,
-                        (int)scanZ);
-                    if (cellKey >= 0 && _blocks.TryGetValue(cellKey, out SparseVoxelBlock? block))
+                    int blockKey = FlattenBlockKey(
+                        (int)blockX,
+                        (int)blockY,
+                        (int)blockZ);
+                    if (blockKey >= 0 && _blocks.TryGetValue(blockKey, out SparseVoxelBlock? block))
                         block.AddVoxelsInIndexRange(min, max, results, redundancy);
                 }
             }
         }
     }
 
-    public void AddScanCellsInRange(
-        VoxelGrid _,
-        int xMin,
-        int yMin,
-        int zMin,
-        int xMax,
-        int yMax,
-        int zMax,
-        SwiftList<ScanCell> results,
-        SwiftHashSet<ScanCell> redundancy)
+    private SparseVoxelBlock CreateBlock(int key, int capacity)
     {
-        if (_blocks == null)
-            return;
-
-        for (long x = xMin; x <= xMax; x++)
-        {
-            for (long y = yMin; y <= yMax; y++)
-            {
-                for (long z = zMin; z <= zMax; z++)
-                {
-                    int cellKey = GetScanCellKeyFromScanCoordinates(
-                        (int)x,
-                        (int)y,
-                        (int)z);
-                    if (cellKey >= 0
-                        && _blocks.TryGetValue(cellKey, out SparseVoxelBlock? block)
-                        && redundancy.Add(block.ScanCell!))
-                    {
-                        results.Add(block.ScanCell!);
-                    }
-                }
-            }
-        }
+        SparseVoxelBlock block = Pools.SparseVoxelBlockPool.Rent();
+        block.Initialize(capacity);
+        _blocks!.Add(key, block);
+        return block;
     }
 
-    private static void CountConfiguredVoxelsPerBlock(
-        VoxelGrid grid,
+    private void IncludeInScanCell(VoxelGrid grid, int key)
+    {
+        if (!ScanCells!.TryGetValue(key, out ScanCell? cell))
+        {
+            cell = Pools.ScanCellPool.Rent();
+            cell.Initialize(grid, key);
+            ScanCells.Add(key, cell);
+        }
+
+        cell.ConfiguredVoxelCount++;
+    }
+
+    private void CountConfiguredVoxelsPerBlock(
         VoxelIndex[] configuredVoxels,
         SwiftDictionary<int, int> result)
     {
         result.EnsureCapacity(configuredVoxels.Length);
         for (int i = 0; i < configuredVoxels.Length; i++)
         {
-            int key = grid.GetScanCellKey(configuredVoxels[i]);
+            VoxelIndex index = configuredVoxels[i];
+            int key = GetBlockKey(index.x, index.y, index.z);
             if (result.TryGetValue(key, out int count))
                 result[key] = count + 1;
             else
@@ -538,13 +522,6 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         _closestQueryStack = replacement;
     }
 
-    private void ReleaseBlock(int cellKey, SparseVoxelBlock block)
-    {
-        ScanCells!.Remove(cellKey);
-        _blocks!.Remove(cellKey);
-        Pools.SparseVoxelBlockPool.Release(block);
-    }
-
     private void ReleaseEmptyStorageMapsIfNeeded()
     {
         if (ConfiguredVoxelCount != 0)
@@ -558,26 +535,26 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int GetScanCellKey(int x, int y, int z)
+    private int GetBlockKey(int x, int y, int z)
     {
-        int scanX = x / _scanCellSize;
-        int scanY = y / _scanCellSize;
-        int scanZ = z / _scanCellSize;
+        int blockX = x / BlockSize;
+        int blockY = y / BlockSize;
+        int blockZ = z / BlockSize;
 
-        return GetScanCellKeyFromScanCoordinates(scanX, scanY, scanZ);
+        return FlattenBlockKey(blockX, blockY, blockZ);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int GetScanCellKeyFromScanCoordinates(int scanX, int scanY, int scanZ)
+    private int FlattenBlockKey(int blockX, int blockY, int blockZ)
     {
-        if ((uint)scanX >= (uint)_scanWidth
-            || (uint)scanY >= (uint)_scanHeight
-            || (uint)scanZ >= (uint)_scanLength)
+        if ((uint)blockX >= (uint)_blockWidth
+            || (uint)blockY >= (uint)_blockHeight
+            || (uint)blockZ >= (uint)_blockLength)
         {
             return -1;
         }
 
-        return scanX + scanY * _scanWidth + scanZ * _scanLayerSize;
+        return blockX + blockY * _blockWidth + blockZ * _blockLayerSize;
     }
 
     private void ReleaseBlocks(VoxelGrid grid, ref GridChangePublication publication)
@@ -597,26 +574,17 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         _blocks = null;
     }
 
-    private void ReleaseScanCells()
-    {
-        if (ScanCells == null)
-            return;
-
-        Pools.ScanCellMapPool.Release(ScanCells);
-        ScanCells = null;
-    }
-
     private void ReleaseVoxelCache()
     {
         if (_voxels != null)
             ArrayPool<Voxel>.Shared.Return(_voxels, clearArray: true);
 
         _voxels = null;
-        _scanCellSize = 0;
-        _scanWidth = 0;
-        _scanHeight = 0;
-        _scanLength = 0;
-        _scanLayerSize = 0;
+        BlockSize = 0;
+        _blockWidth = 0;
+        _blockHeight = 0;
+        _blockLength = 0;
+        _blockLayerSize = 0;
     }
 
     private void ReleaseClosestVoxelTree()

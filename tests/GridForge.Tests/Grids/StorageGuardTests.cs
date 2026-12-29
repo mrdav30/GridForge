@@ -148,6 +148,8 @@ public sealed class StorageGuardTests
 
         Assert.True(storage.TryAddVoxel(grid, new VoxelIndex(0, 0, 0), out Voxel added));
         Assert.NotNull(added);
+        Assert.False(storage.TryGetVoxel(0, -2, 0, out _));
+        Assert.False(storage.TryGetVoxel(0, 0, -2, out _));
         Assert.False(storage.TryAddVoxel(grid, new VoxelIndex(0, 0, 0), out Voxel duplicate));
         Assert.Null(duplicate);
         Assert.False(storage.TryRemoveVoxel(grid, new VoxelIndex(-1, 0, 0), out Voxel invalidRemoved));
@@ -228,8 +230,6 @@ public sealed class StorageGuardTests
         publication.ThrowIfFailed();
 
         Assert.Empty(voxels);
-        Assert.Equal(-1, block.CellKey);
-        Assert.Null(block.ScanCell);
         Assert.Equal(0, block.Count);
     }
 
@@ -243,7 +243,7 @@ public sealed class StorageGuardTests
         VoxelGrid grid = world.ActiveGrids[gridIndex];
         SparseVoxelBlock block = new SparseVoxelBlock();
 
-        block.Initialize(grid, cellKey: 0, capacity: 0);
+        block.Initialize(capacity: 0);
 
         Assert.True(block.TryAddVoxel(grid, new VoxelIndex(0, 0, 0), out Voxel first));
         Assert.NotNull(first);
