@@ -2670,8 +2670,75 @@ public sealed class GridCellGeometryTests : IDisposable
         Assert.Equal(new Vector3d(5, -4, 9), targetAnchor);
     }
 
+    [Theory]
+    [InlineData(HexOrientation.PointyTop, 1)]
+    [InlineData(HexOrientation.FlatTop, 1)]
+    [InlineData(HexOrientation.PointyTop, 3)]
+    [InlineData(HexOrientation.FlatTop, 3)]
+    public void HexCrossingsStraddleTheMidpointAndClearBothWalls(HexOrientation orientation, int scale)
+    {
+        // Radius 1 has no exact interior lattice point. At radius 3 the two
+        // interior points are at thirds, still too close to a corner.
+        var configuration = new GridConfiguration(
+            new Vector3d(-24, 0, -24) * scale, new Vector3d(48, 0, 48) * scale,
+            topologyKind: GridTopologyKind.HexPrism,
+            topologyMetrics: GridTopologyMetrics.Hex((Fixed64)scale, Fixed64.One, orientation));
+        Assert.True(configuration.TryNormalize(out var binding));
+        Assert.True(binding.TryGetCellPrism(new VoxelIndex(6, 0, 5), out var source));
+        for (HexDirection direction = HexDirection.QPositive; direction <= HexDirection.RPositive; direction++)
+        {
+            var offset = HexDirectionUtility.GetOffset(direction);
+            Assert.True(binding.TryGetCellPrism(new VoxelIndex(6 + offset.x, 0, 5 + offset.z), out var target));
+            Assert.True(GridCellGeometry.TryCreateNavigationPortal(source, target, out var portal));
+            Fixed64 radius = portal.MaximumHorizontalRadius;
+            long half = Fixed64.Half.m_rawValue * scale;
+            Assert.InRange(radius.m_rawValue, half - 1, half);
+            Assert.False(portal.TryResolveProfile(radius + Fixed64.MinIncrement, Fixed64.One, out _, out _));
+            Assert.True(portal.TryResolveProfile(radius, Fixed64.One, out var entry, out var exit));
+            Assert.True(source.Contains(entry));
+            Assert.True(target.Contains(exit));
+            Assert.True(GridCellGeometry.TryCreateNavigationPortal(target, source, out var reverse));
+            Assert.True(reverse.TryResolveProfile(radius, Fixed64.One, out var backEntry, out var backExit));
+            Assert.Equal(entry, backExit);
+            Assert.Equal(exit, backEntry);
+
+            Vector3d from = source.Center - Vector3d.Up * Fixed64.Half;
+            Vector3d to = target.Center - Vector3d.Up * Fixed64.Half;
+            var cursor = new GridNavigationCorridorValidationCursor(2, from, to, radius, Fixed64.One);
+            var points = new Vector3d[2];
+            Assert.Equal(GridNavigationCorridorValidationStatus.Complete,
+                cursor.Advance(new[] { source, target }, points, 5));
+            Assert.Equal(entry, points[0]);
+            if (from.X == to.X || from.Z == to.Z)
+            {
+                Assert.Equal(1, cursor.PortalWaypointCount);
+                Assert.Equal(entry, exit);
+                continue;
+            }
+
+            Assert.Equal(2, cursor.PortalWaypointCount);
+            Assert.Equal(exit, points[1]);
+            Assert.Equal(portal.VerticalFaceSegmentStart + portal.VerticalFaceSegmentEnd,
+                entry.ToVector2d() + exit.ToVector2d());
+            Assert.True(GridCellGeometry.TryGetNavigationPortalTraversalParameters(
+                source, target, portal, entry, exit, radius, Fixed64.One, out var lo, out var hi));
+            Assert.True(source.Contains(Vector3d.Lerp(entry, exit, lo)));
+            Assert.True(target.Contains(Vector3d.Lerp(entry, exit, hi)));
+
+            // A short step across the face can reconstruct both bounds
+            // on the same side when only the parameter is rounded out.
+            var middle = Vector3d.Lerp(from, to, Fixed64.Half);
+            var step = (to - from) * Fixed64.FromFraction(1, 64);
+            Assert.True(GridCellGeometry.TryGetNavigationPortalTraversalParameters(
+                source, target, portal, middle - step, middle + step, Fixed64.FromFraction(3, 8), Fixed64.One,
+                out lo, out hi));
+            Assert.True(source.Contains(Vector3d.Lerp(middle - step, middle + step, lo)));
+            Assert.True(target.Contains(Vector3d.Lerp(middle - step, middle + step, hi)));
+        }
+    }
+
     [Fact]
-    public void NavigationPortal_HexCompilation_ShouldFallBackToSharedEndpointAtRawRadius()
+    public void NavigationPortal_HexCompilation_PreservesPointRouteAndTranslatesBodyCrossing()
     {
         Fixed64 radius = Fixed64.FromRaw(4_294_967_302L);
         var configuration = new GridConfiguration(
@@ -2706,12 +2773,11 @@ public sealed class GridCellGeometryTests : IDisposable
                 source.VerticalMin,
                 Fixed64.FromRaw(-77_309_411_316L)),
             portal.CanonicalFacePoint);
-        Assert.Equal(Fixed64.Zero, portal.MaximumHorizontalRadius);
-        Assert.False(portal.TryResolveProfile(
-            Fixed64.MinIncrement,
-            Fixed64.One,
-            out _,
-            out _));
+        Assert.True(portal.TryResolveProfile(
+            Fixed64.MinIncrement, Fixed64.One, out var entry, out var exit));
+        Assert.NotEqual(entry, exit);
+        Assert.True(source.Contains(entry));
+        Assert.True(target.Contains(exit));
         Assert.True(portal.TryResolveProfile(
             Fixed64.Zero,
             Fixed64.One,

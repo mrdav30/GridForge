@@ -32,7 +32,8 @@ public readonly struct GridNavigationPortal
     /// <value>The exact target-center displacement from the source center.</value>
     public Vector3d SourceToTarget { get; }
 
-    /// <summary>The canonical foot crossing on the shared face.</summary>
+    /// <summary>The exact point crossing on the shared face. Use <see cref="TryResolveProfile"/>
+    /// for the directed anchors of a body with radius.</summary>
     /// <value>The canonical foot crossing on the shared face.</value>
     public Vector3d CanonicalFacePoint { get; }
 
@@ -130,6 +131,10 @@ public readonly struct GridNavigationPortal
     /// <summary>
     /// Attempts to fit a fixed-point body profile and resolve its directed source and target foot anchors.
     /// </summary>
+    /// <remarks>
+    /// On a sloping face without a representable midpoint, a positive-radius
+    /// body crosses between distinct anchors. Traverse both in order.
+    /// </remarks>
     /// <param name="horizontalRadius">The required nonnegative horizontal body radius.</param>
     /// <param name="bodyHeight">The required positive body height.</param>
     /// <param name="sourceFootAnchor">The last canonical foot anchor on the source side.</param>
@@ -163,6 +168,11 @@ public readonly struct GridNavigationPortal
 
         if (FaceKind == VoxelContactFaceKind.Vertical)
         {
+            if (horizontalRadius > Fixed64.Zero && NeedsMidpointCrossing())
+            {
+                ResolveMidpointCrossing(out sourceFootAnchor, out targetFootAnchor);
+                return true;
+            }
             sourceFootAnchor = CanonicalFacePoint;
             targetFootAnchor = CanonicalFacePoint;
             return true;
@@ -189,5 +199,31 @@ public readonly struct GridNavigationPortal
         sourceFootAnchor = default;
         targetFootAnchor = default;
         return false;
+    }
+
+    private bool NeedsMidpointCrossing()
+    {
+        Vector2d a = VerticalFaceSegmentStart;
+        Vector2d b = VerticalFaceSegmentEnd;
+        // Axis-aligned faces already have the nearest usable point on the face.
+        return a.X != b.X && a.Y != b.Y
+            && (((a.X.m_rawValue ^ b.X.m_rawValue) | (a.Y.m_rawValue ^ b.Y.m_rawValue)) & 1L) != 0;
+    }
+
+    private void ResolveMidpointCrossing(out Vector3d source, out Vector3d target)
+    {
+        Vector2d start = VerticalFaceSegmentStart;
+        Vector2d end = VerticalFaceSegmentEnd;
+        Vector2d delta = end - start;
+        var half = new Vector2d(Fixed64.FromRaw(delta.X.m_rawValue / 2), Fixed64.FromRaw(delta.Y.m_rawValue / 2));
+        // Round X toward one endpoint and Z toward the other. Even when
+        // both spans are odd the pair crosses the face, never along it.
+        var first = new Vector3d(start.X + half.X, CanonicalFacePoint.Y, end.Y - half.Y);
+        var second = new Vector3d(end.X - half.X, CanonicalFacePoint.Y, start.Y + half.Y);
+        int targetSide = Vector2d.OrientationSign(Vector2d.Zero, delta, SourceToTarget.ToVector2d());
+        if (Vector2d.OrientationSign(start, end, first.ToVector2d()) == targetSide)
+            (first, second) = (second, first);
+        source = first;
+        target = second;
     }
 }

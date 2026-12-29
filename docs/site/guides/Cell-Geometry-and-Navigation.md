@@ -35,6 +35,21 @@ the mathematical intersection. If the hull cannot span a polygon,
 `HorizontalPolygon` is empty and `IsAreaRepresentable` is false. Check
 `IsPositiveAreaFace` before treating a face as a possible portal.
 
+### Crossing a sloping hex face
+
+A walker can fit through a face even when the only fixed-point positions
+on the edge are its two corners. Call `portal.TryResolveProfile` with the
+body radius and height. Follow the source anchor, then the target anchor.
+They can differ by one raw unit on either or both horizontal axes. The
+segment between them passes through the exact middle of the opening.
+Reversing the crossing swaps the anchors.
+
+`CanonicalFacePoint` is still the exact point crossing for a vertical face.
+A point can use it even when a wider body needs the middle. Read
+`MaximumHorizontalRadius` as the conservative capacity of the resolved
+crossing. A corridor can emit two waypoints for one vertical face, so
+consume the reported `PortalWaypointCount`.
+
 ## Body clearance and endpoint allowances
 
 `IsNavigationBodySegmentValid(...)` is the allocation-free swept-body clearance
@@ -54,7 +69,10 @@ degenerate-segment form.
 `TryGetNavigationPortalTraversalParameters(...)` additionally revalidates a
 directed portal against both authored prisms. Vertical crossings return a
 source/target parameter enclosure whose reconstructed endpoints are certified in
-the corresponding prisms. Horizontal crossings return ordered parameters; the
+the corresponding prisms. On short steps across a sloping face, rounding
+can put both positions on one side. GridForge widens the affected parameter
+bound until the positions straddle the face and checks the entire gap.
+Horizontal crossings return ordered parameters; the
 exact profile anchors resolved from the portal remain the geometric authority
 rather than points reconstructed from rounded parameters. Two selected openings
 on one wall retain independent height bands. One segment is conservatively

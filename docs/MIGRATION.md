@@ -1,5 +1,14 @@
 # GridForge Migration Guide
 
+## Unreleased — Hex navigation portals
+
+Recompile retained portals from the original cell prisms. A vertical
+`GridNavigationPortal` can now [resolve two distinct foot anchors](site/guides/Cell-Geometry-and-Navigation.md#crossing-a-sloping-hex-face)
+for a positive-radius body. Follow both outputs of `TryResolveProfile`
+in order. Keep space for two waypoints per crossing, including vertical
+faces. Update lockstep peers together. This correction changes reachable
+routes and their costs without changing saved grid inputs.
+
 ## Unreleased — Grid configuration and binary saves
 
 **Breaking change.** Rebuild hosts and adapters together. Bounds and

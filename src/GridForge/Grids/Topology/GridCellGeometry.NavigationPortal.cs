@@ -48,21 +48,15 @@ public static partial class GridCellGeometry
             Fixed64 faceHeight = contact.VerticalMax - contact.VerticalMin;
 
             Vector2d center = GetNearestRepresentableSegmentMidpoint(
-                contact.HorizontalSegmentStart,
-                contact.HorizontalSegmentEnd);
+                contact.HorizontalSegmentStart, contact.HorizontalSegmentEnd, out Vector2d halfSpan);
             var canonicalFacePoint = new Vector3d(center.X, contact.VerticalMin, center.Y);
-            Fixed64 startClearance = GetConservativeDistance(
-                contact.HorizontalSegmentStart,
-                center);
-            Fixed64 endClearance = GetConservativeDistance(
-                center,
-                contact.HorizontalSegmentEnd);
+            Fixed64 clearance = GetConservativeDistance(halfSpan);
 
             portal = new GridNavigationPortal(
                 VoxelContactFaceKind.Vertical,
                 sourceToTarget,
                 canonicalFacePoint,
-                FixedMath.Min(startClearance, endClearance),
+                clearance,
                 faceHeight,
                 contact.HorizontalSegmentStart,
                 contact.HorizontalSegmentEnd);
@@ -284,24 +278,27 @@ public static partial class GridCellGeometry
         return 0;
     }
 
-    private static Fixed64 GetConservativeDistance(
-        Vector2d start,
-        Vector2d end)
+    private static Fixed64 GetConservativeDistance(Vector2d halfSpan)
     {
-        bool hasDistance = Vector2d.TryGetDistance(start, end, out Fixed64 distance);
+        bool hasDistance = Vector2d.TryGetDistance(Vector2d.Zero, halfSpan, out Fixed64 distance);
         Debug.Assert(hasDistance);
 
         Vector2d representedDistance = new Vector2d(distance, Fixed64.Zero);
-        if (Vector2d.CompareDistanceSquared(start, end, Vector2d.Zero, representedDistance) < 0)
+        if (Vector2d.CompareDistanceSquared(Vector2d.Zero, halfSpan, Vector2d.Zero, representedDistance) < 0)
             distance = Fixed64.FromRaw(distance.m_rawValue - 1L);
 
         return distance;
     }
 
-    private static Vector2d GetNearestRepresentableSegmentMidpoint(Vector2d start, Vector2d end)
+    private static Vector2d GetNearestRepresentableSegmentMidpoint(
+        Vector2d start, Vector2d end, out Vector2d halfSpan)
     {
         ulong xDelta = unchecked((ulong)end.X.m_rawValue - (ulong)start.X.m_rawValue);
         GetSignedDifference(end.Y.m_rawValue, start.Y.m_rawValue, out bool yNegative, out ulong yDelta);
+        // A body's two anchors can straddle the exact midpoint. Every point
+        // between them is at least these component distances from either
+        // endpoint. Halve unsigned spans before converting back to Fixed64.
+        halfSpan = new Vector2d(Fixed64.FromRaw((long)(xDelta >> 1)), Fixed64.FromRaw((long)(yDelta >> 1)));
         ulong divisor = GetGreatestCommonDivisor(xDelta, yDelta);
         ulong latticeIndex = divisor >> 1;
         ulong xOffset = (xDelta / divisor) * latticeIndex;

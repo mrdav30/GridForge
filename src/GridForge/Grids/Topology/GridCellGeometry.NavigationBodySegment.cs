@@ -106,7 +106,7 @@ public static partial class GridCellGeometry
             FixedSegment2d opening = new(
                 portal.VerticalFaceSegmentStart,
                 portal.VerticalFaceSegmentEnd);
-            if (!IsDirectedPortalCrossing(sourcePrism, path, opening)
+            if (!IsDirectedPortalCrossing(sourcePrism, path, opening, out int sourceSide)
                 || !path.TryGetUniqueIntersectionParameterEnclosure(
                     opening,
                     out _,
@@ -117,6 +117,8 @@ public static partial class GridCellGeometry
                 targetParameter = default;
                 return false;
             }
+
+            EncloseObliqueCrossing(path, opening, sourceSide, ref sourceParameter, ref targetParameter);
 
             // The directed crossing already proves overlap. A level segment has
             // the same vertical bounds over every nonempty parameter interval.
@@ -490,16 +492,43 @@ public static partial class GridCellGeometry
             portal);
     }
 
+    private static void EncloseObliqueCrossing(
+        FixedSegment2d path, FixedSegment2d opening, int sourceSide,
+        ref Fixed64 sourceParameter, ref Fixed64 targetParameter)
+    {
+        if (opening.Start.X == opening.End.X || opening.Start.Y == opening.End.Y)
+            return;
+
+        // For a short stride, one raw parameter step can move neither
+        // coordinate. Widen only a bound that reconstructed on the wrong
+        // side. The directed test proves both original endpoints, so
+        // doubling reaches a valid side within 32 steps. The caller checks
+        // the entire widened gap against the walls.
+        sourceParameter = OnSide(sourceParameter, sourceSide, -Fixed64.MinIncrement);
+        targetParameter = OnSide(targetParameter, -sourceSide, Fixed64.MinIncrement);
+
+        Fixed64 OnSide(Fixed64 parameter, int side, Fixed64 step)
+        {
+            while (Vector2d.OrientationSign(opening.Start, opening.End,
+                Vector2d.Lerp(path.Start, path.End, parameter)) == -side)
+            {
+                parameter = FixedMath.Clamp01(parameter + step);
+                step += step;
+            }
+            return parameter;
+        }
+    }
+
     private static bool IsDirectedPortalCrossing(
         in GridCellPrism sourcePrism,
         FixedSegment2d path,
-        FixedSegment2d opening)
+        FixedSegment2d opening,
+        out int sourceSide)
     {
+        sourceSide = Vector2d.OrientationSign(opening.Start, opening.End, sourcePrism.Center.ToVector2d());
         if (path.Start == path.End)
             return false;
 
-        Vector2d sourceCenter = new(sourcePrism.Center.X, sourcePrism.Center.Z);
-        int sourceSide = Vector2d.OrientationSign(opening.Start, opening.End, sourceCenter);
         int startSide = Vector2d.OrientationSign(opening.Start, opening.End, path.Start);
         int endSide = Vector2d.OrientationSign(opening.Start, opening.End, path.End);
         return (startSide == 0 || startSide == sourceSide)

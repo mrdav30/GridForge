@@ -229,7 +229,7 @@ public struct GridNavigationCorridorValidationCursor
         }
 
         _previousPoint = sourcePoint;
-        if (outgoingPortal.FaceKind == VoxelContactFaceKind.Horizontal)
+        if (sourcePoint != targetPoint)
         {
             portalWaypoints[_portalWaypointCount++] = targetPoint;
             if (!TryAccumulateDistance(_previousPoint, targetPoint))
