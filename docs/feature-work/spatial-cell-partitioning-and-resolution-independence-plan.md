@@ -5,7 +5,8 @@
 **Status:** [Phase 5](#phase-5--measure-harden-and-hand-back) in progress.
 The [respawn investigation](#formation-respawn) separated recurring coverage
 allocations from initial partition growth. [Distributed wake](#distributed-wake)
-is now a control for the formation comparison. The [combined host](#combined-host-follow-up)
+and [supported formation](#formation-layouts) are regression controls for the
+[remaining standalone checks](#remaining-standalone-checks). The [combined host](#combined-host-follow-up)
 is deferred by the owner. Its performance decision remains open.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
@@ -1364,12 +1365,66 @@ also vary **physical voxel size** with the scan dimensions held fixed.
 Those runs still have occasional slow ticks. No GridForge runtime or
 storage change is needed for 033.
 
+### Formation layouts
+
+**2026-12-29.** [Gravitas 056](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#formation-layouts)
+held physical voxels at 1³ and storage dense on GridForge `d21f15ae`.
+In an isolated copy of `FormationWorkload.Create`, pass each layout as
+the third argument to `GridConfiguration`. Use the same benchmark binary
+with Gravitas `2011ca82` and the coverage and distribution changes,
+before the separate 3D contact pool increase. Run `unit-world-3d 512` and
+`unit-world-3d 1024` with tiering off in both orders. Each row pools
+two launches per build and all three passages per launch. The initial
+baseline sweep was slower than the later controls. Use the four closely
+paired comparisons per compilation mode in the linked record to estimate
+the default-layout gain.
+
+| Actors | Scan | Peak active cells in passage | Passage physics median ms | Candidate p95 / p99 / max ms | Over 10 ms of 132 | Candidate longest run |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 512 | 1³ | 6,579 | 16.157 → 8.842 | 11.501 / 13.892 / 14.816 | 132 → 23 | 7 |
+| 512 | 8³ | 51 | 4.255 → 3.029 | 4.419 / 5.172 / 7.491 | 1 → 0 | 0 |
+| 512 | 8 × 3 × 8 | 51 | 4.201 → 2.772 | 3.402 / 4.232 / 4.433 | 0 → 0 | 0 |
+| 512 | 16 × 4 × 16 | 36 | 4.843 → 3.192 | 4.051 / 4.465 / 4.491 | 0 → 0 | 0 |
+| 1,024 | 1³ | 13,107 | 32.733 → 19.350 | 21.950 / 24.539 / 25.028 | 132 → 132 | 22 |
+| 1,024 | 8³ | 99 | 10.762 → 6.361 | 9.257 / 10.575 / 10.646 | 70 → 3 | 1 |
+| 1,024 | 8 × 3 × 8 | 99 | 9.982 → 6.129 | 7.947 / 9.188 / 10.734 | 65 → 1 | 1 |
+| 1,024 | 16 × 4 × 16 | 68 | 12.260 → 6.604 | 8.358 / 9.165 / 10.992 | 115 → 1 | 1 |
+
+The same movers cleared in 22 ticks, with matching traces and floor
+contacts. The 1³ layout still exceeded 10 ms on every 1,024-body passage
+step. Across all 384 ticks that layout missed the 31.25 ms scenario
+ceiling 169 → 2 times. Both remaining misses came at replacement on
+tick 137 and recovered the following tick. Peak accumulated debt fell
+from 176.32 to 10.08 ms. The separate 512-body 8³ sweep had one 36.81 ms
+scenario tick at 146 with zero physics bytes, also recovered next tick.
+Keep that outlier alongside the clean paired default-layout runs.
+
+At 1,024, the first passage on 1³ allocated 4,687,680 physics bytes,
+then zero at reset and replacement. On 8³ and 8 × 3 × 8 those figures
+were 125,768 / 0 / 107,368 B. The wide layout used 134,288 / 0 / 26,624 B
+but visited over four times as many dynamic neighbors as 8³. The change
+reduces redundant nominations and repeated voxel work in Gravitas.
+It preserves the original GridForge trace and attachment contract.
+Retain 8³ by default. Reconsider shorter vertical groups on stacked
+floors with multiple occupied levels. Keep one-cell-per-voxel scans
+as a stress case.
+
+**Final pool check.** The 3D service now reserves 1,024 reference
+slots for compact pair links. Repeat one launch per size and layout
+on the final code. The traces and work counts matched and replacement
+wake used zero physics bytes throughout. Under varying machine load,
+the passage checks gave the following results. They describe sensitivity
+to scan dimensions, with insufficient evidence to change the default.
+
+| Scan | 512 median ms | 512 over 10 ms | 1,024 median ms | 1,024 over 10 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 1³ | 9.68 | 24/66 | 22.20 | 66/66 |
+| 8³ | 2.97 | 0/66 | 7.59 | 5/66 |
+| 8 × 3 × 8 | 2.95 | 0/66 | 7.13 | 1/66 |
+| 16 × 4 × 16 | 3.18 | 0/66 | 9.08 | 15/66 |
+
 ### Remaining standalone checks
 
-- Compare [056](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-056)
-  formation first passage and repeat crossings at 512 and 1,024 actors.
-  Keep physical voxels and storage fixed across scan dimensions. Check
-  growth after replacement independently of distributed wake.
 - Repeat Phase 1 on the final source graph. Keep 055 rotation with and
   without departures, 056 formation and 033 distributed wake separate.
   Check 058 melee for crowded groups and 059 volleys at 512 and 1,024
@@ -1413,7 +1468,7 @@ storage change is needed for 033.
   changes land, update adopting consumers' build/test pins in dependency
   order and recheck the pinned graph. Record the verified configuration
   or no-change reason and reopening condition. After standalone verification,
-  return 056 to Gravitas Phase 8. Retain 033 as a regression control.
+  return dense melee (058) to Gravitas Phase 8. Retain 033 and 056 as controls.
   Keep signal status with its original owner. This handoff can proceed
   independently of the combined host decision.
 
