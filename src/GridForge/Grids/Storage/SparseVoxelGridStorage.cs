@@ -76,16 +76,16 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
         }
     }
 
-    public void Reset(VoxelGrid grid, ref GridChangePublication publication)
+    public SwiftSparseMap<ScanCell>? ResetAndDetachScanCells(VoxelGrid grid, ref GridChangePublication publication)
     {
         ReleaseBlocks(grid, ref publication);
         var cells = ScanCells;
         ScanCells = null;
-        ScanCellStorage.Release(cells, ref publication);
         ReleaseVoxelCache();
         ReleaseClosestVoxelTree();
 
         ConfiguredVoxelCount = 0;
+        return cells;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

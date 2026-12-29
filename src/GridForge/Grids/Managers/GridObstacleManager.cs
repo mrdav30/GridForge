@@ -141,7 +141,7 @@ public static class GridObstacleManager
         uint gridVersion;
         bool drainCommittedChanges;
         GridWorld? world = grid.World;
-        if (world == null)
+        if (world == null || world.IsWriteLockHeld)
             return false;
 
         world.EnterReadLock();
@@ -263,7 +263,7 @@ public static class GridObstacleManager
         uint gridVersion;
         bool drainCommittedChanges;
         GridWorld? world = grid.World;
-        if (world == null)
+        if (world == null || world.IsWriteLockHeld)
             return false;
 
         world.EnterReadLock();

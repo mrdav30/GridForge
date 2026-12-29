@@ -2,12 +2,12 @@
 
 **Opened:** 2026-12-28
 
-**Status:** [Phase 5](#phase-5--measure-harden-and-hand-back) in progress.
-The [respawn investigation](#formation-respawn) separated recurring coverage
-allocations from initial partition growth. [Distributed wake](#distributed-wake)
-and [supported formation](#formation-layouts) are regression controls for the
-[remaining standalone checks](#remaining-standalone-checks). The [combined host](#combined-host-follow-up)
-is deferred by the owner. Its performance decision remains open.
+**Status:** Standalone work completed 2026-12-29.
+[Phase 5](#standalone-handoff) returns physics performance work to
+Gravitas. Keep [distributed wake](#distributed-wake) and [supported
+formation](#formation-layouts) as regression controls. The owner deferred
+the [500-actor comparison](#combined-host-follow-up). Its measured
+regression and reopening criteria remain open.
 
 Can 1,024 agents cross a town built from unit blocks without updating their
 physics memberships at every block boundary? Can a host shorten the vertical
@@ -22,9 +22,8 @@ of sparse storage. [Phase 2](#phase-2-results) established feasibility.
 
 GridForge owns storage, addressing, traversal and typed attachment.
 Trailblazer owns steering and navigation. Gravitas owns collision eligibility,
-response and replay. Resume Gravitas game-scale Phase 8 after the
-[standalone handoff](#phase-5--measure-harden-and-hand-back).
-Record dated results and the decision to continue or stop under each phase.
+response and replay. The [standalone handoff](#standalone-handoff) returns dense
+melee to Gravitas for prioritization.
 
 ## What the measurements tell us
 
@@ -81,16 +80,16 @@ The example describes one building and sets no new defaults.
 
 | Existing owner | What to keep and what to verify |
 | --- | --- |
-| [VoxelGrid](../../src/GridForge/Grids/VoxelGrid.cs) and [ScanCell](../../src/GridForge/Grids/Nodes/ScanCell.cs) | Reuse local projection, keying and storage where lifetimes agree. An empty occupant index can still have a live physics partition. Keep occupant tickets and the active scan set independent. |
-| [GridTracer](../../src/GridForge/Utility/GridTracer.GridCoverage.cs) | Start from direct scan range traversal and caller scratch. Check the resident coverage rules below before using it for physics. |
-| [`PartitionProvider<T>`](../../src/GridForge/Spatial/PartitionProvider.cs) | Reuse exact-type lookup, two inline entries, overflow, ordered enumeration and compaction. Measure the cost of unused cells before choosing eager storage. |
-| [Voxel](../../src/GridForge/Grids/Nodes/Voxel.cs) and [VoxelPartition](../../src/GridForge/Spatial/VoxelPartition.cs) | Share reservation, publication, withdrawal and callback rules where both owners exercise them. Keep the physical parent and hooks truthful. A region cannot pose as one of its voxels. |
+| [VoxelGrid](../../../src/GridForge/Grids/VoxelGrid.cs) and [ScanCell](../../../src/GridForge/Grids/Nodes/ScanCell.cs) | Reuse local projection, keying and storage where lifetimes agree. An empty occupant index can still have a live physics partition. Keep occupant tickets and the active scan set independent. |
+| [GridTracer](../../../src/GridForge/Utility/GridTracer.GridCoverage.cs) | Start from direct scan range traversal and caller scratch. Check the resident coverage rules below before using it for physics. |
+| [`PartitionProvider<T>`](../../../src/GridForge/Spatial/PartitionProvider.cs) | Reuse exact-type lookup, two inline entries, overflow, ordered enumeration and compaction. Measure the cost of unused cells before choosing eager storage. |
+| [Voxel](../../../src/GridForge/Grids/Nodes/Voxel.cs) and [VoxelPartition](../../../src/GridForge/Spatial/VoxelPartition.cs) | Share reservation, publication, withdrawal and callback rules where both owners exercise them. Keep the physical parent and hooks truthful. A region cannot pose as one of its voxels. |
 | [Gravitas partitions][partitions] and [retained lifecycle][retained] | Keep role sets, live awake checks, delta refresh, pooling, empty eligibility and expiry. Identify which operations actually require a voxel parent before extracting shared logic. |
 
-The [sparse storage owner](../../src/GridForge/Grids/Storage/SparseVoxelGridStorage.cs)
-manages independent maps. Each [block](../../src/GridForge/Grids/Storage/SparseVoxelBlock.cs)
+The [sparse storage owner](../../../src/GridForge/Grids/Storage/SparseVoxelGridStorage.cs)
+manages independent maps. Each [block](../../../src/GridForge/Grids/Storage/SparseVoxelBlock.cs)
 stores its physical voxels. Dense and sparse grids share
-[scan lookup, traversal and release](../../src/GridForge/Grids/Storage/ScanCellStorage.cs).
+[scan lookup, traversal and release](../../../src/GridForge/Grids/Storage/ScanCellStorage.cs).
 Preserve `Voxel.ScanCellKey` as a scan address. Avoid a second provider implementation,
 a duplicate collision pipeline or two complete physics membership lists.
 For each shared operation, identify its callers, the rule they share
@@ -104,7 +103,7 @@ and the parent-specific behavior that stays separate.
    and Gravitas `0915f871`. Check the pinned paths separately, then establish
    one matched local source graph for the combined trial. Hold
    FixedMathSharp, SwiftCollections and Chronicler fixed across each pair.
-   Follow the [source benchmark workflow](../site/guides/Testing-and-Benchmarking.md#benchmarking-unreleased-sibling-libraries).
+   Follow the [source benchmark workflow](../../site/guides/Testing-and-Benchmarking.md#benchmarking-unreleased-sibling-libraries).
    Record dependency revisions, loaded assemblies, SDK, runtime and hardware.
 2. Reproduce [056 and 033][movement] with their existing drivers. Their
    spatial grids use height 4. Add a distinct versioned unit-world fixture
@@ -143,7 +142,7 @@ candidate rejection and actual floor response.
 
 **Decision.** Keep the unit grid as the physical reference. Test fewer
 membership changes and smaller ordered partition lists first. Phase 1
-exposed [GF-Issue-028](issue-tracker.md#gf-issue-028) and left the
+exposed [GF-Issue-028](../issue-tracker.md#gf-issue-028) and left the
 layout and runtime unchanged.
 
 #### Reproduce the comparison
@@ -304,13 +303,13 @@ create a default dense grid (0,0,0)…(7,0,7). Register 1/2/3 at (1,0,1),
 (1,0,5) and (5,0,1). Two resident radius-four scans at (1,0,1) gave
 1/2/3 twice in world one and 2/3/1 twice in world two. Separately,
 emptying one voxel in ascending slot order and refilling it returned
-3/2/1. Dense, sparse and reuse [regressions](../../tests/GridForge.Tests/Grids/ScanCell.Tests.cs)
+3/2/1. Dense, sparse and reuse [regressions](../../../tests/GridForge.Tests/Grids/ScanCell.Tests.cs)
 all failed before the runtime change.
 
-[ScanCell](../../src/GridForge/Grids/Nodes/ScanCell.cs) stores both
+[ScanCell](../../../src/GridForge/Grids/Nodes/ScanCell.cs) stores both
 generation tokens once per cell. It checks both tokens and the grid
 slot before local lookup, rebuilding addresses for visibility and
-teardown. [Traversal](../site/guides/Scan-Cells-and-Query-Flow.md#occupant-traversal-order)
+teardown. [Traversal](../../site/guides/Scan-Cells-and-Query-Flow.md#occupant-traversal-order)
 uses a pooled list of occupied buckets. The last removal returns a
 populated slot map so clearing resets the free list. No per-scan sort,
 public API or payload change. All 12 fresh worlds returned 1/2/3 twice.
@@ -350,7 +349,7 @@ cycles for `Simulate16Frames` including validation fell 2.8% and 2.1%.
 This did not reproduce a sustained slowdown. The slow frames remain
 unexplained. Repeat on an otherwise idle host before setting a budget.
 
-[Occupant waves](../../tests/GridForge.Benchmarks/Memory/OccupantWaveBenchmarks.cs)
+[Occupant waves](../../../tests/GridForge.Benchmarks/Memory/OccupantWaveBenchmarks.cs)
 used four waves per invocation. Median first-call allocation fell from
 16,973,392 to 16,758,352 B. Warm calls kept 14,309,120 B and took
 27.49 versus 27.97 ms. Exact ticket lookup kept 0 B. Alternating both
@@ -598,13 +597,13 @@ remove 14 to retire a scan cell while 15 keeps their block alive. Check
 keys, surviving tickets and attachments, then re-add and verify stale
 handles stay invalid. Repeat with a blocked removal and clipped edges.
 
-- Preserve [configuration](../../src/GridForge/Configuration/GridConfiguration.cs)
+- Preserve [configuration](../../../src/GridForge/Configuration/GridConfiguration.cs)
   normalization, geometry equality, named registration and priority.
   Carry layout through configuration, including normalization and
   registration definitions. Require the layout in JSON. Use the revised
   numbered binary format as the compatibility baseline. Test additive
   fields in nested saves and recheck NativeAOT with each new setting.
-- Check [sparse traversal and work limits](../site/guides/GridTracer-and-Coverage.md#bounded-exact-queries).
+- Check [sparse traversal and work limits](../../site/guides/GridTracer-and-Coverage.md#bounded-exact-queries).
   Rectangular voxel bounds follow block order. Bounded lookup reserves
   comparisons from the live block count. Changing scan dimensions alone
   must preserve both. When storage varies, check the configured order,
@@ -616,7 +615,7 @@ handles stay invalid. Repeat with a blocked removal and clipped edges.
   Exercise attach, exact lookup, duplicate type and parent rejection,
   overflow, failed add, self-removal, replacement, overlapping hooks,
   ordinary withdrawal and bulk teardown. Preserve [callback visibility
-  and order](../site/guides/Occupants-and-Partitions.md), lock ordering
+  and order](../../site/guides/Occupants-and-Partitions.md), lock ordering
   and failure reporting. Reuse only after the last active hook finishes.
   Test zero occupants, static-only and retained-empty payloads separately.
 - Provide bounded typed lookup on scan cells. Verify work charged on
@@ -631,7 +630,7 @@ handles stay invalid. Repeat with a blocked removal and clipped edges.
 - Verify dense and sparse rectangular grids and both hex orientations.
   Cover negative origins, unequal metrics, clipped edge groups, exact
   faces, corners, one raw unit either side, seams, stacked grids and
-  overlapping priorities. Preserve [resident versus effective coverage](../site/guides/GridTracer-and-Coverage.md),
+  overlapping priorities. Preserve [resident versus effective coverage](../../site/guides/GridTracer-and-Coverage.md),
   occupant tickets, ordered radius scans and blockers. Check hidden
   resident physics even when a higher-priority sparse hole masks a cell.
 
@@ -642,18 +641,18 @@ before extending the consumer.
 
 ### Independent lifetimes
 
-**2026-12-29 · Phase 3, step 1.** [GridLayout](../../src/GridForge/Configuration/GridLayout.cs)
+**2026-12-29 · Phase 3, step 1.** [GridLayout](../../../src/GridForge/Configuration/GridLayout.cs)
 supplies the optional sparse block edge through `GridConfiguration.Layout`.
 Empty grids, index lists and masks use the same admission checks.
 At this step the default followed the scalar scan size. Step 2 separates
 both defaults and moves the storage kind into the layout.
-See the [tower example](../site/guides/Sparse-Grid-Storage.md#choose-a-sparse-block-size).
+See the [tower example](../../site/guides/Sparse-Grid-Storage.md#choose-a-sparse-block-size).
 
-The [column tests](../../tests/GridForge.Tests/Grids/SparseBlockLifetime.Tests.cs)
+The [column tests](../../../tests/GridForge.Tests/Grids/SparseBlockLifetime.Tests.cs)
 use 16-address blocks and scalar scan size 3. Removing Y 16 or Y 14
 preserved the ticket at 15. Re-adding the removed voxel rejected the
 old ticket. Duplicate adds, occupied and blocked removals, unloading
-and reuse passed. [Registration and coverage tests](../../tests/GridForge.Tests/Grids/GridLayout.Tests.cs)
+and reuse passed. [Registration and coverage tests](../../../tests/GridForge.Tests/Grids/GridLayout.Tests.cs)
 cover rejected inputs before publication, named grids, both hex
 orientations and rectangular block order. Repeat the column with typed
 attachments in step 3.
@@ -700,9 +699,9 @@ Geometry keys, derived names and priority remain independent of layout.
 The three prototype registration overloads are gone.
 
 The managed layout reference lets MemoryPack use generated numbered fields.
-Rebuild consumers. The [migration guide](../MIGRATION.md#unreleased--grid-configuration-and-binary-saves)
+Rebuild consumers. The [migration guide](../../MIGRATION.md#unreleased--grid-configuration-and-binary-saves)
 covers the binary break. Step 2 also changes JSON. Hosts recreate settings
-when upgrading. GridForge maintains one binary format. The [compatibility tests](../../tests/GridForge.Tests/Configuration/GridConfigurationMemoryPackTests.cs)
+when upgrading. GridForge maintains one binary format. The [compatibility tests](../../../tests/GridForge.Tests/Configuration/GridConfigurationMemoryPackTests.cs)
 check unknown nested fields and registration admission.
 Keep registration schema 1 separate from the host save format.
 
@@ -746,9 +745,9 @@ the binary fixtures and sparse JSON. Local evidence is in
 
 ### Per-axis scan dimensions
 
-**2026-12-29 · Phase 3, step 2.** [GridLayout](../../src/GridForge/Configuration/GridLayout.cs)
-owns storage kind, sparse block edge and [scan dimensions](../site/guides/Scan-Cells-and-Query-Flow.md#choose-scan-dimensions).
-The configuration keeps bounds and topology. One [GridDimensions](../../src/GridForge/Configuration/GridDimensions.cs)
+**2026-12-29 · Phase 3, step 2.** [GridLayout](../../../src/GridForge/Configuration/GridLayout.cs)
+owns storage kind, sparse block edge and [scan dimensions](../../site/guides/Scan-Cells-and-Query-Flow.md#choose-scan-dimensions).
+The configuration keeps bounds and topology. One [GridDimensions](../../../src/GridForge/Configuration/GridDimensions.cs)
 value type represents a grid, a scan group or a map of groups.
 `new GridDimensions(4)` means 4 × 4 × 4. Use three arguments for
 unequal counts. The topology resolves a voxel address, then one
@@ -756,10 +755,10 @@ projection groups it for lookup, snapping and traversal. The public
 `VoxelGrid.Dimensions` and `VoxelGrid.ScanCellDimensions` expose the same
 axes. The scalar fallback and throwing getter are gone.
 
-Each map independently admits up to 2²⁹ possible keys. The [layout tests](../../tests/GridForge.Tests/Grids/GridLayout.Tests.cs)
+Each map independently admits up to 2²⁹ possible keys. The [layout tests](../../../tests/GridForge.Tests/Grids/GridLayout.Tests.cs)
 admit exactly that many scan keys and reject an oversized block or scan
 map before publication. Addresses beyond a clipped edge or below zero
-now return −1 from key lookup. The [projection tests](../../tests/GridForge.Tests/Grids/ScanCellDimensions.Tests.cs)
+now return −1 from key lookup. The [projection tests](../../../tests/GridForge.Tests/Grids/ScanCellDimensions.Tests.cs)
 exercise 8 × 3 × 5 groups, unequal metrics, both hex orientations,
 dense and sparse storage, seams, stacked floors and a priority mask.
 The Y 14/15/16 column passed with 16-address blocks and 8 × 3 × 8 scans.
@@ -799,7 +798,7 @@ tests. DocFX and Pages checks passed. Evidence is in `artifacts/gfaxis3/`.
 
 ### Layout review
 
-**2026-12-29 · Phase 3, step 2 review.** The [migration guide](../MIGRATION.md#unreleased--grid-configuration-and-binary-saves)
+**2026-12-29 · Phase 3, step 2 review.** The [migration guide](../../MIGRATION.md#unreleased--grid-configuration-and-binary-saves)
 covers the constructor and save breaks. The new layout occupies
 configuration slot 8. Retire slots 2, 5, 6 and 7 and layout slot 0.
 Dense and sparse named fixtures each use 157 binary bytes. JSON requires
@@ -849,20 +848,20 @@ layout settings. Unity tooling stays outside this plan.
 
 ### Shared cell partitions
 
-**2026-12-29 · Phase 3, step 3.** [Host example](../site/guides/Occupants-and-Partitions.md#attach-a-scan-cell-partition)
-and [bounded lookup](../site/guides/GridTracer-and-Coverage.md#bounded-exact-queries).
+**2026-12-29 · Phase 3, step 3.** [Host example](../../site/guides/Occupants-and-Partitions.md#attach-a-scan-cell-partition)
+and [bounded lookup](../../site/guides/GridTracer-and-Coverage.md#bounded-exact-queries).
 `ScanCellPartition` and `VoxelPartition` share exact-type storage, claims,
 rollback, withdrawal and bulk notification. The parent sets the index and
 supplies the callbacks. Cell providers are lazy and retain warmed capacity.
 Occupant activity has no bearing on attachment or discovery.
 
-A [WorldScanCellIndex](../../src/GridForge/Spatial/WorldScanCellIndex.cs)
+A [WorldScanCellIndex](../../../src/GridForge/Spatial/WorldScanCellIndex.cs)
 captures both runtime generations, grid slot, local key and initial
 materialization. Initial cells use sequence zero. A cell created by a
 runtime sparse addition uses that edit’s committed sequence. Later changes
 keep the identity until the last voxel goes. Rebuild references and attachments after restore.
 
-**Review findings.** [Lifecycle tests](../../tests/GridForge.Tests/Grids/ScanCellPartition.Tests.cs)
+**Review findings.** [Lifecycle tests](../../../tests/GridForge.Tests/Grids/ScanCellPartition.Tests.cs)
 reproduced a detached grid accepting attachments from a voxel callback.
 Seal every retiring grid before callbacks and hide its scan map before
 returning individual cells to the pool. Reserve payloads before taking a
@@ -873,7 +872,7 @@ locks. Finish queued publication before surfacing a reporting failure.
 Reading tokens directly from the pooled grid failed when a first hook
 unloaded it and another world reused it before the last hook. Copying
 the ownership data into each cell worked but grew a fresh cell from 80
-to 104 bytes on Windows x64. [ScanCellOwner](../../src/GridForge/Grids/Nodes/ScanCellOwner.cs)
+to 104 bytes on Windows x64. [ScanCellOwner](../../../src/GridForge/Grids/Nodes/ScanCellOwner.cs)
 shares the grid's occupant monitor and lifetime data. A grid with
 outstanding detached callbacks gets a fresh owner on reuse. Ordinary
 reuse keeps the monitor and the cell is back to 80 bytes.
@@ -884,7 +883,7 @@ among members using that address, including sleepers and static members.
 Carry the actual role lists on scan cells alone. This avoids calling host
 predicates under mutation locks. An unguarded voxel can leave a group
 without disturbing another member's ticket or attachment. The [column
-tests](../../tests/GridForge.Tests/Grids/SparseBlockLifetime.Tests.cs)
+tests](../../../tests/GridForge.Tests/Grids/SparseBlockLifetime.Tests.cs)
 cover blocked removals, independent block and cell turnover and recreation.
 Observe committed edits and refresh affected physical coverage before
 the next simulation or query, even without motion. Phase 4 must measure
@@ -894,7 +893,7 @@ guard churn and check these rules in Gravitas.
 on Windows x64, .NET 10 Release, tiering off. Both topologies now project
 one clipped resident range per grid. Distinct addresses visit distinct
 keys within a range, so the second deduplication set was redundant.
-[Coverage tests](../../tests/GridForge.Tests/Utility/ScanCellPartitionCoverageTests.cs)
+[Coverage tests](../../../tests/GridForge.Tests/Utility/ScanCellPartitionCoverageTests.cs)
 compare nomination with resident voxels and distinguish effective visibility
 under a masking sparse hole.
 
@@ -940,7 +939,7 @@ small-host and edit controls during integration. Exact work stayed
 withdrew and reattached in 350,000 measured cycles at 387 ns median
 per cycle with zero warm bytes. It also changed sparse membership and
 rebuilt after retirement. Both target assemblies ran the guide example.
-The [maintained benchmark](../../tests/GridForge.Benchmarks/Memory/ScanCellPartitionBenchmarks.cs)
+The [maintained benchmark](../../../tests/GridForge.Benchmarks/Memory/ScanCellPartitionBenchmarks.cs)
 passed all four dry cases. Windows and Linux x64 each passed 1,772
 Release and 1,770 ReleaseLean tests with full reported line, branch
 and executable method coverage. All 12 native replay operations passed
@@ -971,12 +970,12 @@ accepted poses and finish navigation. Keep standalone controls runnable
 without introducing a dependency between the core libraries.
 
 At fixed scan dimensions, varying storage must preserve scan order.
-Changing dimensions can regroup [radius scan results](../../src/GridForge/Grids/Managers/GridScanManager.cs).
+Changing dimensions can regroup [radius scan results](../../../src/GridForge/Grids/Managers/GridScanManager.cs).
 Verify deterministic traversal per layout and matching registrations
 including multiplicity across layouts. Check stale-ticket rejection,
 selected neighbors, steering, accepted poses, arrival and replay.
 Exercise spatial scans and layer-locked top-down scans across stacked floors.
-Keep registration API work under [GF-Benchmark-018](benchmark-signal-hardening-backlog.md#gf-benchmark-018--registration-aware-spatial-queries).
+Keep registration API work under [GF-Benchmark-018](../benchmark-signal-hardening-backlog.md#gf-benchmark-018--registration-aware-spatial-queries).
 
 For Gravitas, verify the following against the voxel reference.
 
@@ -1012,7 +1011,7 @@ For Gravitas, verify the following against the voxel reference.
    `voxel.TryGetPartition<PhysicsPartition>(out var partition)` with
    lookup on the owning scan cell. Distinguish regional candidate counts
    from exact physical coverage.
-   Keep the [selected-cell inspector](partition-diagnostics-plan.md)
+   Keep the [selected-cell inspector](../partition-diagnostics-plan.md)
    deferred. Changes to edit eligibility, replay or query semantics
    require a separate decision.
 
@@ -1046,7 +1045,7 @@ replaces public voxel partition lookups. Both inspection types now inherit
 `ScanCellPartition`. Rebuild consumers together.
 
 GridForge supplies clipped inclusive voxel bounds for a scan-cell key.
-[Prewarming](../site/guides/Occupants-and-Partitions.md) prepares providers
+[Prewarming](../../site/guides/Occupants-and-Partitions.md) prepares providers
 for existing and future cells. Gravitas requests it when attaching a world.
 Across 1,000 cells, first attachment dropped from 56,000 to zero allocated
 bytes by moving provider creation into setup or sparse materialization.
@@ -1423,54 +1422,258 @@ to scan dimensions, with insufficient evidence to change the default.
 | 8 × 3 × 8 | 2.95 | 0/66 | 7.13 | 1/66 |
 | 16 × 4 × 16 | 3.18 | 0/66 | 9.08 | 15/66 |
 
-### Remaining standalone checks
+### Standalone handoff
 
-- Repeat Phase 1 on the final source graph. Keep 055 rotation with and
-  without departures, 056 formation and 033 distributed wake separate.
-  Check 058 melee for crowded groups and 059 volleys at 512 and 1,024
-  shots for fast traversal. Keep stacked floors, long static geometry,
-  sparse churn and standalone scans as controls.
-- Compare the migration with the committed voxel reference. Repeat the
-  [eight-actor host](#eight-actor-host) on dense and sparse grids. Profile
-  the extra dense tick cost and the sparse edit separately. Test 1³
-  alongside 8³, 8 × 3 × 8 and 16 × 4 × 16 at fixed storage. Track the
-  [first replacement growth and recurring wake cost](#formation-respawn)
-  separately from allocations on subsequent crossings.
-- Establish a production spatial-cell baseline in Gravitas before tuning
-  candidate visits. At fixed dimensions measure unique and repeat visits,
-  bounds rejects, admitted pairs and contacts. Test duplicate suppression,
-  earlier spatial rejection, sweep and prune in crowded cells and reuse
-  of stable neighbor relationships independently. Include maintenance,
-  invalidation, ordering and memory costs. Require a repeatable full-step
-  gain with unchanged physical outcomes and replay. Promote confirmed
-  production signals to the Gravitas benchmark tracker.
-- Use matched Release builds, quiet paired launches in both orders,
-  identical inputs and verified binaries. Keep runtime defaults separate
-  from tiering controls and counters separate from acceptance timings.
-  Report setup, retained and peak memory, warm bytes, work counts and
-  complete `Simulate` plus `LateSimulate` time alongside scenario time.
-  Show p50/p95/p99, maximum, misses, longest run and ticks to recover by
-  stage. Screen 056 at 10 ms and 033 at 5 ms under the [budget contract][budget].
-- Require equivalent physical outcomes and deterministic replay, no new
-  warm allocations, bounded retention across reuse and a repeatable step
-  improvement. Check unused-feature cost and all protected controls.
-  Investigate adverse or ambiguous results. A measured regression needs
-  explicit acceptance. Record budget misses even when the candidate wins.
-- Run affected suites and replay gates, including adapter compatibility
-  when shared contracts change. For GridForge
-  build both targets, verify full line, branch and executable-method
-  coverage in Release and ReleaseLean and run [NativeAOT replay](../site/guides/Testing-and-Benchmarking.md#nativeaot-replay)
-  in both profiles. Check the public setup example, updated guides,
-  migration notes where needed and DocFX links and warnings.
-- Review the full diff independently. Remove rejected trials, report net
-  runtime growth, shared code, remaining duplication and production
-  callers. Keep GridForge independent of both consumers. After upstream
-  changes land, update adopting consumers' build/test pins in dependency
-  order and recheck the pinned graph. Record the verified configuration
-  or no-change reason and reopening condition. After standalone verification,
-  return dense melee (058) to Gravitas Phase 8. Retain 033 and 056 as controls.
-  Keep signal status with its original owner. This handoff can proceed
-  independently of the combined host decision.
+**2026-12-29.** Keep one shared overlay with 8³ scans by default.
+Voxels still determine physical eligibility. Size sparse blocks and
+scan regions independently and match settings on lockstep peers.
+
+#### Retiring a grid
+
+[GF-Issue-029](../issue-tracker.md#gf-issue-029) surfaced during the full
+migration review. On `38cd9ec`, attach a scan partition, remove the
+grid or reset the world and rent voxels in a second world from
+`OnRemoveFromScanCell`. Read the retiring grid inside the hook.
+Both dense cases threw after storage released the voxel array.
+Both sparse cases still returned a nearest voxel from a retired index.
+A separate test edited a later grid from the first grid’s reset hook.
+Sparse and obstacle edits tried to acquire a read lock on the thread
+holding the world write lock. Checking only the active flag missed both.
+
+[Grid retirement](../../../src/GridForge/Grids/VoxelGrid.cs) now finishes
+physical cleanup before invoking scan callbacks. Voxel hooks run first.
+Each scan hook can inspect its original parent. The retiring grid exposes
+no resident voxels. Direct edits reject recursive lock entry and ordinary
+edits retain their ownership checks under the lock. Removing one sparse
+address still retires its region only when its last address leaves.
+See the [regressions](../../../tests/GridForge.Tests/Grids/ScanCellPartition.Tests.cs)
+and [callback contract](../../site/guides/Occupants-and-Partitions.md#attach-a-scan-cell-partition).
+
+#### Reproduce the handoff
+
+Start with clean Windows x64 Release archives of GridForge `38cd9ec` and
+Gravitas `68c5b417` on the [Phase 1 machine](#reproduce-the-comparison).
+Run the unit reference and sparse controls before edits. Compare the
+final teardown fix with the committed voxel pair (GridForge `0da5b488`,
+Gravitas `e009af32`). The [layout-only arm](#phase-4-measurements)
+isolates caller migration. This comparison includes subsequent Gravitas
+work on coverage, distribution and contact reuse.
+
+Build serially with `UseLocalLsfStack=true` and
+`DisableTransitiveProjectReferences=true`. Use FixedMathSharp `f038d792`,
+SwiftCollections `a2e6b27f` and Chronicler `9cf9296f`. Match lower-stack
+DLL hashes across arms. Hold the Gravitas binary constant between
+GridForge HEAD and the fix. The Gravitas CI pin separately reproduced
+the 32-actor and distributed traces. Keep 500-actor integration deferred.
+
+#### Geometry and storage
+
+- Repeat [the sparse gap and stacked floors](#replay-and-boundary-checks)
+  on both implementations. Use 1³, 8³, 8 × 3 × 8 and 16 × 4 × 16 scans
+  at block edge 8 on the shared path. A gap yielded zero hits and zero
+  contacts even inside a single scan cell. Adding the bridge produced
+  two hits and one contact. Shifting the grid origin vertically relative
+  to the two 14 × 2 × 6 floors preserved all six steps of raw positions
+  and ordered floor events `01`. The eight-actor host adds a 36 × 18 floor.
+  The distributed case exercises long static floors across regions.
+- Check 350 boxes in each of 12 combinations of rectangular and both
+  hex orientations, dense and sparse, with scan edges 1 and 8.
+  All per-layout checksums and counts matched HEAD with zero measured
+  bytes. In seven batches of 50,000 iterations, tracing one region,
+  resolving identity, bounded payload lookup, resident radius scan,
+  removal and reattachment used zero bytes. Last-address replacement
+  invalidated the old handle. The public setup example ran successfully.
+
+**Unused partitions and standalone scans.** Follow the
+[storage comparison](#independent-storage) with sparse block edge 8.
+Use 2,048 addresses on layers 4 and 8, 64 occupants, five warmups and
+30 new worlds per launch. Repeat twice in reverse order with tiering off.
+At 8³ median microseconds for the voxel reference / HEAD / final were
+179.5 / 182.5 / 175.5 for 4,096 lookups, 328.6 / 335.9 / 330.3 for
+64 insert/remove pairs and 49.1 / 37.4 / 37.1 for 64 resident radius
+scans. Treat the small differences against HEAD as inconclusive.
+At 1³, 8 × 3 × 8 and 16 × 4 × 16 the scan batches took 262.9, 37.7
+and 50.6 µs. The bounded box query returned all 128 residents with
+2,689 work units and stopped at 127 with one less. Lookup, bounded
+coverage and scans allocated zero. Setup / edits / disposal at 8³
+remained 835,920 / 737,568 / 144 B per world on all three builds.
+The churn deliberately materializes and releases empty blocks.
+
+#### Eight actors and one sparse edit
+
+Repeat the [eight-actor host](#eight-actor-host) on its original
+geometry. Freeze Trailblazer at `65c569b1` and its layout migration
+snapshot. Run dense, populated sparse, then the same sparse world with
+the remove/add on tick 33. Run each layout twice in opposite orders
+with tiering off. Time the second 96-tick world in a fresh process,
+summing nine host phases. Compare ticks 17–96. Keep per-tick replay
+hashing out of timings. Check the 11 loaded DLLs by hash. All 15 replay
+cases and 30 timing runs preserved trace `6A2E65C3B3AF1305`, the
+terminal hash, neighbors, tickets and floor support. All 96 physics
+hashes agreed across cases. The stationary scan order also happened to
+agree here. Only require raw order within each layout.
+
+| 8³, µs | Host p50 | Host p99 | Physics p50 | Stationary scan p50 |
+| --- | ---: | ---: | ---: | ---: |
+| Dense | 85.6 → 76.7 | 109.8 → 200.8 | 35.7 → 34.1 | 1.2 → 0.8 |
+| Sparse, no edit | 128.4 → 118.5 | 260.9 → 162.6 | 64.9 → 58.6 | 1.2 → 1.0 |
+| Sparse, one edit | 147.8 → 119.9 | 1,054.8 → 408.2 | 75.9 → 58.3 | 1.3 → 1.0 |
+
+The dense prototype's 15 µs median penalty did not recur. Dense p99
+rose, with a maximum of 251.2 µs. Setup on the second dense world fell
+from 82.44 to 79.60 MB allocated. At 8³ the edit itself took 25–28 µs
+and allocated nothing. Physics reconciliation on that tick took
+318–320 µs against 602–914 µs. Its allocation fell from 49,200 to
+32,832 B. The other 79 ticks fell from 38,080 to 336 physics bytes.
+At 1³ physics used 82,032 B on the edit tick and 38,080 B over the
+other 79. This is a fine-grained stress case.
+
+Repeat the edit every eight ticks from 33 through 89. All seven later
+edit ticks used zero physics bytes on all four layouts, HEAD and the
+voxel control. Each edit still cost 4,376 B inside frozen navigation
+on both implementations. Keep that observation with the adapter host.
+The first edit cost is bounded here. Recheck sustained streamed edits
+if changed footprints repeatedly grow physics storage.
+
+
+#### Standalone physics controls
+
+In Gravitas, use the Release [workload commands](https://github.com/mrdav30/Gravitas/blob/develop/tests/Gravitas.Benchmarks/SCENARIOS.md#unit-world-3d-reference)
+with `GRAVITAS_STRATEGY_FRAME_CSV=1`. Run `unit-world-3d` at 512,
+1,024 and distributed, `melee-3d 256 split sync` and its shared variant,
+then `volley-3d 512 sync auto` and 1,024. Launch each pair in both orders
+in separate processes. Repeat with tiering disabled. Compare traces and
+all non-layout work columns. All matched. Preserve the [rotation check](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#regional-rotation)
+separately. Each synchronized step replaced 160 memberships against
+9,216 in the voxel reference. The shifted scenes replaced none.
+
+Default compilation, voxel → regional, paired launches. Use nearest
+rank on pooled samples. Physics includes both simulation phases.
+Count steps above 10 ms at 32 Hz and above 5 ms for distributed at
+60 Hz. Shared-machine load varied during these checks. Treat the times
+as a screen for regressions, with no population guarantee.
+
+| Workload and frames | Physics p50 ms | Physics misses | Scenario max ms |
+| --- | ---: | ---: | ---: |
+| 512 passage, 27–48 | 8.93 → 3.07 | 14 → 0 of 44 | 12.96 → 5.65 |
+| 1,024 passage, 27–48 | 18.23 → 8.91 | 44 → 12 of 44 | 22.97 → 14.46 |
+| Distributed, 65–96 | 23.44 → 3.12 | 64 → 5 of 64 | 40.91 → 6.95 |
+| 256 split hold, 18–33 | 8.54 → 7.35 | 13 → 14 of 32 | 17.15 → 15.00 |
+| 256 shared hold, 18–33 | 6.14 → 6.41 | 5 → 0 of 32 | 29.03 → 15.92 |
+| 512 shots, 30 and 94 | 13.62 → 20.63 | 4 → 4 of 4 | 17.16 → 31.84 |
+| 1,024 shots, 30 and 94 | 17.29 → 38.57 | 4 → 4 of 4 | 22.52 → 58.99 |
+
+At initial melee impact, both shared encounters and one of the two
+split encounters exceeded 10 ms on regions. The old pair missed all four.
+No regional melee frame exceeded the scenario ceiling. With tiering off
+the split hold missed 14 → 2 times and shared hold missed once on each
+build. The split reversal leaves its timing unresolved.
+
+The 256-actor holds allocated zero physics bytes. Cold physics grew
+by 13,296 B on split fronts and 23,032 B on the shared front across
+the complete encounter. Track the first clash separately from holding
+the front in [058](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-058).
+The [formation](#formation-layouts) and [wake](#distributed-wake)
+controls retain their separate long-run and first-use checks.
+At 1,024 shots, physics allocation across both volleys fell from 6,327,536
+to 3,576,424 B. The repeat volley window allocated zero in both.
+The regional live heap went from 13.28 to 13.29 MB after reuse,
+against 16.34 MB both times on voxels. Preserve the adverse default
+timings. Three regional impact frames exceeded 31.25 ms at 1,024.
+Across both sizes the worst backlog was 53.08 ms, clearing within
+five further ticks. Two frames in a row missed the scenario deadline.
+
+#### Physical size of a scan cell
+
+The legacy volley uses 8 × 4 × 8 world units **per voxel**. The default
+8³ scan therefore covers 64 × 32 × 64 world units. Peak dynamic
+membership went from 64 to 288 at 512 shots and from 128 to 576 at
+1,024. In a disposable driver set only the scan dimensions in
+`FormationWorkload` and `Strategy3DWorkload` with
+`new GridLayout(new GridDimensions(edge))`. Hold geometry, commands,
+storage and runtime DLLs fixed. Compare the voxel reference with scan
+edges 8, 2 and 1 in forward and reverse order with tiering off.
+
+Run `scale-formation-3d 1024 shared mass 8` and
+`verify-strategy-3d 1024 8` beside the two automatic volleys.
+Use the same windows as above. Cells show median physics ms and
+over-budget steps. Read each volley as four individual impacts.
+
+| Coarse geometry | Voxel | 8³ | 2³ | 1³ |
+| --- | ---: | ---: | ---: | ---: |
+| Passage, 44 steps | 7.00 (1) | 7.29 (1) | 7.61 (0) | 10.78 (41) |
+| Distributed, 64 steps | 3.45 (0) | 2.88 (0) | 3.90 (9) | 4.27 (5) |
+| 512 shots | 6.72 (0) | 9.56 (1) | 9.60 (0) | 10.96 (4) |
+| 1,024 shots | 13.78 (4) | 16.75 (4) | 18.94 (4) | 21.81 (4) |
+
+At 1,024 shots a single-voxel scan restored peak membership to 128
+but raised the final live heap from 13.29 to 18.41 MB. Across all
+measured ticks the mean total physics cost per run was 223 ms on
+voxels and 256 / 289 / 373 ms on scan edges 8 / 2 / 1. Reducing
+the scan size alone did not resolve the lost time.
+
+Repeat with normal compilation at lower system load, again in both
+orders. At 512 shots, impact p50 was 12.23 / 15.99 / 18.72 ms on
+voxels / 8³ / 1³. At 1,024 shots it was 22.09 / 21.90 / 19.66 ms.
+The 8³ maximum reached 50.74 ms against 23.38 ms on voxels. Mean total
+physics time at 1,024 was 263 / 300 / 320 ms. The 1,024 median ranking
+changed between runs. With four impacts per arm, use these samples to
+prioritize profiling. They cannot establish a tail percentile.
+
+Keep the default. The coarse-voxel volley regression remains open with
+[Gravitas 059](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/benchmark-signal-hardening-backlog.md#grv-benchmark-059).
+Compare physical coverage, regional visits and repeated candidate checks
+at fixed dimensions. Recheck both CCD policies before attributing
+the cost to GridForge or recommending a different host layout.
+
+Raw runs, per-stage physics and scenario percentiles, longest runs,
+frame debt and recovery, peak working sets, replay comparisons and
+probe sources are local to Gravitas in `artifacts/standalone-68c5b417`.
+
+#### Verification and ownership
+
+The GridForge feature range from `11caa68` through `f44ecbb` added 1,123
+and removed 736 runtime lines. The final fix adds three net lines across
+five files. Exclude the separate hex navigation fix. The Gravitas range
+`e009af32..68c5b417` removed 48 net runtime lines across 34 files.
+Trailblazer's adoption in `1836dbf1` added 36 net lines. GridForge has
+no dependency on either consumer. Both attachment kinds share the
+provider and lifecycle policy. GridForge owns grouping and identities.
+Gravitas shares physical coverage, nomination, query scratch and retained
+payload handling across dimension-specific services. Trailblazer retains
+occupant selection and steering. The experiments remain outside production.
+
+The [layout migration](../../MIGRATION.md) covers rebuilding configurations
+from host inputs and upgrading peers together. Rebuild derived attachments
+on load. Recheck the removed scalar reads when GridForge-Unity takes updated
+DLLs. Use [regional counts](../partition-diagnostics-plan.md) in its future
+inspector. No Unity changes or package promotion in this handoff.
+
+Windows x64 Release and ReleaseLean built both GridForge targets.
+The full suites passed 1,784 and 1,782 tests. The coverage gates reported
+all lines, branches and 1,411 / 1,410 executable methods covered.
+All six NativeAOT replay operations passed twice. Standard publish
+retained 21 MemoryPack analysis warnings. Lean had none.
+Gravitas passed 651 / 622 focused tests. All 14 replay fixtures matched
+across profiles and against the earlier Windows captures.
+Both DocFX sites built with warnings as errors and passed local link
+checks. The [Phase 4 adapter checks](#consumer-results) remain applicable
+to the unchanged public API. The eight-actor check uses the frozen
+adapter. See the [combined decision](#combined-host-follow-up) before
+drawing conclusions about integrated capacity.
+
+Land the provider fix first. Gravitas currently pins GridForge `3cb984cb`.
+Trailblazer pins GridForge `7efa433` and Gravitas `8948e50b`. All support
+the scan API. After landing, advance consumer CI pins and recheck those
+graphs. Keep [registration costs](../benchmark-signal-hardening-backlog.md#gf-benchmark-018--registration-aware-spatial-queries)
+in GridForge. Return collision costs to [Gravitas Phase 8](https://github.com/mrdav30/Gravitas/blob/develop/docs/feature-work/2026-12-21-game-scale-capacity-and-simulation-budgeting-plan.md#remaining-phase-8-work).
+At fixed dimensions count duplicate visits, bounds rejects, admitted pairs
+and contacts before testing earlier rejection, local sorting or reuse.
+Include maintenance and invalidation in the complete tick. Reopen this
+layout decision for a reproducible provider regression, a broken physical
+invariant or a measured conflict between consumers.
+
+
 
 ### Combined host follow-up
 

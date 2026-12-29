@@ -315,7 +315,13 @@ public class VoxelGrid
 
         try
         {
-            _storage!.Reset(this, ref publication);
+            // Voxel hooks run with the scan cells sealed but still readable.
+            // Retire physical lookups before scan hooks can rent the released
+            // voxels in another world. Each hook can still read its own parent.
+            var cells = _storage!.ResetAndDetachScanCells(this, ref publication);
+            IsActive = false;
+            _storage = null;
+            ScanCellStorage.Release(cells, ref publication);
         }
         finally
         {
@@ -323,7 +329,6 @@ public class VoxelGrid
             if (RemovalWorldToken != 0)
                 World!.FinishGridRemoval(this);
         }
-        _storage = null;
 
         // Just in case since voxels should have already cleared any registered obstacles.
         ObstacleCount = 0;
@@ -346,8 +351,6 @@ public class VoxelGrid
         GridIndex = ushort.MaxValue;
 
         ClearDimensions();
-
-        IsActive = false;
     }
 
     private void ReleaseActiveScanCells()
@@ -711,7 +714,7 @@ public class VoxelGrid
         voxel = null;
         bool drainCommittedChanges;
         GridWorld? world = World;
-        if (world == null || !world.IsActive)
+        if (world == null || !world.IsActive || world.IsWriteLockHeld)
             return false;
 
         world.EnterReadLock();
@@ -768,7 +771,7 @@ public class VoxelGrid
         ScanCellOwner owner;
         bool drainCommittedChanges;
         GridWorld? world = World;
-        if (world == null || !world.IsActive)
+        if (world == null || !world.IsActive || world.IsWriteLockHeld)
             return false;
 
         world.EnterReadLock();

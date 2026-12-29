@@ -22,6 +22,8 @@ storage and scans. A two-corner construction uses dense storage and
 | `storageKind: GridStorageKind.Sparse` | `layout: new GridLayout(GridStorageKind.Sparse)` |
 | Sparse grid with scalar 4 for both maps | `layout: new GridLayout(new GridDimensions(4), GridStorageKind.Sparse, sparseBlockSize: 4)` |
 | `configuration.StorageKind` | `configuration.Layout.StorageKind` |
+| `GridConfiguration.DefaultScanCellSize` | `GridLayout.DefaultScanCellDimensions` |
+| `configuration.ScanCellSize` | `configuration.Layout.ScanCellDimensions` |
 | `grid.ScanCellSize` | `grid.ScanCellDimensions` with `X`, `Y` and `Z` |
 
 Choose both sizes explicitly to keep a previously coupled nondefault

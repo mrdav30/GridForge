@@ -365,6 +365,10 @@ keeps its identity when its first voxel is replaced while another remains.
   for publication, failed adds, withdrawal, overlapping hooks and reuse.
   Bulk callbacks see all original entries on their own parent in registration
   order. A detached grid rejects new attachments before voxel cleanup begins.
+  During grid removal or reset, voxel hooks run first. By the time scan-cell
+  hooks run, the retiring grid is inactive. Voxel lookups and edits on that
+  grid return false and enumeration is empty. Inspect the callback's own
+  scan cell directly. Other grids may already be using the released voxels.
 - On the last sparse removal the world commits the edit before notifying
   partitions. An old hook can resolve a newly created cell only with its
   new identity. A diagnostic sink failure is reported after cleanup and

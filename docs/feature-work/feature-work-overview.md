@@ -30,25 +30,17 @@ plans instead of burying it in notes.
 
 ## Active Coordination
 
-[Spatial Cell Partitioning and Resolution Independence](spatial-cell-partitioning-and-resolution-independence-plan.md#phase-5--measure-harden-and-hand-back)
-is in Phase 5. GridForge supports typed partitions on voxels and scan cells.
-Gravitas uses scan cells for all physics roles and retains exact resident
-voxel coverage. Follow this order.
-
-1. **Verify the remaining standalone controls and hand back to Gravitas.**
-   Check rotation, melee, volleys and sparse edits. Keep
-   [formation movement](spatial-cell-partitioning-and-resolution-independence-plan.md#formation-layouts)
-   and [distributed wake](spatial-cell-partitioning-and-resolution-independence-plan.md#distributed-wake)
-   as controls. Gravitas resumes Phase 8 with dense melee after handoff.
-2. **Keep [GF-Benchmark-018](benchmark-signal-hardening-backlog.md#gf-benchmark-018--registration-aware-spatial-queries)
-   separate.** Recheck registration costs against Trailblazer's spatial and
-   top-down crowds before proposing a different query result.
-
-The [500-actor combined host](spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
-is deferred until the owner requests a rerun. Its regression remains open.
-Standalone work can proceed during Trailblazer hardening.
+[GF-Benchmark-018](benchmark-signal-hardening-backlog.md#gf-benchmark-018--registration-aware-spatial-queries)
+remains separate from the completed partition work. Recheck registration costs
+against Trailblazer's spatial and top-down crowds before proposing a different
+query result. Gravitas owns the next physics investigation.
 
 ## Deferred Design
+
+The
+[500-actor combined host](done/spatial-cell-partitioning-and-resolution-independence-plan.md#combined-host-follow-up)
+remains deferred. The measured regression is open. Recheck it after Trailblazer
+hardening before changing the shared layout or claiming combined capacity.
 
 The [selected-cell physics inspector](partition-diagnostics-plan.md) can use the
 existing GridForge and Gravitas APIs. Revisit the selection handoff when
@@ -68,10 +60,17 @@ implementation.
 
 ## Recently Completed
 
+- [Spatial Cell Partitioning and Resolution Independence](done/spatial-cell-partitioning-and-resolution-independence-plan.md#standalone-handoff)
+  - GridForge supports typed partitions on voxels and scan cells. Set scan
+    dimensions independently of physical geometry and sparse blocks. Gravitas
+    uses regional roles with exact resident voxel coverage. Preserve distributed
+    wake, formation and rotation as controls. Gravitas owns dense melee and
+    projectile costs.
+
 - [Hexagonal voxel tracing](done/hexagonal-voxel-tracing-plan.md)
-  - Both hex orientations use the quantized lattice for bounds coverage.
-    Dense rows copy contiguous voxels. Sparse rows seek configured addresses
-    in deterministic order. Metered traversal retains its address budget.
+  - Both hex orientations use the quantized lattice for bounds coverage. Dense
+    rows copy contiguous voxels. Sparse rows seek configured addresses in
+    deterministic order. Metered traversal retains its address budget.
 
 - [Named Grids And Priority-Based Position Lookup](done/named-grids-and-priority-lookup-plan.md)
   - Ordinary world queries select the highest-priority registration. Its sparse

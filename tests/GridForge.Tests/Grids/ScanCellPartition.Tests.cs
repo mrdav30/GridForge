@@ -211,6 +211,105 @@ public sealed class ScanCellPartitionTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Reset_RejectsEditsOnLaterGridBeforeRemovalCallbacks(bool obstacles)
+    {
+        using GridWorld world = new();
+        var first = Register(world);
+        var config = new GridConfiguration(new Vector3d(4, 0, 0), new Vector3d(5, 1, 1),
+            new GridLayout(GridStorageKind.Sparse));
+        Assert.True(world.TryAddGrid(config, new[] { default(VoxelIndex) }, out ushort slot));
+        var later = world.ActiveGrids[slot];
+        Assert.True(later.TryGetVoxel(default(VoxelIndex), out var resident));
+        var existing = world.AllocateObstacleToken();
+        var extra = world.AllocateObstacleToken();
+        Assert.True(later.TryAddObstacle(resident, existing));
+
+        // Reset detaches all grids before it drains the first one.
+        Exception failure = null;
+        bool called = false;
+        Assert.True(first.TryAddPartition(first.WorldIndex, new Payload
+        {
+            Removed = parent =>
+            {
+                called = true;
+                failure = Record.Exception(() =>
+                {
+                    Assert.True(later.TryGetVoxel(default(VoxelIndex), out var current));
+                    Assert.Same(resident, current);
+                    if (obstacles)
+                    {
+                        Assert.False(later.TryAddObstacle(resident, extra));
+                        Assert.False(later.TryRemoveObstacle(resident, existing));
+                    }
+                    else
+                    {
+                        Assert.False(later.TryAddVoxel(new VoxelIndex(1, 0, 0), out _));
+                        Assert.False(later.TryRemoveVoxel(default));
+                    }
+                });
+            }
+        }));
+
+        world.Reset();
+
+        Assert.True(called);
+        Assert.Null(failure);
+    }
+
+    [Theory]
+    [InlineData(GridStorageKind.Dense, false)]
+    [InlineData(GridStorageKind.Dense, true)]
+    [InlineData(GridStorageKind.Sparse, false)]
+    [InlineData(GridStorageKind.Sparse, true)]
+    public void ScanCellRemoval_HidesRetiredPhysicalStorage(GridStorageKind storage, bool reset)
+    {
+        using GridWorld world = new();
+        using GridWorld other = new();
+        var config = new GridConfiguration(Vector3d.Zero, Vector3d.One, new GridLayout(storage));
+        VoxelIndex index = default;
+        Assert.True(world.TryAddGrid(config, new[] { index }, out ushort slot));
+        var grid = world.ActiveGrids[slot];
+        Assert.True(grid.TryGetVoxel(index, out _));
+        Assert.True(grid.TryGetScanCell(index, out var cell));
+        var id = cell.WorldIndex;
+        int calls = 0;
+        Exception failure = null;
+        var payload = new Payload();
+        payload.Removed = parent =>
+        {
+            calls++;
+            // Removal hooks report exceptions through the logger. Check the results after teardown.
+            failure = Record.Exception(() =>
+            {
+                Assert.True(parent.TryGetPartition(id, out Payload found));
+                Assert.Same(payload, found);
+                // Previously released physical voxels may already belong to another world.
+                Assert.True(other.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.One), out _));
+                Assert.False(grid.TryGetVoxel(index, out _));
+                Assert.False(grid.TryGetScanCell(index, out _));
+                Assert.False(grid.TryGetClosestVoxel(Vector3d.Zero, out _));
+                Assert.Empty(grid.EnumerateVoxels());
+                Assert.Equal(0, grid.ConfiguredVoxelCount);
+                Assert.False(grid.IsActive);
+                Assert.False(grid.TryAddVoxel(index, out _));
+                Assert.False(grid.TryRemoveVoxel(index));
+            });
+        };
+        Assert.True(cell.TryAddPartition(id, payload));
+
+        if (reset)
+            world.Reset();
+        else
+            Assert.True(world.TryRemoveGrid(slot));
+
+        Assert.Equal(1, calls);
+        Assert.Null(failure);
+        Assert.False(payload.IsPartitioned);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void Detach_SealsAllCellsBeforeVoxelCallbacks_AndHidesRecycledParents(bool reset)

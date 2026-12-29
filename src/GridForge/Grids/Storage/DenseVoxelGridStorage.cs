@@ -45,16 +45,16 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
         GenerateVoxels(grid);
     }
 
-    public void Reset(VoxelGrid grid, ref GridChangePublication publication)
+    public SwiftSparseMap<ScanCell>? ResetAndDetachScanCells(VoxelGrid grid, ref GridChangePublication publication)
     {
         ReleaseVoxels(grid, ref publication);
         var cells = ScanCells;
         ScanCells = null;
-        ScanCellStorage.Release(cells, ref publication);
 
         ConfiguredVoxelCount = 0;
         _height = 0;
         _length = 0;
+        return cells;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

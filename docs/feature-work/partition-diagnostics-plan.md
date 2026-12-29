@@ -20,22 +20,24 @@ implemented in a host or companion editor assembly that references both
 libraries.
 [Selected-cell inspector](https://github.com/mrdav30/GridForge-Unity/blob/9d26685bac2928a4bc27a49b7b75a78028ebfb04/Build/Base/Editor/Utility/Debugging/Editor/EditorGridDebugger.cs#L148-L167)
 
-A local-stack probe produced the readout with existing public GridForge and
-Gravitas APIs. The first implementation can stay in the tools that select and
+The original probe predates the move to scan cells. Keep the physical
+selection, then show the containing scan region and its membership counts.
+The first implementation can stay in the tools that select and
 display the cell. A generic exporter, partition enumeration API, new dirty event
 or change to `VoxelPartition` can wait for a consumer that needs it.
-[Partition lookup](../../src/GridForge/Grids/Nodes/Voxel.cs) ·
+[Partition lookup](../../src/GridForge/Grids/Nodes/ScanCell.Partitions.cs) ·
 [Completed world observation work](done/world-observation-lifetimes-plan.md)
 
 ## What to display
 
 Show a separate row for each native physics partition present, in stable 3D then
 2D order. Copy four integer values while the host's physics state is stable.
-Each value counts **collider memberships in this voxel**. A collider can occupy
-several voxels, so summing cells would count it more than once.
-[3D membership](https://github.com/mrdav30/Gravitas/blob/7702d822c94cbeab43f9ebd9676b9a3e3c7cf98a/src/Gravitas/Partitions/3D/PhysicsPartition.cs)
+Label these as **memberships in the scan cell**. They include colliders
+covering other addresses in the same region. A collider can span regions,
+so summing rows across regions can count it more than once.
+[3D membership](https://github.com/mrdav30/Gravitas/blob/68c5b417ccdba8b376e08d3edbbfb13105036643/src/Gravitas/Partitions/3D/PhysicsPartition.cs)
 ·
-[2D membership](https://github.com/mrdav30/Gravitas/blob/7702d822c94cbeab43f9ebd9676b9a3e3c7cf98a/src/Gravitas/Partitions/2D/PhysicsPartition2D.cs)
+[2D membership](https://github.com/mrdav30/Gravitas/blob/68c5b417ccdba8b376e08d3edbbfb13105036643/src/Gravitas/Partitions/2D/PhysicsPartition2D.cs)
 
 | Inspector field | Producer property         | Meaning                                           |
 | --------------- | ------------------------- | ------------------------------------------------- |
@@ -44,17 +46,17 @@ several voxels, so summing cells would count it more than once.
 | Kinematic       | `KinematicObjectCount`    | Kinematic collider IDs                            |
 | Static          | `StaticObjectCount`       | Static collider IDs                               |
 
-Distinguish an unavailable cell, a physical cell with neither native physics
+Distinguish an unavailable cell, a region with neither native physics
 partition, and a present partition with four zero counts. Gravitas can retain an
 empty attached partition for reuse. Its `IsAllocated` reports an active
 broad-phase slot. Static-only and retained-empty partitions can still be
-inspected. GridForge's `Partitioned` flag includes custom types, and its `Empty`
+inspected. GridForge's `Partitioned` flag reports voxel attachments only. The `Empty`
 flag describes GridForge occupant and obstacle state. Neither flag selects the
 physics rows. Gravitas also has a distinct internal `PhysicsMixedPartition` with
 separate 2D/3D memberships. A mixed broad-phase view would need its own consumer
 and interpretation.
 [Cell state](../../src/GridForge/Diagnostics/GridDiagnostics.cs) ·
-[Mixed partition](https://github.com/mrdav30/Gravitas/blob/7702d822c94cbeab43f9ebd9676b9a3e3c7cf98a/src/Gravitas/Partitions/Mixed/PhysicsMixedPartition.cs)
+[Mixed partition](https://github.com/mrdav30/Gravitas/blob/68c5b417ccdba8b376e08d3edbbfb13105036643/src/Gravitas/Partitions/Mixed/PhysicsMixedPartition.cs)
 
 ## Selection, refresh and ownership
 
@@ -67,8 +69,9 @@ and interpretation.
    [Debugger selection](https://github.com/mrdav30/GridForge-Unity/blob/9d26685bac2928a4bc27a49b7b75a78028ebfb04/Build/Base/Runtime/Utility/Debugging/GridDebugger.cs#L257-L319)
 2. **Read the current resident.** On refresh, use the same live context and its
    world. Call `GridDiagnostics.TryResolvePhysicalCell` once, then use
-   `voxel.TryGetPartition<PhysicsPartition>` and
-   `voxel.TryGetPartition<PhysicsPartition2D>`. Copy up to two rows. Exact type
+   `grid.TryGetScanCell(voxel.Index, out var cell)` on the resident grid.
+   Query `cell.TryGetPartition<T>(cell.WorldIndex, out var partition)`
+   for `PhysicsPartition` and `PhysicsPartition2D`. Copy up to two rows. Exact type
    lookup skips unrelated partitions and requires no callbacks or ID
    enumeration. Only the descriptor and copied values may survive a refresh.
    `TryGetPartition` can search the provider's overflow entries. The click
@@ -88,7 +91,7 @@ and interpretation.
    physics, force partition reconciliation or hold a borrowed partition across
    steps to answer an inspector query. The provider lock protects lookup; the
    host supplies the interval in which the four counts can be read together.
-   [Gravitas adapter boundary](https://github.com/mrdav30/Gravitas/blob/7702d822c94cbeab43f9ebd9676b9a3e3c7cf98a/docs/api/guides/DIAGNOSTIC_ADAPTERS.md)
+   [Gravitas adapter boundary](https://github.com/mrdav30/Gravitas/blob/68c5b417ccdba8b376e08d3edbbfb13105036643/docs/site/guides/DIAGNOSTIC_ADAPTERS.md)
 
 The world-owned diagnostic session observes grid lifecycle, sparse presence,
 obstacles and occupants. Gravitas can change an attached partition's counts
@@ -100,7 +103,7 @@ visibility. This preserves the session's reset and acknowledgement semantics and
 consumes no navigation or world change stamps.
 [Session contract](../site/guides/Grid-Diagnostics-and-Geometry.md#dirty-sessions)
 
-## Local develop evidence
+## Historical voxel probe before the scan-cell migration
 
 The review used GridForge `fbb298b`, Gravitas `7702d82`, Chronicler `0281469`,
 FixedMathSharp `8fdf889` and SwiftCollections `4d22e57`. The Unity package
@@ -154,8 +157,8 @@ Gravitas used
 - Implement the selection handoff and readout in a real physics-aware host. Keep
   presentation labels, colors and editor dependencies there. Exercise absent,
   retained-empty, sleeping, custom-only and co-located 2D/3D cases. Verify
-  sparse reuse, reset, replacement, enable/disable and destruction in the actual
-  inspector. Measure its disabled cost and full enabled refresh, including
+  movement within one region, a scan boundary crossing, sparse reuse, reset,
+  replacement, enable/disable and destruction in the actual inspector. Measure its disabled cost and full enabled refresh, including
   picking and rendering separately.
 - Validate each edited repository using its normal gates. For changes to
   GridForge-Unity, edit `Build/Base`, sync and test both package variants, and

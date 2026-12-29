@@ -33,7 +33,7 @@ public sealed class StorageGuardTests
         storage.AddScanCellsInRange(new VoxelGrid(), 0, 0, 0, 1, 1, 1, scanCells);
         storage.VisitVoxels(ref visitor);
         GridChangePublication publication = default;
-        storage.Reset(new VoxelGrid(), ref publication);
+        ScanCellStorage.Release(storage.ResetAndDetachScanCells(new VoxelGrid(), ref publication), ref publication);
         publication.ThrowIfFailed();
 
         Assert.Empty(voxels);
@@ -93,7 +93,7 @@ public sealed class StorageGuardTests
         storage.AddScanCellsInRange(grid, 0, 0, 0, 1, 1, 1, scanCells);
         storage.VisitVoxels(ref visitor);
         GridChangePublication publication = default;
-        storage.Reset(grid, ref publication);
+        ScanCellStorage.Release(storage.ResetAndDetachScanCells(grid, ref publication), ref publication);
         publication.ThrowIfFailed();
 
         Assert.Empty(voxels);
@@ -120,7 +120,7 @@ public sealed class StorageGuardTests
 
         Assert.Equal(1, visitor.Count);
         GridChangePublication publication = default;
-        storage.Reset(grid, ref publication);
+        ScanCellStorage.Release(storage.ResetAndDetachScanCells(grid, ref publication), ref publication);
         publication.ThrowIfFailed();
     }
 
@@ -196,7 +196,7 @@ public sealed class StorageGuardTests
         Assert.NotNull(retired);
         GridChangePublication publication = default;
         ScanCellStorage.Release(retired, ref publication);
-        storage.Reset(grid, ref publication);
+        ScanCellStorage.Release(storage.ResetAndDetachScanCells(grid, ref publication), ref publication);
         publication.ThrowIfFailed();
     }
 
