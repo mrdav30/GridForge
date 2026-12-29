@@ -150,7 +150,7 @@ public sealed class GridTraceIntervalTests : IDisposable
         GridConfiguration sparse = new GridConfiguration(
             Vector3d.Zero,
             new Vector3d(2, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             sparse,
             new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(2, 0, 0) },

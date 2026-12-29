@@ -423,7 +423,7 @@ public class GridDiagnosticSessionTests
             new Vector3d(0, 0, 0),
             new Vector3d(2, 0, 2),
             topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.One),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
         Assert.True(world.TryAddGrid(configuration, new[] { new VoxelIndex(0, 0, 0) }, out ushort gridIndex));
         return world.ActiveGrids[gridIndex];

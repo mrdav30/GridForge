@@ -104,7 +104,7 @@ public sealed partial class GridPlanarNavigationBodyTraceTests : IDisposable
         GridTopologyMetrics metrics = default, GridTopologyKind kind = GridTopologyKind.RectangularPrism)
     {
         GridConfiguration configuration = new GridConfiguration(min, max, topologyKind: kind, topologyMetrics: metrics,
-            storageKind: physical == null ? GridStorageKind.Dense : GridStorageKind.Sparse);
+            layout: new GridLayout(storageKind: physical == null ? GridStorageKind.Dense : GridStorageKind.Sparse));
         ushort id;
         Assert.True(physical == null ? _world.TryAddGrid(configuration, out id) : _world.TryAddGrid(configuration, physical, out id));
         return _world.ActiveGrids[id];

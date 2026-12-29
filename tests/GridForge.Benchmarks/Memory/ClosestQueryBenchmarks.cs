@@ -175,7 +175,7 @@ public class ClosestQueryBenchmarks
         GridConfiguration configuration = new(
             Vector3d.Zero,
             new Vector3d(GridExtent, 0, GridExtent),
-            scanCellSize: 8);
+            layout: new GridLayout(new GridDimensions(8)));
 
         if (!_world.TryAddGrid(configuration, out ushort gridIndex))
             throw new InvalidOperationException("Failed to create dense closest-query benchmark grid.");
@@ -188,8 +188,7 @@ public class ClosestQueryBenchmarks
         GridConfiguration configuration = new(
             new Vector3d(SparseOriginX, 0, 0),
             new Vector3d(SparseOriginX + GridExtent, 0, GridExtent),
-            scanCellSize: 8,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(storageKind: GridStorageKind.Sparse, scanCellDimensions: new GridDimensions(8)));
 
         if (!_world.TryAddGrid(configuration, _sparseVoxels, out ushort gridIndex))
             throw new InvalidOperationException("Failed to create sparse closest-query benchmark grid.");
@@ -202,8 +201,7 @@ public class ClosestQueryBenchmarks
         GridConfiguration configuration = new(
             new Vector3d(LargeSparseOriginX, 0, 0),
             new Vector3d(LargeSparseOriginX + LargeSparseExtent, 0, LargeSparseExtent),
-            scanCellSize: 8,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(storageKind: GridStorageKind.Sparse, scanCellDimensions: new GridDimensions(8)));
 
         if (!_largeSparseWorld.TryAddGrid(configuration, _largeSparseVoxels, out ushort gridIndex))
             throw new InvalidOperationException("Failed to create large sparse closest-query benchmark grid.");

@@ -62,7 +62,7 @@ public class VoxelGridMemoryBenchmarks
         {
             Vector3d min = new(i * spacing, 0, 0);
             Vector3d max = new(i * spacing + GridExtent, GridExtent, GridExtent);
-            _configurations[i] = new GridConfiguration(min, max, scanCellSize: 8);
+            _configurations[i] = new GridConfiguration(min, max, layout: new GridLayout(new GridDimensions(8)));
         }
     }
 

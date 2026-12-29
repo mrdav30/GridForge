@@ -415,7 +415,7 @@ public class GridDiagnosticsSparseAddressTests
             min,
             max,
             topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.One),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
         Assert.True(world.TryAddGrid(configuration, configured, out ushort gridIndex));
         return world.ActiveGrids[gridIndex];
@@ -433,7 +433,7 @@ public class GridDiagnosticsSparseAddressTests
             min + HexCoordinateUtility.AxialToWorldOffset(maxIndex, metrics),
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: metrics,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
         Assert.True(world.TryAddGrid(configuration, configured, out ushort gridIndex));
         return world.ActiveGrids[gridIndex];

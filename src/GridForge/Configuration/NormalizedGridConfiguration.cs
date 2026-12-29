@@ -20,7 +20,8 @@ public readonly struct NormalizedGridConfiguration
 {
     internal IGridTopology? Topology { get; }
 
-    internal GridDimensions Dimensions { get; }
+    /// <summary>Address counts along X/Y/Z or Q/layer/R, including sparse holes.</summary>
+    public GridDimensions Dimensions { get; }
 
     /// <summary>
     /// The normalized configuration. Its bounds are topology-aligned, while
@@ -31,28 +32,28 @@ public readonly struct NormalizedGridConfiguration
 
     /// <summary>
     /// The exact normalized bounds-and-topology key used to bind equivalent grids.
-    /// Storage kind and scan-cell size are deliberately excluded from this identity.
+    /// Layout settings are deliberately excluded from this identity.
     /// </summary>
-    /// <value>The exact normalized bounds-and-topology key used to bind equivalent grids. Storage kind and scan-cell size are deliberately excluded from this identity.</value>
+    /// <value>The exact normalized bounds-and-topology key used to bind equivalent grids. Layout settings are deliberately excluded from this identity.</value>
     public GridConfigurationKey Key { get; }
 
     /// <summary>
     /// The number of valid topology-local X or axial-Q addresses.
     /// </summary>
     /// <value>The number of valid topology-local X or axial-Q addresses.</value>
-    public int Width { get; }
+    public int Width => Dimensions.X;
 
     /// <summary>
     /// The number of valid topology-local vertical layers.
     /// </summary>
     /// <value>The number of valid topology-local vertical layers.</value>
-    public int Height { get; }
+    public int Height => Dimensions.Y;
 
     /// <summary>
     /// The number of valid topology-local Z or axial-R addresses.
     /// </summary>
     /// <value>The number of valid topology-local Z or axial-R addresses.</value>
-    public int Length { get; }
+    public int Length => Dimensions.Z;
 
     /// <summary>
     /// The total number of topology-local addresses in the normalized grid.
@@ -76,10 +77,7 @@ public readonly struct NormalizedGridConfiguration
         Dimensions = dimensions;
         Configuration = configuration;
         Key = configuration.ToGridKey();
-        Width = dimensions.Width;
-        Height = dimensions.Height;
-        Length = dimensions.Length;
-        AddressCount = checked(dimensions.Width * dimensions.Height * dimensions.Length);
+        AddressCount = checked(dimensions.X * dimensions.Y * dimensions.Z);
     }
 
     /// <summary>
@@ -93,10 +91,7 @@ public readonly struct NormalizedGridConfiguration
     /// <param name="index">The topology-local index to validate.</param>
     /// <returns>True when each coordinate is inside the normalized dimensions.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool IsValidIndex(VoxelIndex index) =>
-        (uint)index.x < (uint)Width
-        && (uint)index.y < (uint)Height
-        && (uint)index.z < (uint)Length;
+    public bool IsValidIndex(VoxelIndex index) => Dimensions.Contains(index.x, index.y, index.z);
 
     /// <summary>
     /// Attempts to derive the exact offline prism for a topology-local address.

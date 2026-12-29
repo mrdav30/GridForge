@@ -116,7 +116,7 @@ public sealed class ResidentSegmentCandidatesTests
         var first = new VoxelIndex(1, 0, 0);
         var second = new VoxelIndex(0, 0, 1);
         Assert.True(world.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.One,
-            storageKind: GridStorageKind.Sparse), new[] { first, second }, out _));
+            layout: new GridLayout(GridStorageKind.Sparse)), new[] { first, second }, out _));
         var results = new SwiftList<Voxel>();
         GridTracer.Resident.GetSegmentCandidatesInto(world, Vector3d.Zero, Vector3d.One, results, new());
         Assert.Equal(2, results.Count);
@@ -171,7 +171,7 @@ public sealed class ResidentSegmentCandidatesTests
         var touched = new VoxelIndex(1, 0, 2);
         var separated = new VoxelIndex(0, 0, 2);
         Assert.True(world.TryAddGrid(new GridConfiguration(new Vector3d(-1, 0, -1), new Vector3d(1, 0, 1),
-            storageKind: GridStorageKind.Sparse), new[] { touched, separated }, out _));
+            layout: new GridLayout(GridStorageKind.Sparse)), new[] { touched, separated }, out _));
         var voxels = new SwiftList<Voxel>();
         Vector3d start = new(Fixed64.MinValue, Fixed64.Zero, Fixed64.MinValue);
         Vector3d end = new(Fixed64.MaxValue, Fixed64.Zero, Fixed64.MaxValue);
@@ -190,7 +190,8 @@ public sealed class ResidentSegmentCandidatesTests
         var separated = new VoxelIndex(0, 0, 0);
         var configuration = new GridConfiguration(Vector3d.Zero,
             HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(3, 0, 3), metrics),
-            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(configuration, new[] { touched, separated }, out ushort id));
         Assert.True(world.ActiveGrids[id].TryGetVoxel(touched, out var voxel));
         var voxels = new SwiftList<Voxel>();
@@ -212,7 +213,8 @@ public sealed class ResidentSegmentCandidatesTests
         var metrics = GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, orientation);
         VoxelIndex limit = new(4, 4, 4);
         var config = new GridConfiguration(Vector3d.Zero, HexCoordinateUtility.AxialToWorldOffset(limit, metrics),
-            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(GridStorageKind.Sparse));
         var occupied = (from q in Enumerable.Range(0, 5)
                         from y in Enumerable.Range(0, 5)
                         from r in Enumerable.Range(0, 5)

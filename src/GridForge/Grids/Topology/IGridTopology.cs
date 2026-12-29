@@ -6,6 +6,7 @@
 //=======================================================================
 
 using FixedMathSharp;
+using GridForge.Configuration;
 using GridForge.Spatial;
 
 namespace GridForge.Grids.Topology;
@@ -88,5 +89,5 @@ internal interface IGridTopology
         int length,
         Vector3d position);
 
-    (int x, int y, int z) SnapToScanCell(Vector3d boundsMin, Vector3d position, int scanCellSize);
+    VoxelIndex GetVoxelIndex(Vector3d boundsMin, Vector3d position);
 }

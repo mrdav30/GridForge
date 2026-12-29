@@ -24,7 +24,7 @@ public class NormalizedGridConfigurationTests
         GridConfiguration restored = new(first, second);
 #else
         // A numbered configuration can store reversed corners that the public constructor would order.
-        const string reversed = "BxgYBAQoBAEAAABAAgAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEABAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAAAAAAA/w==";
+        const string reversed = "CRgYAAQoAAAAHQAAAEACAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAAAAAAABAAECAwAAAAAAAAAAAAAAAAIAAAACAAAAAgAAAA=";
         GridConfiguration restored = MemoryPackSerializer.Deserialize<GridConfiguration>(Convert.FromBase64String(reversed));
         Assert.Equal(first, restored.BoundsMin);
         Assert.Equal(second, restored.BoundsMax);
@@ -62,7 +62,7 @@ public class NormalizedGridConfigurationTests
             new Vector3d(-1_500_000_000, 0, 0),
             new Vector3d(1_500_000_000, 0, 0),
             topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex origin = new(0, 0, 0);
 
         Assert.False(world.TryAddGrid(oversized, new[] { origin }, out ushort rejected));
@@ -73,7 +73,7 @@ public class NormalizedGridConfigurationTests
         Assert.Empty(world.BoundsTracker);
         Assert.Equal(0, additions);
 
-        GridConfiguration valid = new(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse);
+        GridConfiguration valid = new(Vector3d.Zero, Vector3d.Zero, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(valid, new[] { origin }, out ushort slot));
         Assert.Equal((ushort)0, slot);
         Assert.Equal(1L, world.ActiveGrids[slot].SpawnToken);
@@ -93,7 +93,7 @@ public class NormalizedGridConfigurationTests
         Vector3d max = new(center + Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
         GridConfiguration input = new(min, max,
             topologyMetrics: GridTopologyMetrics.Rectangular(edge, Fixed64.One, Fixed64.One),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Vector3d first = new(center - edge, Fixed64.Zero, Fixed64.Zero);
         Vector3d last = new(center + edge, Fixed64.Zero, Fixed64.Zero);
         VoxelIndex lastIndex = new(2, 0, 0);
@@ -145,8 +145,8 @@ public class NormalizedGridConfigurationTests
     public void RectangularAdmission_FloorAndLookupKeepPointBelowWideCellBoundary()
     {
         using GridWorld world = new();
-        GridConfiguration input = new(Vector3d.Zero, new Vector3d(256, 0, 0),
-            scanCellSize: 1, topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)));
+        GridConfiguration input = new(Vector3d.Zero, new Vector3d(256, 0, 0), topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)),
+            layout: new GridLayout(new GridDimensions(1)));
         Assert.True(world.TryAddGrid(input, out ushort slot));
         VoxelGrid grid = world.ActiveGrids[slot];
         Vector3d point = new(new Fixed64(128) - Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
@@ -207,17 +207,16 @@ public class NormalizedGridConfigurationTests
         GridConfiguration input = new(
             Vector3d.FromDouble(0.25, 0.25, 0.25),
             Vector3d.FromDouble(1.25, 1.25, 1.25),
-            scanCellSize: 3,
             topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.Half),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(new GridDimensions(3), GridStorageKind.Sparse, sparseBlockSize: 3));
 
         Assert.True(input.TryNormalize(out NormalizedGridConfiguration descriptor));
 
         Assert.True(descriptor.IsValid);
         Assert.Equal(Vector3d.Zero, descriptor.Configuration.BoundsMin);
         Assert.Equal(Vector3d.FromDouble(1.5, 1.5, 1.5), descriptor.Configuration.BoundsMax);
-        Assert.Equal(3, descriptor.Configuration.ScanCellSize);
-        Assert.Equal(GridStorageKind.Sparse, descriptor.Configuration.StorageKind);
+        Assert.Equal(new GridDimensions(3), descriptor.Configuration.Layout.ScanCellDimensions);
+        Assert.Equal(GridStorageKind.Sparse, descriptor.Configuration.Layout.StorageKind);
         Assert.Equal(descriptor.Configuration.ToGridKey(), descriptor.Key);
         Assert.Equal(4, descriptor.Width);
         Assert.Equal(4, descriptor.Height);
@@ -462,13 +461,11 @@ public class NormalizedGridConfigurationTests
         GridConfiguration dense = new(
             Vector3d.FromDouble(0.25, 0, 0.25),
             Vector3d.FromDouble(2.25, 0, 2.25),
-            scanCellSize: 2,
-            storageKind: GridStorageKind.Dense);
+            layout: new GridLayout(storageKind: GridStorageKind.Dense, scanCellDimensions: new GridDimensions(2)));
         GridConfiguration sparse = new(
             dense.BoundsMin,
             dense.BoundsMax,
-            scanCellSize: 16,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(new GridDimensions(16), GridStorageKind.Sparse, sparseBlockSize: 16));
 
         Assert.True(dense.TryNormalize(out NormalizedGridConfiguration denseDescriptor));
         Assert.True(sparse.TryNormalize(out NormalizedGridConfiguration sparseDescriptor));
@@ -478,8 +475,8 @@ public class NormalizedGridConfigurationTests
         Assert.Equal(denseDescriptor.Height, sparseDescriptor.Height);
         Assert.Equal(denseDescriptor.Length, sparseDescriptor.Length);
         Assert.NotEqual(
-            denseDescriptor.Configuration.StorageKind,
-            sparseDescriptor.Configuration.StorageKind);
+            denseDescriptor.Configuration.Layout.StorageKind,
+            sparseDescriptor.Configuration.Layout.StorageKind);
     }
 
     [Fact]

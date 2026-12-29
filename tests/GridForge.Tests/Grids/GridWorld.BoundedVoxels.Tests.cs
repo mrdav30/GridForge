@@ -200,7 +200,7 @@ public sealed class GridWorldBoundedVoxelTests
     {
         using var world = GridWorldTestFactory.CreateWorld();
         Assert.True(world.TryAddGrid(new GridConfiguration(
-            Vector3d.Zero, Vector3d.One, storageKind: GridStorageKind.Sparse), out _));
+            Vector3d.Zero, Vector3d.One, layout: new GridLayout(GridStorageKind.Sparse)), out _));
 
         Vector3d extreme = Vector3d.One * (positive ? Fixed64.MaxValue : Fixed64.MinValue);
         Assert.Equal(GridBoundedVoxelStatus.Unrepresentable, world.CollectCoveredVoxelsBounded(
@@ -235,7 +235,8 @@ public sealed class GridWorldBoundedVoxelTests
             ? HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(3, 1, 3), metrics)
             : new Vector3d(3, 1, 3);
         GridConfiguration configuration = new(Vector3d.Zero, max,
-            topologyKind: topology, topologyMetrics: metrics, storageKind: storage);
+            topologyKind: topology, topologyMetrics: metrics,
+            layout: new GridLayout(storageKind: storage));
         VoxelIndex[] authored = [new(0, 0, 0), new(1, 0, 1), new(2, 0, 1), new(1, 1, 1), new(2, 1, 2)];
         Assert.True(storage == GridStorageKind.Sparse
             ? world.TryAddGrid(configuration, authored, out ushort gridIndex)
@@ -299,7 +300,7 @@ public sealed class GridWorldBoundedVoxelTests
     {
         using var world = GridWorldTestFactory.CreateWorld();
         Vector3d maximum = new(8, 0, 0);
-        GridConfiguration config = new(Vector3d.Zero, maximum, storageKind: GridStorageKind.Sparse);
+        GridConfiguration config = new(Vector3d.Zero, maximum, layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex[] authored = [new(0, 0, 0), new(2, 0, 0), new(4, 0, 0)];
         Assert.True(world.TryAddGrid(config, authored, out _));
 
@@ -351,7 +352,8 @@ public sealed class GridWorldBoundedVoxelTests
         Vector3d min = new(translation, 0, translation);
         Vector3d max = min + HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(120, 0, 120), metrics);
         GridConfiguration config = new(min, max, topologyKind: GridTopologyKind.HexPrism,
-            topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+            topologyMetrics: metrics,
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex target = new(100, 0, 100);
         Assert.True(world.TryAddGrid(config, new[] { target }, out ushort gridIndex));
         Assert.True(world.TryGetGrid(gridIndex, out VoxelGrid grid));

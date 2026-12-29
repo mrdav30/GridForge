@@ -104,7 +104,7 @@ public sealed class GridPhysicalCompositionTests
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         var row = new GridConfiguration(Vector3d.Zero, Vector3d.Right * 2);
-        var sparse = new GridConfiguration(Vector3d.Zero, Vector3d.Right * 2, storageKind: GridStorageKind.Sparse);
+        var sparse = new GridConfiguration(Vector3d.Zero, Vector3d.Right * 2, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(row, out ushort bank));
         Vector3d midpoint = Vector3d.Right * Fixed64.FromFraction(3, 2);
         Assert.Equal(GridPhysicalPickStatus.Present, world.PickPhysicalCell(midpoint, out _, out Voxel lower));
@@ -143,7 +143,7 @@ public sealed class GridPhysicalCompositionTests
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         var unit = new GridConfiguration(Vector3d.Zero, Vector3d.One);
-        var sparse = new GridConfiguration(Vector3d.Zero, Vector3d.One, storageKind: GridStorageKind.Sparse);
+        var sparse = new GridConfiguration(Vector3d.Zero, Vector3d.One, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(unit, out _));
         Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(sparse, "deck", 2),
             new[] { new VoxelIndex(1, 1, 1) }, out ushort deck));
@@ -250,8 +250,9 @@ public sealed class GridPhysicalCompositionTests
         Assert.Equal(GridPhysicalPickStatus.UnsupportedGeometry, world.PickPhysicalCell(Vector3d.Zero, out winner, out _));
         Assert.Null(winner);
         world.Reset();
-        var sparseHex = new GridConfiguration(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse,
-            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: hex.TopologyMetrics);
+        var sparseHex = new GridConfiguration(Vector3d.Zero, Vector3d.Zero,
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: hex.TopologyMetrics,
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(sparseHex, out ushort emptyHex));
         Assert.Equal(GridPhysicalPickStatus.Missing, world.PickPhysicalCell(Vector3d.Zero, out winner, out Voxel missing));
         Assert.Equal(emptyHex, winner.GridIndex);

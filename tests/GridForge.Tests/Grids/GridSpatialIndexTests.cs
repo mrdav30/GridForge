@@ -383,7 +383,7 @@ public sealed class GridSpatialIndexTests
 
     private static VoxelGrid AddSparseGrid(GridWorld world, Vector3d min, Vector3d max)
     {
-        GridConfiguration configuration = new(min, max, storageKind: GridStorageKind.Sparse);
+        GridConfiguration configuration = new(min, max, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(configuration, out ushort gridIndex));
         return world.ActiveGrids[gridIndex];
     }

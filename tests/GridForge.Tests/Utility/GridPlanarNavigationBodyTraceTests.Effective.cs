@@ -19,7 +19,7 @@ public sealed partial class GridPlanarNavigationBodyTraceTests
     public void EffectiveBridge_CoversTheWinningGenerationUntilRemoval(bool bridgeFirst)
     {
         GridConfiguration bridgeGeometry = new GridConfiguration(Vector3d.Right, Vector3d.Right,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         GridRegistrationDefinition bridge = new GridRegistrationDefinition(bridgeGeometry, "bridge", priority: 1);
         if (bridgeFirst)
             Assert.True(_world.TryRegisterGrid(bridge, out _));
@@ -63,8 +63,8 @@ public sealed partial class GridPlanarNavigationBodyTraceTests
     {
         VoxelGrid floor = Add(new Vector3d(0, 0, -1), new Vector3d(0, 0, 1));
         // The upper grid is twice as tall but has the same XZ footprint at the embedding.
-        GridConfiguration mask = new GridConfiguration(Vector3d.Forward, Vector3d.Forward,
-            storageKind: GridStorageKind.Sparse, topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.One, new Fixed64(2), Fixed64.One));
+        GridConfiguration mask = new GridConfiguration(Vector3d.Forward, Vector3d.Forward, topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.One, new Fixed64(2), Fixed64.One),
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(mask, "flank", 5), out ushort slot));
         WorldVoxelIndex center = Address(floor, new VoxelIndex(0, 0, 1));
         Fixed64 radius = Fixed64.FromFraction(1, 8);

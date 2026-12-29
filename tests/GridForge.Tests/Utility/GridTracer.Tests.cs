@@ -196,13 +196,13 @@ public class GridTracerTests : IDisposable
             new GridConfiguration(
                 new Vector3d(-2, 0, 0),
                 new Vector3d(2, 0, 0),
-                scanCellSize: 2),
+                layout: new GridLayout(new GridDimensions(2))),
             out ushort firstGridIndex));
         Assert.True(_world.TryAddGrid(
             new GridConfiguration(
                 new Vector3d(100, 0, 0),
                 new Vector3d(102, 0, 0),
-                scanCellSize: 2),
+                layout: new GridLayout(new GridDimensions(2))),
             out ushort secondGridIndex));
 
         Vector3d domainMin = new(-48_000, -48_000, -48_000);
@@ -350,16 +350,15 @@ public class GridTracerTests : IDisposable
                 new GridConfiguration(
                     Vector3d.Zero,
                     new Vector3d(65_000 + pairIndex * 1_000, 0, 0),
-                    scanCellSize: 1,
-                    storageKind: GridStorageKind.Sparse),
+                    layout: new GridLayout(new GridDimensions(1), GridStorageKind.Sparse, sparseBlockSize: 1)),
                 new[] { new VoxelIndex(500, 0, 0) },
                 out ushort oversizedPairIndex));
             Assert.True(_world.TryAddGrid(
                 new GridConfiguration(
                     CrossTierQueryPoint,
                     CrossTierQueryPoint,
-                    scanCellSize: 1,
-                    topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)(pairIndex + 2))),
+                    topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)(pairIndex + 2)),
+                    layout: new GridLayout(new GridDimensions(1))),
                 out ushort ordinaryPairIndex));
             expectedOrder.Add(oversizedPairIndex);
             expectedOrder.Add(ordinaryPairIndex);
@@ -542,25 +541,25 @@ public class GridTracerTests : IDisposable
             new GridConfiguration(
                 new Vector3d(0, 1_000_000, 0),
                 new Vector3d(0, 1_000_000, 0),
-                scanCellSize: 1),
+                layout: new GridLayout(new GridDimensions(1))),
             out ushort firstGridIndex));
         Assert.True(_world.TryAddGrid(
             new GridConfiguration(
                 Vector3d.Zero,
                 Vector3d.Zero,
-                scanCellSize: 1),
+                layout: new GridLayout(new GridDimensions(1))),
             out ushort secondGridIndex));
         Assert.True(_world.TryAddGrid(
             new GridConfiguration(
                 new Vector3d(0, 500_000, 0),
                 new Vector3d(0, 500_000, 0),
-                scanCellSize: 1),
+                layout: new GridLayout(new GridDimensions(1))),
             out ushort thirdGridIndex));
         Assert.True(_world.TryAddGrid(
             new GridConfiguration(
                 new Vector3d(0, 750_000, 0),
                 new Vector3d(0, 750_000, 0),
-                scanCellSize: 1),
+                layout: new GridLayout(new GridDimensions(1))),
             out ushort fourthGridIndex));
 
         ScanCell[] covered = GridTracer.GetCoveredScanCells(
@@ -667,8 +666,7 @@ public class GridTracerTests : IDisposable
         GridConfiguration configuration = new(
             Vector3d.Zero,
             Vector3d.Zero,
-            scanCellSize: 1,
-            storageKind: storageKind);
+            layout: new GridLayout(new GridDimensions(1), storageKind, sparseBlockSize: storageKind == GridStorageKind.Sparse ? 1 : null));
         bool added = storageKind == GridStorageKind.Sparse
             ? _world.TryAddGrid(
                 configuration,
@@ -1058,7 +1056,8 @@ public class GridTracerTests : IDisposable
         try
         {
             Assert.True(_world.TryAddGrid(
-                new GridConfiguration(new Vector3d(10, 0, 0), new Vector3d(19, 0, 9), scanCellSize: 2),
+                new GridConfiguration(new Vector3d(10, 0, 0), new Vector3d(19, 0, 9),
+                    layout: new GridLayout(new GridDimensions(2))),
                 out _));
 
             ScanCell[] coveredScanCells = GridTracer.GetCoveredScanCells(
@@ -1079,7 +1078,8 @@ public class GridTracerTests : IDisposable
     public void GetCoveredScanCells2D_ShouldMatchEnumerableAndCallerOwnedVector3dPaths()
     {
         Assert.True(_world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(8, 2, 8), scanCellSize: 2),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(8, 2, 8),
+                layout: new GridLayout(new GridDimensions(2))),
             out ushort gridIndex));
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         Assert.True(grid.TryGetScanCell(new Vector3d(0, 0, 0), out ScanCell staleCell));
@@ -1116,7 +1116,8 @@ public class GridTracerTests : IDisposable
     public void GetCoveredScanCellsArea_ShouldMatchVector2dAndCallerOwnedPaths()
     {
         Assert.True(_world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(8, 2, 8), scanCellSize: 2),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(8, 2, 8),
+                layout: new GridLayout(new GridDimensions(2))),
             out ushort gridIndex));
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         Assert.True(grid.TryGetScanCell(new Vector3d(0, 0, 0), out ScanCell staleCell));
@@ -1324,7 +1325,8 @@ public class GridTracerTests : IDisposable
     public void GetCoveredScanCellsInto_ShouldValidateClearAndFillCallerOwnedResults()
     {
         Assert.True(_world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(8, 0, 8), scanCellSize: 2),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(8, 0, 8),
+                layout: new GridLayout(new GridDimensions(2))),
             out ushort gridIndex));
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         Assert.True(grid.TryGetScanCell(new Vector3d(0, 0, 0), out ScanCell staleCell));
@@ -1840,7 +1842,7 @@ public class GridTracerTests : IDisposable
         try
         {
             Assert.True(_world.TryAddGrid(
-                new GridConfiguration(Vector3d.Zero, new Vector3d(1, 0, 1), scanCellSize: 1),
+                new GridConfiguration(Vector3d.Zero, new Vector3d(1, 0, 1), layout: new GridLayout(new GridDimensions(1))),
                 out ushort gridIndex));
 
             VoxelGrid grid = _world.ActiveGrids[gridIndex];
@@ -2008,7 +2010,8 @@ public class GridTracerTests : IDisposable
         try
         {
             Assert.True(_world.TryAddGrid(
-                new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(20, 0, 0), scanCellSize: 4),
+                new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(20, 0, 0),
+                    layout: new GridLayout(new GridDimensions(4))),
                 out _));
             ScanCell[] coveredScanCells = GridTracer.GetCoveredScanCells(
                 _world,
@@ -2087,14 +2090,13 @@ public class GridTracerTests : IDisposable
         GridConfiguration oversizedConfiguration = new(
             Vector3d.Zero,
             new Vector3d(64_000, 0, 0),
-            scanCellSize: 1,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(new GridDimensions(1), GridStorageKind.Sparse, sparseBlockSize: 1));
         Assert.True(world.TryAddGrid(
             oversizedConfiguration,
             new[] { new VoxelIndex(500, 0, 0) },
             out ushort oversizedIndex));
         Assert.True(world.TryAddGrid(
-            new GridConfiguration(CrossTierQueryPoint, CrossTierQueryPoint, scanCellSize: 1),
+            new GridConfiguration(CrossTierQueryPoint, CrossTierQueryPoint, layout: new GridLayout(new GridDimensions(1))),
             out ushort ordinaryIndex));
 
         return (oversizedConfiguration, oversizedIndex, ordinaryIndex);
@@ -2206,48 +2208,46 @@ public class GridTracerTests : IDisposable
     private static GridConfiguration CreateSparseConfig(
         Vector3d min,
         Vector3d max,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize)
+        int scanCellSize = 8)
     {
         return new GridConfiguration(
             min,
             max,
-            scanCellSize,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(new GridDimensions(scanCellSize), GridStorageKind.Sparse, sparseBlockSize: scanCellSize));
     }
 
     private static GridConfiguration CreateSparseHexConfiguration(
         GridTopologyMetrics metrics,
         VoxelIndex maxIndex,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize)
+        int scanCellSize = 8)
     {
         Vector3d boundsMax = HexCoordinateUtility.AxialToWorldOffset(maxIndex, metrics);
         return new GridConfiguration(
             Vector3d.Zero,
             boundsMax,
-            scanCellSize,
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: metrics,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(new GridDimensions(scanCellSize), GridStorageKind.Sparse, sparseBlockSize: scanCellSize));
     }
 
     private static GridConfiguration CreateHexConfiguration(
         GridTopologyMetrics metrics,
         VoxelIndex maxIndex,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize) =>
+        int scanCellSize = 8) =>
         CreateHexConfiguration(Vector3d.Zero, metrics, maxIndex, scanCellSize);
 
     private static GridConfiguration CreateHexConfiguration(
         Vector3d boundsMin,
         GridTopologyMetrics metrics,
         VoxelIndex maxIndex,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize)
+        int scanCellSize = 8)
     {
         Vector3d boundsMax = boundsMin + HexCoordinateUtility.AxialToWorldOffset(maxIndex, metrics);
         return new GridConfiguration(
             boundsMin,
             boundsMax,
-            scanCellSize,
             topologyKind: GridTopologyKind.HexPrism,
-            topologyMetrics: metrics);
+            topologyMetrics: metrics,
+            layout: new GridLayout(new GridDimensions(scanCellSize)));
     }
 }

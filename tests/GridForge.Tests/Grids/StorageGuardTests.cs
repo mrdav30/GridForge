@@ -111,7 +111,7 @@ public sealed class StorageGuardTests
             new GridConfiguration(
                 Vector3d.Zero,
                 new Vector3d(1, 0, 0),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             out ushort gridIndex));
         VoxelGrid grid = world.ActiveGrids[gridIndex];
         SparseVoxelGridStorage storage = new();
@@ -134,8 +134,7 @@ public sealed class StorageGuardTests
             new GridConfiguration(
                 Vector3d.Zero,
                 new Vector3d(3, 0, 3),
-                scanCellSize: 2,
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(new GridDimensions(2), GridStorageKind.Sparse, sparseBlockSize: 2)),
             out ushort gridIndex));
         VoxelGrid grid = world.ActiveGrids[gridIndex];
         SparseVoxelGridStorage storage = new SparseVoxelGridStorage();

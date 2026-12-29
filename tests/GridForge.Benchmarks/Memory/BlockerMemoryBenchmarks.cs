@@ -71,7 +71,7 @@ public class BlockerMemoryBenchmarks
         GridConfiguration configuration = new(
             new Vector3d(0, 0, 0),
             new Vector3d(191, 0, 191),
-            scanCellSize: 8);
+            layout: new GridLayout(new GridDimensions(8)));
 
         if (!_world.TryAddGrid(configuration, out _))
             throw new InvalidOperationException("Unable to allocate blocker benchmark grid.");

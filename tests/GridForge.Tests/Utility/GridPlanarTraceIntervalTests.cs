@@ -354,7 +354,7 @@ public sealed class GridPlanarTraceIntervalTests
             : GridTopologyMetrics.Rectangular(Fixed64.One);
         GridConfiguration configuration = new GridConfiguration(origin, farthestCenter,
             topologyMetrics: metrics,
-            storageKind: sparse ? Storage.GridStorageKind.Sparse : Storage.GridStorageKind.Dense);
+            layout: new GridLayout(storageKind: sparse ? Storage.GridStorageKind.Sparse : Storage.GridStorageKind.Dense));
         if (sparse)
             Assert.True(world.TryAddGrid(configuration, new[] { new VoxelIndex(0, 0, 0) }, out _));
         else

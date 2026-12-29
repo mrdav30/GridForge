@@ -7,6 +7,7 @@
 
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
+using GridForge.Configuration;
 using GridForge.Spatial;
 
 namespace GridForge.Grids.Topology;
@@ -81,15 +82,18 @@ internal sealed class RectangularPrismTopology : IGridTopology
         if (!IsInBounds(boundsMin, boundsMax, width, height, length, position))
             return false;
 
-        result = GetFloorIndex(position - boundsMin);
+        result = GetVoxelIndex(boundsMin, position);
         return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private VoxelIndex GetFloorIndex(Vector3d offset) =>
-        new(GridLatticeAxis.FloorIndex(offset.X, Metrics.CellWidth),
+    public VoxelIndex GetVoxelIndex(Vector3d boundsMin, Vector3d position)
+    {
+        Vector3d offset = position - boundsMin;
+        return new VoxelIndex(GridLatticeAxis.FloorIndex(offset.X, Metrics.CellWidth),
             GridLatticeAxis.FloorIndex(offset.Y, Metrics.LayerHeight),
             GridLatticeAxis.FloorIndex(offset.Z, Metrics.CellLength));
+    }
 
     public VoxelIndex GetClosestVoxelIndex(
         Vector3d boundsMin,
@@ -173,12 +177,6 @@ internal sealed class RectangularPrismTopology : IGridTopology
         int length,
         Vector3d position) =>
         Vector3d.Clamp(CeilToCellOrigin(position), boundsMin, boundsMax);
-
-    public (int x, int y, int z) SnapToScanCell(Vector3d boundsMin, Vector3d position, int scanCellSize)
-    {
-        VoxelIndex index = GetFloorIndex(position - boundsMin);
-        return (index.x / scanCellSize, index.y / scanCellSize, index.z / scanCellSize);
-    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Vector3d FloorToCellOrigin(Vector3d position) =>

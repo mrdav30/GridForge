@@ -229,8 +229,7 @@ public class GridScanManagerVoxelOccupantTests
         GridConfiguration configuration = new GridConfiguration(
             Vector3d.Zero,
             new Vector3d(3, 1, 0),
-            scanCellSize: 8,
-            storageKind: storageKind);
+            layout: new GridLayout(storageKind: storageKind, scanCellDimensions: new GridDimensions(8)));
         VoxelIndex targetIndex = new VoxelIndex(0, 0, 0);
         VoxelIndex neighborIndex = new VoxelIndex(1, 1, 0);
         VoxelIndex emptyIndex = new VoxelIndex(2, 0, 0);

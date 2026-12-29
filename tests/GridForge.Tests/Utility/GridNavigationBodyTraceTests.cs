@@ -127,9 +127,9 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
     public void EffectiveSweepRequiresTheWinningBridgeGeneration(bool overlayFirst)
     {
         GridConfiguration lower = new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         GridConfiguration upper = new GridConfiguration(Vector3d.Right, Vector3d.Right,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex[] banks = { new VoxelIndex(0, 0, 0), new VoxelIndex(2, 0, 0) };
         GridRegistrationDefinition bridge = new GridRegistrationDefinition(upper, "bridge", 5);
         if (overlayFirst)
@@ -182,7 +182,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
         Vector3d west = new Vector3d(westX, 0, 0);
         Vector3d east = west + Vector3d.Right;
         var overlay = new GridRegistrationDefinition(
-            new GridConfiguration(west, east, storageKind: GridStorageKind.Sparse), "deck", 5);
+            new GridConfiguration(west, east, layout: new GridLayout(GridStorageKind.Sparse)), "deck", 5);
         VoxelIndex eastIndex = new VoxelIndex(1, 0, 0);
         VoxelIndex[] deckCells = { default, eastIndex };
         if (overlayFirst)
@@ -259,7 +259,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
     public void EffectiveSweepChargesHiddenFlankAndRequiresTheMissingWinner()
     {
         Assert.True(_world.TryAddGrid(new GridConfiguration(new Vector3d(-1, 0, -1), new Vector3d(1, 0, 1)), out ushort slot));
-        GridConfiguration mask = new GridConfiguration(Vector3d.Right, Vector3d.Right, storageKind: GridStorageKind.Sparse);
+        GridConfiguration mask = new GridConfiguration(Vector3d.Right, Vector3d.Right, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryRegisterGrid(new GridRegistrationDefinition(mask, "hole", 10), out ushort maskSlot));
         WorldVoxelIndex center = Address(_world.ActiveGrids[slot], new VoxelIndex(1, 0, 1));
         var cells = new SwiftList<GridNavigationBodyTraceCell>(16);
@@ -282,7 +282,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
         // Five floor cells, with standing room at both ends. The middle cell also
         // lacks the side cell needed by a wider body moving on this foot line.
         GridConfiguration config = new GridConfiguration(Vector3d.Zero, new Vector3d(4, 1, 2),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex[] cells =
         {
             new VoxelIndex(0, 0, 1), new VoxelIndex(0, 1, 1), new VoxelIndex(0, 0, 2),
@@ -343,7 +343,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
         GridConfiguration configuration = new GridConfiguration(
             Vector3d.Zero,
             new Vector3d(1, 0, 1),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             configuration,
             new[]
@@ -409,7 +409,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
         GridConfiguration configuration = new GridConfiguration(
             Vector3d.Zero,
             Vector3d.One,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex missing = new VoxelIndex(0, 1, 0);
         VoxelIndex[] present =
         {
@@ -455,7 +455,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
             HexCoordinateUtility.AxialToWorldOffset(targetIndex, metrics),
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: metrics,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex missing = new VoxelIndex(0, 1, 0);
         Assert.True(_world.TryAddGrid(
             configuration,
@@ -565,7 +565,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
         // Halfway along the sweep it passes just 19/32 from its near face.
         VoxelIndex missing = new(2, 1, 2);
         var configuration = new GridConfiguration(Vector3d.Zero, new Vector3d(3, 3, 3),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         var present = from x in Enumerable.Range(0, 4)
                       from y in Enumerable.Range(0, 4)
                       from z in Enumerable.Range(0, 4)
@@ -899,11 +899,11 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
         GridConfiguration firstConfiguration = new(
             Vector3d.Zero,
             new Vector3d(1, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         GridConfiguration secondConfiguration = new(
             new Vector3d(2, 0, 0),
             new Vector3d(3, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             firstConfiguration,
             new[] { new VoxelIndex(1, 0, 0) },
@@ -1053,7 +1053,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
             new GridConfiguration(
                 centers[1],
                 centers[1],
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             Array.Empty<VoxelIndex>(),
             out _));
 
@@ -1095,7 +1095,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
             new GridConfiguration(
                 new Vector3d(1, 0, 0),
                 new Vector3d(1, 0, 0),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             Array.Empty<VoxelIndex>(),
             out _));
         VoxelGrid dense = _world.ActiveGrids[denseIndex];
@@ -1131,7 +1131,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
             new GridConfiguration(
                 new Vector3d(1, 0, 0),
                 new Vector3d(1, 0, 0),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             Array.Empty<VoxelIndex>(),
             out ushort sparseIndex));
         VoxelGrid dense = _world.ActiveGrids[denseIndex];
@@ -1174,7 +1174,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
             new GridConfiguration(
                 new Vector3d(-Fixed64.One, Fixed64.Zero, -Fixed64.One),
                 new Vector3d(1, 0, 1),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             new[]
             {
                 new VoxelIndex(0, 0, 0),
@@ -1191,7 +1191,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
             new GridConfiguration(
                 new Vector3d(1, 0, 0),
                 new Vector3d(1, 0, 0),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             Array.Empty<VoxelIndex>(),
             out ushort alternativeIndex));
         Assert.True(_world.TryAddGrid(
@@ -2006,7 +2006,7 @@ public sealed class GridNavigationBodyTraceTests : IDisposable
     public void ExcludedGeneration_ShouldNeitherShadowNorSupplyCongruentCoverage(bool hasSpatialCell)
     {
         GridConfiguration spatial = new GridConfiguration(new Vector3d(-1, 1, -1), new Vector3d(1, 1, 1),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         GridConfiguration excluded = new GridConfiguration(new Vector3d(-2, 0, -1), new Vector3d(1, 1, 1));
         VoxelIndex missing = new VoxelIndex(2, 0, 1);
         VoxelIndex[] present = (from x in Enumerable.Range(0, 3)

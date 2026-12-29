@@ -145,11 +145,11 @@ internal sealed class DenseVoxelGridStorage : IVoxelGridStorage
     {
         ScanCells = Pools.ScanCellMapPool.Rent();
 
-        for (int x = 0; x < grid.ScanWidth; x++)
+        for (int x = 0; x < grid.ScanCellCounts.X; x++)
         {
-            for (int y = 0; y < grid.ScanHeight; y++)
+            for (int y = 0; y < grid.ScanCellCounts.Y; y++)
             {
-                for (int z = 0; z < grid.ScanLength; z++)
+                for (int z = 0; z < grid.ScanCellCounts.Z; z++)
                 {
                     int cellKey = grid.GetScanCellKey(x, y, z);
 

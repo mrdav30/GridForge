@@ -70,8 +70,8 @@ This uses the library defaults:
 
 ## 2. Create Your First Grid
 
-`GridConfiguration` defines the world-space bounds of the grid plus the
-scan-cell size used for scan overlays.
+`GridConfiguration` defines world-space bounds and topology. Its `Layout`
+controls voxel storage and scan dimensions.
 
 ```csharp
 GridConfiguration config = new GridConfiguration(
@@ -92,8 +92,7 @@ Notes:
 
 - Bounds are inclusive. With default `1 x 1 x 1` rectangular metrics, a grid
   from `-10` to `10` spans `21` voxels on that axis.
-- The default `scanCellSize` is `8`, and it is measured in voxels, not world
-  units.
+- The default layout uses dense storage and scans groups of 8 × 8 × 8 voxels.
 - The world normalizes and snaps bounds during registration using the grid's
   topology metrics.
 
@@ -153,14 +152,14 @@ using GridWorld fineWorld = new GridWorld(spatialGridCellSize: 64);
 GridConfiguration fineGrid = new GridConfiguration(
     new Vector3d(-4, 0, -4),
     new Vector3d(4, 0, 4),
-    scanCellSize: 4,
+    layout: new GridLayout(new GridDimensions(4)),
     topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)0.5));
 ```
 
 Practical rule of thumb:
 
 - Rectangular topology metrics control world-space cell precision.
-- Scan cell size controls how many voxels are grouped together for scan queries.
+- Scan dimensions control how many voxels are grouped together for scan queries.
 
 ## 5. Create A Hex-Prism Grid
 
@@ -174,7 +173,7 @@ using GridForge.Grids.Topology;
 GridConfiguration hexGrid = new GridConfiguration(
     new Vector3d(12, 0, 0),
     new Vector3d(28, 0, 16),
-    scanCellSize: 4,
+    layout: new GridLayout(new GridDimensions(4)),
     topologyKind: GridTopologyKind.HexPrism,
     topologyMetrics: GridTopologyMetrics.Hex(
         new Fixed64(2),
@@ -203,7 +202,7 @@ using GridWorld sparseWorld = new GridWorld();
 GridConfiguration sparseGrid = new GridConfiguration(
     new Vector3d(0, 0, 0),
     new Vector3d(7, 0, 7),
-    storageKind: GridStorageKind.Sparse);
+    layout: new GridLayout(GridStorageKind.Sparse));
 
 VoxelIndex[] configured =
 {
@@ -254,7 +253,7 @@ is simpler and safer.
 - Reusing one world across unrelated scenarios without a matching reset or
   disposal
 - Forgetting that bounds are snapped through the grid's topology metrics
-- Treating `scanCellSize` as a world-unit measurement instead of a voxel count
+- Treating scan dimensions as world-unit measurements instead of a voxel count
 - Using `TryGetGrid(...)` when you actually need `TryGetGridAndVoxel(...)`
 - Holding onto pooled query results longer than the immediate operation
 

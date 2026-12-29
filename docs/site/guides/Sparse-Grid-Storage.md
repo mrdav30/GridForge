@@ -24,7 +24,7 @@ partitions, scan cells, and neighbor resolution.
 
 ## Create A Sparse Grid
 
-Set `GridConfiguration.StorageKind` to `GridStorageKind.Sparse`, then pass the
+Choose `GridStorageKind.Sparse` in `GridLayout`, then pass the
 configured local voxel indices when registering the grid.
 
 ```csharp
@@ -41,7 +41,7 @@ using GridWorld world = new GridWorld();
 GridConfiguration config = new GridConfiguration(
     new Vector3d(0, 0, 0),
     new Vector3d(7, 0, 7),
-    storageKind: GridStorageKind.Sparse);
+    layout: new GridLayout(GridStorageKind.Sparse));
 
 VoxelIndex[] configuredVoxels =
 {
@@ -99,7 +99,7 @@ GridConfiguration sparseHexConfig = new GridConfiguration(
     new Vector3d(24, 0, 16),
     topologyKind: GridTopologyKind.HexPrism,
     topologyMetrics: hexMetrics,
-    storageKind: GridStorageKind.Sparse);
+    layout: new GridLayout(GridStorageKind.Sparse));
 
 VoxelIndex[] configuredHexes =
 {
@@ -116,14 +116,14 @@ if (!sparseHexWorld.TryAddGrid(sparseHexConfig, configuredHexes, out ushort spar
 
 Use `GridLayout` when physical lookup and occupant scans need different
 group sizes. For example, store a tall column in blocks of 16 addresses
-per axis while grouping occupants every three addresses.
+per axis while grouping occupants every three vertical layers.
 
 ```csharp
 using GridWorld tower = new GridWorld();
 var column = new GridConfiguration(
     Vector3d.Zero, new Vector3d(0, 16, 0),
-    scanCellSize: 3, storageKind: GridStorageKind.Sparse,
-    layout: new GridLayout(sparseBlockSize: 16));
+    layout: new GridLayout(
+        new GridDimensions(8, 3, 8), GridStorageKind.Sparse, sparseBlockSize: 16));
 var definition = new GridRegistrationDefinition(column, "tower");
 VoxelIndex[] floors = { new(0, 14, 0), new(0, 15, 0), new(0, 16, 0) };
 
@@ -131,7 +131,7 @@ if (!tower.TryRegisterGrid(definition, floors, out ushort slot))
     throw new InvalidOperationException("Could not register the tower.");
 
 VoxelGrid towerGrid = tower.ActiveGrids[slot];
-// towerGrid.SparseBlockSize is 16 and towerGrid.ScanCellSize is 3.
+// towerGrid.SparseBlockSize is 16 and towerGrid.ScanCellDimensions.Y is 3.
 ```
 
 Both groupings start at local zero and clip at the grid edge. Removing
@@ -141,10 +141,10 @@ block alive. Occupant tickets at Y 15 survive either edit. A borrowed
 scan cell expires when its last physical voxel leaves or its grid unloads.
 
 The same configuration works with a mask or an initially empty grid.
-Omit the layout to keep the normalized `ScanCellSize` as the block edge. An
+Omit `sparseBlockSize` to use eight addresses per block edge even with [per-axis scan counts](Scan-Cells-and-Query-Flow.md#choose-scan-dimensions). An
 explicit edge must be positive and requires sparse storage. Both maps
 use direct indexing, so memory depends on the largest key in use.
-An override admits at most 2²⁹ possible keys per map. Dense grids
+Normalization admits at most 2²⁹ possible keys per map. Dense grids
 report a null `SparseBlockSize`.
 
 Save the configuration or its registration definition. Both preserve
@@ -182,7 +182,7 @@ static void AddRegion(GridWorld world, long sectorX, long anchorX, WalkerExits e
     int x = checked((int)((sectorX - anchorX) * 32L));
     GridConfiguration config = new GridConfiguration(
         new Vector3d(x, 0, 0), new Vector3d(checked(x + 31), 0, 31),
-        storageKind: GridStorageKind.Sparse);
+        layout: new GridLayout(GridStorageKind.Sparse));
     if (!config.TryNormalize(out var region))
         throw new InvalidOperationException("Sector placement is outside the grid's range.");
 
@@ -262,7 +262,7 @@ void AddSector(long sectorQ, int firstQ, int width, VoxelIndex start, HexWalkerE
         throw new InvalidOperationException("Sector lies outside the host lattice.");
 
     GridConfiguration config = new GridConfiguration(first.Center, last.Center,
-        topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+        topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, layout: new GridLayout(GridStorageKind.Sparse));
     WalkerStatus status = HexWalker.Generate(42, sectorQ, -9, width, length, start,
         targetCells: 24, maxSteps: 4096, exits: exits, out VoxelIndex[] floor, out int steps);
     if (status != WalkerStatus.Complete)
@@ -331,7 +331,7 @@ using GridForge.Spatial;
 
 using GridWorld world = new GridWorld();
 var config = new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(4, 2, 4),
-    storageKind: GridStorageKind.Sparse);
+    layout: new GridLayout(GridStorageKind.Sparse));
 if (!config.TryNormalize(out var region))
     throw new InvalidOperationException("Invalid volume bounds.");
 

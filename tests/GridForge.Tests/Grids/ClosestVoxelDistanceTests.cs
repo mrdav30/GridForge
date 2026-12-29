@@ -23,7 +23,7 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
     public void SparseClosestVoxel_ResolvesInteriorHolesBetweenConfiguredCorners()
     {
         GridConfiguration configuration = new GridConfiguration(Vector3d.Zero, new Vector3d(8, 8, 8),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex[] corners = new VoxelIndex[8];
         int count = 0;
         for (int x = 0; x <= 8; x += 8)
@@ -129,7 +129,7 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
     public void ExactClosestOrdering_SelectsNearestSparseLeafWhenSquaredDistancesSaturate()
     {
         GridConfiguration configuration = new(new Vector3d(-100_000, 0, 0), Vector3d.Zero,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex near = new(50_000, 0, 0);
         Assert.True(_world.TryAddGrid(configuration, new[] { new VoxelIndex(0, 0, 0), near }, out ushort slot));
 
@@ -143,7 +143,8 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
     public void ExactClosestOrdering_DistinguishesOneRawUnitAboveAWideCellMidpoint(GridStorageKind kind)
     {
         GridConfiguration input = new(Vector3d.Zero, new Vector3d(128, 0, 0),
-            topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)), storageKind: kind);
+            topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(128)),
+            layout: new GridLayout(storageKind: kind));
         VoxelIndex near = new(1, 0, 0);
         Assert.True(_world.TryAddGrid(input, new[] { new VoxelIndex(0, 0, 0), near }, out ushort slot));
         Vector3d query = new(new Fixed64(64) + Fixed64.MinIncrement, Fixed64.Zero, Fixed64.Zero);
@@ -203,7 +204,7 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
             Vector3d.Zero,
             new Vector3d(4, 6, 8),
             topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(2), new Fixed64(3), new Fixed64(4)),
-            storageKind: storageKind);
+            layout: new GridLayout(storageKind: storageKind));
         VoxelIndex expectedIndex = new(1, 1, 1);
         Assert.True(_world.TryAddGrid(configuration, new[] { expectedIndex }, out ushort gridIndex));
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
@@ -249,7 +250,7 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
     [InlineData(true)]
     public void ClosestVoxel_EmptyOrInactiveGrid_ShouldPreserveFailureOutputs(bool removeGrid)
     {
-        GridConfiguration configuration = new(Vector3d.Zero, new Vector3d(2, 0, 0), storageKind: GridStorageKind.Sparse);
+        GridConfiguration configuration = new(Vector3d.Zero, new Vector3d(2, 0, 0), layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex[] configured = removeGrid ? new[] { new VoxelIndex(0, 0, 0) } : Array.Empty<VoxelIndex>();
         Assert.True(_world.TryAddGrid(configuration, configured, out ushort gridIndex));
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
@@ -270,7 +271,7 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
         GridConfiguration fartherConfiguration = new(
             Vector3d.Zero,
             new Vector3d(2, 0, 0),
-            storageKind: storageKind);
+            layout: new GridLayout(storageKind: storageKind));
         Assert.True(_world.TryAddGrid(
             fartherConfiguration,
             new[] { new VoxelIndex(1, 0, 0) },
@@ -279,7 +280,7 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
             Vector3d.Zero,
             new Vector3d(new Fixed64(9) / 4, Fixed64.Zero, Fixed64.Zero),
             topologyMetrics: GridTopologyMetrics.Rectangular(new Fixed64(9) / 8, Fixed64.One, Fixed64.One),
-            storageKind: storageKind);
+            layout: new GridLayout(storageKind: storageKind));
         Assert.True(_world.TryAddGrid(
             nearerConfiguration,
             new[] { new VoxelIndex(1, 0, 0) },
@@ -312,7 +313,8 @@ public sealed class ClosestVoxelDistanceTests : IDisposable
             ? HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(1, highestLayer, 1), metrics)
             : new Vector3d(1, highestLayer, 1);
         return new GridConfiguration(Vector3d.Zero, boundsMax,
-            topologyKind: topologyKind, topologyMetrics: metrics, storageKind: storageKind);
+            topologyKind: topologyKind, topologyMetrics: metrics,
+            layout: new GridLayout(storageKind: storageKind));
     }
 
     private static void AssertClosest(

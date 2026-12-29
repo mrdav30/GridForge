@@ -158,7 +158,7 @@ using GridWorld world = new GridWorld(spatialGridCellSize: 64);
 GridConfiguration config = new GridConfiguration(
     new Vector3d(-2, 0, -2),
     new Vector3d(2, 0, 2),
-    scanCellSize: 4,
+    layout: new GridLayout(new GridDimensions(4)),
     topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)0.5));
 
 world.TryAddGrid(config, out ushort gridIndex);

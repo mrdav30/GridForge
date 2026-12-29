@@ -114,7 +114,7 @@ That is why `GridWorld` sits above everything else:
 
 ```text
 GridConfiguration
-  -> GridConfiguration.TryNormalize validates geometry and optional layout
+  -> GridConfiguration.TryNormalize validates geometry and layout
   -> GridWorld uses the snapped geometry key
   -> resolve registration name and check world-local uniqueness
   -> pooled VoxelGrid rent

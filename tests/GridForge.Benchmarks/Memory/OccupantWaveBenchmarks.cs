@@ -156,7 +156,7 @@ public class OccupantWaveBenchmarks
         const int bucketCount = 256;
         _world = BenchmarkEnvironment.PrepareWorld(clearAllPools: true);
         GridConfiguration configuration = new GridConfiguration(
-            Vector3d.Zero, new Vector3d(15, 0, 15), scanCellSize: 8);
+            Vector3d.Zero, new Vector3d(15, 0, 15), layout: new GridLayout(new GridDimensions(8)));
         if (!_world.TryAddGrid(configuration, out ushort gridIndex))
             throw new InvalidOperationException("Unable to allocate occupant bucket grid.");
         _grid = _world.ActiveGrids[gridIndex];
@@ -289,7 +289,7 @@ public class OccupantWaveBenchmarks
         GridConfiguration configuration = new(
             new Vector3d(0, 0, 0),
             new Vector3d(127, 0, 127),
-            scanCellSize: 8);
+            layout: new GridLayout(new GridDimensions(8)));
 
         if (!_world.TryAddGrid(configuration, out ushort gridIndex))
             throw new InvalidOperationException("Unable to allocate occupant wave benchmark grid.");

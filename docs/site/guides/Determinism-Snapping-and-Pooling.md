@@ -136,23 +136,23 @@ queries can have stricter requirements.
 ## Saving grid configurations
 
 Save a `GridConfiguration` or a `GridRegistrationDefinition` for a named
-grid. Both include the optional [sparse layout](Sparse-Grid-Storage.md#choose-a-sparse-block-size).
+grid. Both carry an immutable layout with [scan dimensions](Scan-Cells-and-Query-Flow.md#choose-scan-dimensions),
+storage kind and the [sparse block edge](Sparse-Grid-Storage.md#choose-a-sparse-block-size).
 Keep configured voxel addresses and other host data separately. Validate
 restored settings with `TryNormalize` or world registration. Reading a save
 does not restore live grids or registration tokens.
 
-- JSON uses the normalizing constructor in both profiles. Missing or null
-  layouts follow the scan size. Writers omit a null layout.
-- Standard MemoryPack restores the recorded fields. A serialized default
-  configuration remains invalid through MemoryPack. JSON resolves the same
-  default to unit rectangular metrics and scan size 8.
+- JSON uses the normalizing constructor in both profiles. The layout
+  is required. Dense grids omit the null block edge. Sparse grids use
+  eight if the block edge is absent.
+- Standard MemoryPack restores the recorded configuration fields.
+  A serialized default configuration remains invalid.
 - Configuration, layout and registration use numbered MemoryPack fields.
   Readers skip unknown additions. Registration still requires schema
   version 1. Keep field numbers and their encoded types stable.
 
-The numbered format starts with layout support. Recreate configurations
-and registrations saved in the previous Standard binary format or export
-them as JSON with the previous build. See the [migration guide](https://github.com/mrdav30/GridForge/blob/develop/docs/MIGRATION.md#unreleased--grid-configuration-and-binary-saves).
+Recreate settings saved under the previous JSON or binary contract.
+See the [migration guide](https://github.com/mrdav30/GridForge/blob/develop/docs/MIGRATION.md#unreleased--grid-configuration-and-binary-saves).
 
 ## Runtime Generations Validate Reuse
 
@@ -164,13 +164,14 @@ point. Equality, hashing, and ordering ignore `IsAllocated`, so a constructed
 origin equals `default(VoxelIndex)`. Neither construction nor value comparison
 validates grid bounds.
 
-Explicit `GridConfiguration` construction resolves default rectangular metrics
-and replaces nonpositive scan-cell sizes with 8. A default or parameterless
-struct value bypasses that initialization and fails normalization because its
-metrics are zero. Hex configurations require explicit positive radius and layer
-height; omitted hex metrics remain invalid. Similarly, a default
-`GridDiagnosticQuery` has a zero output budget; `AllPhysical()` supplies the
-normal 65536-cell budget.
+The `GridConfiguration` constructor resolves default rectangular metrics.
+Omitting the layout selects dense storage and 8 × 8 × 8 scans. Explicit
+nonpositive counts fail normalization. A default or parameterless struct
+value lacks both layout and metrics. Hex grids require explicit positive
+radius and layer height.
+
+A default `GridDiagnosticQuery` has a zero output budget.
+`AllPhysical()` supplies the normal 65536-cell budget.
 
 Positive coverage padding expands supplied corners before snapping. Null, zero,
 and negative padding select zero expansion. Rectangular grid floor and ceiling

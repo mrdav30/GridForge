@@ -326,7 +326,7 @@ public sealed class VoxelNeighborApiTests : IDisposable
         GridConfiguration configuration = new(
             Vector3d.Zero,
             new Vector3d(1, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex originIndex = new VoxelIndex(0, 0, 0);
         VoxelIndex eastIndex = new VoxelIndex(1, 0, 0);
 

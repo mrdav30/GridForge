@@ -476,7 +476,7 @@ public class GridDiagnosticsPhysicalQueryTests
             min,
             max,
             topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.One),
-            storageKind: storageKind);
+            layout: new GridLayout(storageKind: storageKind));
 
     private static GridConfiguration CreateHexConfiguration(
         Vector3d min,
@@ -490,7 +490,7 @@ public class GridDiagnosticsPhysicalQueryTests
             max,
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: metrics,
-            storageKind: storageKind);
+            layout: new GridLayout(storageKind: storageKind));
     }
 
     private static void AssertCell(

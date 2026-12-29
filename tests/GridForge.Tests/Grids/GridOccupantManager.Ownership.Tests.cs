@@ -81,7 +81,7 @@ public sealed class GridOccupantManagerOwnershipTests
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelIndex index = new VoxelIndex(0, 0, 0);
         GridConfiguration config = new GridConfiguration(Vector3d.Zero, Vector3d.Zero,
-            storageKind: kind == Replacement.NewGrid ? GridStorageKind.Dense : GridStorageKind.Sparse);
+            layout: new GridLayout(storageKind: kind == Replacement.NewGrid ? GridStorageKind.Dense : GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(config, new[] { index }, out ushort slot));
         Assert.True(world.TryGetGrid(slot, out VoxelGrid grid));
         Assert.True(grid.TryGetVoxel(index, out Voxel oldVoxel));
@@ -239,7 +239,7 @@ public sealed class GridOccupantManagerOwnershipTests
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelIndex index = new VoxelIndex(0, 0, 0);
         GridConfiguration config = new GridConfiguration(Vector3d.Zero, Vector3d.Zero,
-            storageKind: kind == Replacement.NewGrid ? GridStorageKind.Dense : GridStorageKind.Sparse);
+            layout: new GridLayout(storageKind: kind == Replacement.NewGrid ? GridStorageKind.Dense : GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(config, new[] { index }, out ushort slot));
         Assert.True(world.TryGetGrid(slot, out VoxelGrid grid));
         Assert.True(grid.TryGetVoxel(index, out Voxel old));

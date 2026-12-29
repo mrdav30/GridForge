@@ -122,7 +122,7 @@ public class ScanRadiusMemoryBenchmarks
                 GridConfiguration configuration = new(
                     new Vector3d(minX, 0, minZ),
                     new Vector3d(minX + gridSize, 0, minZ + gridSize),
-                    scanCellSize: 8);
+                    layout: new GridLayout(new GridDimensions(8)));
 
                 if (!_world.TryAddGrid(configuration, out _))
                     throw new InvalidOperationException($"Unable to allocate scan benchmark grid ({gridX}, {gridZ}).");
@@ -149,7 +149,7 @@ public class ScanRadiusMemoryBenchmarks
                 GridConfiguration configuration = new(
                     new Vector3d(minX, 0, minZ),
                     new Vector3d(minX + gridSize, 1, minZ + gridSize),
-                    scanCellSize: 8);
+                    layout: new GridLayout(new GridDimensions(8)));
 
                 if (!_world.TryAddGrid(configuration, out _))
                     throw new InvalidOperationException($"Unable to allocate layered scan benchmark grid ({gridX}, {gridZ}).");

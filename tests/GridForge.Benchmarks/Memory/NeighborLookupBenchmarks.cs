@@ -336,7 +336,7 @@ public class NeighborLookupBenchmarks
             new Vector3d(-16, 0, -16),
             new Vector3d(16, 0, 16),
             topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.One, Fixed64.One, Fixed64.One),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
         VoxelIndex[] configuredVoxels =
         {
@@ -381,7 +381,8 @@ public class NeighborLookupBenchmarks
         _world = BenchmarkEnvironment.PrepareWorld();
 
         if (!_world.TryAddGrid(
-                new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(31, 0, 31), scanCellSize: 8),
+                new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(31, 0, 31),
+                    layout: new GridLayout(new GridDimensions(8))),
                 out ushort gridIndex))
         {
             throw new InvalidOperationException("Unable to allocate dense rectangular benchmark grid.");

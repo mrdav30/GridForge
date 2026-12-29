@@ -491,5 +491,5 @@ public sealed class GridNavigationBaselineTests
     }
 
     private static GridConfiguration CreateSparseConfiguration(Vector3d min, Vector3d max) =>
-        new GridConfiguration(min, max, storageKind: GridStorageKind.Sparse);
+        new GridConfiguration(min, max, layout: new GridLayout(GridStorageKind.Sparse));
 }

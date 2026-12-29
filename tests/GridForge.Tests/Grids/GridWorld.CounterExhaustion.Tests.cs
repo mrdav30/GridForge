@@ -20,7 +20,7 @@ public sealed class GridWorldCounterExhaustionTests : IDisposable
     public void SparseMutationAtExhaustionPreservesTheBoundedSnapshot(bool add)
     {
         VoxelIndex index = new(0, 0, 0);
-        GridConfiguration configuration = new(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse);
+        GridConfiguration configuration = new(Vector3d.Zero, Vector3d.Zero, layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex[] configured = add ? new[] { index } : Array.Empty<VoxelIndex>();
         Assert.True(_world.TryAddGrid(configuration, configured, out ushort slot));
         VoxelGrid grid = _world.ActiveGrids[slot];
@@ -74,7 +74,7 @@ public sealed class GridWorldCounterExhaustionTests : IDisposable
     public void ObstacleMutationAtExhaustionPreservesMembershipAndEvents(GridEventKind mutation)
     {
         VoxelIndex index = new(0, 0, 0);
-        GridConfiguration configuration = new(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse);
+        GridConfiguration configuration = new(Vector3d.Zero, Vector3d.Zero, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(configuration, new[] { index }, out ushort slot));
         VoxelGrid grid = _world.ActiveGrids[slot];
         Assert.True(grid.TryGetVoxel(index, out Voxel voxel));

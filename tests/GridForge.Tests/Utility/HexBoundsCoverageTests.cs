@@ -29,7 +29,8 @@ public class HexBoundsCoverageTests
         Fixed64 radius = Fixed64.FromRaw(3);
         var metrics = GridTopologyMetrics.Hex(radius, Fixed64.One, orientation);
         Vector3d end = origin + HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(4, 2, 5), metrics);
-        var config = new GridConfiguration(origin, end, 2, GridTopologyKind.HexPrism, metrics, storage);
+        var config = new GridConfiguration(origin, end, topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(new GridDimensions(2), storage, sparseBlockSize: storage == GridStorageKind.Sparse ? 2 : null));
         var addresses = (from q in Enumerable.Range(0, 5)
                          from y in Enumerable.Range(0, 3)
                          from r in Enumerable.Range(0, 6)
@@ -89,7 +90,8 @@ public class HexBoundsCoverageTests
             ? new VoxelIndex(1_200_000_000, 0, 0)
             : new VoxelIndex(0, 0, 1_200_000_000);
         Vector3d end = HexCoordinateUtility.AxialToWorldOffset(last, metrics);
-        var config = new GridConfiguration(Vector3d.Zero, end, 16, GridTopologyKind.HexPrism, metrics, GridStorageKind.Sparse);
+        var config = new GridConfiguration(Vector3d.Zero, end, topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(new GridDimensions(16), GridStorageKind.Sparse, sparseBlockSize: 16));
         Assert.True(world.TryAddGrid(config, new[] { last }, out ushort slot));
         VoxelGrid grid = world.ActiveGrids[slot];
         var results = new SwiftList<Voxel>();
@@ -109,7 +111,8 @@ public class HexBoundsCoverageTests
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         var metrics = GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, HexOrientation.PointyTop);
         Vector3d end = HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(3, 2, 3), metrics);
-        var config = new GridConfiguration(Vector3d.Zero, end, 2, GridTopologyKind.HexPrism, metrics, GridStorageKind.Sparse);
+        var config = new GridConfiguration(Vector3d.Zero, end, topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(new GridDimensions(2), GridStorageKind.Sparse, sparseBlockSize: 2));
         var next = new VoxelIndex(0, 1, 0);
         var added = new VoxelIndex(0, 2, 1);
         var initial = new[] { new VoxelIndex(0, 0, 3), next, new VoxelIndex(3, 1, 1) };

@@ -68,7 +68,7 @@ public class VoxelGrid
     public int Priority { get; private set; }
 
     /// <summary>Gets the normalized configuration of this grid generation.</summary>
-    /// <value>A copied value containing snapped world-space bounds, topology metrics, storage kind, and scan-cell size. Reset replaces it with the default value.</value>
+    /// <value>A copied value containing snapped world-space bounds, topology metrics and the immutable storage and scan layout. Reset replaces it with the default value.</value>
     public GridConfiguration Configuration { get; private set; }
 
     /// <summary>
@@ -90,22 +90,27 @@ public class VoxelGrid
     public Vector3d BoundsCenter => Configuration.GridCenter;
 
     /// <summary>
+    /// Valid address counts along local X/Y/Z or axial Q/layer/R, including sparse holes.
+    /// </summary>
+    public GridDimensions Dimensions { get; private set; }
+
+    /// <summary>
     /// Grid width in number of voxels.
     /// </summary>
     /// <value>Grid width in number of voxels.</value>
-    public int Width { get; private set; }
+    public int Width => Dimensions.X;
 
     /// <summary>
     /// Grid height in number of voxels.
     /// </summary>
     /// <value>Grid height in number of voxels.</value>
-    public int Height { get; private set; }
+    public int Height => Dimensions.Y;
 
     /// <summary>
     /// Grid length in number of voxels.
     /// </summary>
     /// <value>Grid length in number of voxels.</value>
-    public int Length { get; private set; }
+    public int Length => Dimensions.Z;
 
     /// <summary>
     /// Total addressable voxel count within the grid bounds.
@@ -176,10 +181,9 @@ public class VoxelGrid
     public bool IsConjoined => Neighbors != null && NeighborCount > 0;
 
     /// <summary>
-    /// Size of a scan cell used for spatial partitioning.
+    /// Resolved scan counts in local X/Y/Z or Q/layer/R order.
     /// </summary>
-    /// <value>Size of a scan cell used for spatial partitioning.</value>
-    public int ScanCellSize => Configuration.ScanCellSize;
+    public GridDimensions ScanCellDimensions { get; private set; }
 
     /// <summary>Resolved sparse storage block edge, independent of scan cell membership.</summary>
     /// <value>Local addresses per axis, or null for dense or inactive grids.</value>
@@ -235,10 +239,7 @@ public class VoxelGrid
     internal long OwnerWorldToken => RemovalWorldToken != 0 ? RemovalWorldToken : World!.SpawnToken;
     internal bool SuppressTeardownObstacleClears { get; set; }
 
-    private int _scanWidth;
-    private int _scanHeight;
-    private int _scanLength;
-    private int _scanLayerSize;
+    internal GridDimensions ScanCellCounts { get; private set; }
 
     private IGridTopology? _topology;
     private IVoxelGridStorage? _storage;
@@ -246,24 +247,6 @@ public class VoxelGrid
     private readonly SparseVoxelGridStorage _sparseStorage = new();
 
     internal IGridTopology Topology => _topology!;
-
-    internal int ScanWidth
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _scanWidth;
-    }
-
-    internal int ScanHeight
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _scanHeight;
-    }
-
-    internal int ScanLength
-    {
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        get => _scanLength;
-    }
 
     #endregion
 
@@ -300,13 +283,12 @@ public class VoxelGrid
 
         SpawnToken = spawnToken;
 
-        Width = descriptor.Width;
-        Height = descriptor.Height;
-        Length = descriptor.Length;
+        Dimensions = descriptor.Dimensions;
         Size = descriptor.AddressCount;
+        ScanCellDimensions = Configuration.Layout.ScanCellDimensions;
+        ScanCellCounts = Dimensions.GroupedBy(ScanCellDimensions);
 
-        ConfigureScanDimensions();
-        if (Configuration.StorageKind == GridStorageKind.Sparse)
+        if (Configuration.Layout.StorageKind == GridStorageKind.Sparse)
         {
             _sparseStorage.Initialize(this, configuredVoxels);
             _storage = _sparseStorage;
@@ -387,14 +369,10 @@ public class VoxelGrid
 
     private void ClearDimensions()
     {
-        Width = 0;
-        Height = 0;
-        Length = 0;
+        Dimensions = default;
         Size = 0;
-        _scanWidth = 0;
-        _scanHeight = 0;
-        _scanLength = 0;
-        _scanLayerSize = 0;
+        ScanCellDimensions = default;
+        ScanCellCounts = default;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -402,18 +380,6 @@ public class VoxelGrid
     {
         Version = Version == uint.MaxValue ? 1u : Version + 1u;
         return Version;
-    }
-
-    #endregion
-
-    #region Grid Construction
-
-    private void ConfigureScanDimensions()
-    {
-        _scanWidth = ((Width - 1) / ScanCellSize) + 1;
-        _scanHeight = ((Height - 1) / ScanCellSize) + 1;
-        _scanLength = ((Length - 1) / ScanCellSize) + 1;
-        _scanLayerSize = _scanWidth * _scanHeight;
     }
 
     #endregion
@@ -638,10 +604,7 @@ public class VoxelGrid
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal bool IsVoxelIndexInBounds(int x, int y, int z) =>
-         (uint)x < (uint)Width
-      && (uint)y < (uint)Height
-      && (uint)z < (uint)Length;
+    internal bool IsVoxelIndexInBounds(int x, int y, int z) => Dimensions.Contains(x, y, z);
 
     /// <summary>
     /// Determines if a topology-local voxel index is facing the rectangular-prism boundary in the supplied direction.
@@ -1011,7 +974,7 @@ public class VoxelGrid
     /// Computes the scan cell key for a given world position.
     /// </summary>
     /// <param name="position">The fixed-point position in world units.</param>
-    /// <returns>The flattened scan-cell key computed from this position/address. Callers must supply an in-bounds address; this method does not validate it.</returns>
+    /// <returns>The flattened scan-cell key, or -1 outside the grid address space.</returns>
     public int GetScanCellKey(Vector3d position)
     {
         if (!TryGetVoxelIndex(position, out VoxelIndex voxelIndex))
@@ -1024,40 +987,24 @@ public class VoxelGrid
     /// Calculates the spatial cell index for a given position.
     /// </summary>
     /// <param name="voxelIndex">The topology-local X/Y/Z or Q/layer/R address.</param>
-    /// <returns>The flattened scan-cell key computed from this position/address. Callers must supply an in-bounds address; this method does not validate it.</returns>
+    /// <returns>The flattened scan-cell key, or -1 outside the grid address space.</returns>
     public int GetScanCellKey(VoxelIndex voxelIndex)
     {
-        (int x, int y, int z) = (
-                voxelIndex.x / ScanCellSize,
-                voxelIndex.y / ScanCellSize,
-                voxelIndex.z / ScanCellSize
-            );
-
-        int scanCellKey = GetScanCellKey(x, y, z);
-        if (scanCellKey == -1)
+        if (!IsVoxelIndexInBounds(voxelIndex.x, voxelIndex.y, voxelIndex.z))
         {
-            GridForgeLogger.Channel.Warn($"Position {voxelIndex} is not in the bounds for this grids Scan Cell overlay.");
+            GridForgeLogger.Channel.Warn($"Address {voxelIndex} is outside this grid's Scan Cell overlay.");
             return -1;
         }
 
-        return scanCellKey;
+        var (x, y, z) = ScanCellDimensions.Project(voxelIndex);
+        return GetScanCellKey(x, y, z);
     }
 
     /// <summary>
     /// Calculates a unique scan cell key from grid-local scan cell coordinates.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal int GetScanCellKey(int x, int y, int z)
-    {
-        if ((uint)x >= (uint)_scanWidth
-            || (uint)y >= (uint)_scanHeight
-            || (uint)z >= (uint)_scanLength)
-        {
-            return -1;
-        }
-
-        return x + y * _scanWidth + z * _scanLayerSize;
-    }
+    internal int GetScanCellKey(int x, int y, int z) => ScanCellCounts.GetKey(x, y, z);
 
     /// <summary>
     /// Retrieves a scan cell from the grid using its key.
@@ -1155,13 +1102,14 @@ public class VoxelGrid
         Topology.FloorToGrid(BoundsMin, BoundsMax, Width, Height, Length, position);
 
     /// <summary>
-    /// Snaps a given position to the topology-local scan cell in the grid.
+    /// Projects an in-grid position to its topology-local scan cell.
+    /// Use <see cref="GetScanCellKey(Vector3d)"/> for bounds-checked lookup.
     /// </summary>
     /// <param name="position">The fixed-point position in world units.</param>
     /// <returns>The topology-local scan-cell (x, y, z) coordinate; this is not a voxel index or world position.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public (int x, int y, int z) SnapToScanCell(Vector3d position) =>
-        Topology.SnapToScanCell(BoundsMin, position, ScanCellSize);
+        ScanCellDimensions.Project(Topology.GetVoxelIndex(BoundsMin, position));
 
     /// <summary>
     /// Normalizes world-space bounds to this grid's topology-aligned coverage bounds.

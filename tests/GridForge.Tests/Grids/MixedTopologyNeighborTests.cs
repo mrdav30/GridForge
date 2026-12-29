@@ -372,6 +372,6 @@ public sealed class MixedTopologyNeighborTests : IDisposable
             boundsMax,
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: metrics,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
     }
 }

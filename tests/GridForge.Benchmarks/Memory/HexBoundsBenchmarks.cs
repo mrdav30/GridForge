@@ -36,9 +36,9 @@ public class HexBoundsBenchmarks
     public void Setup()
     {
         _world = BenchmarkEnvironment.PrepareWorld();
-        var config = new GridConfiguration(Vector3d.Zero, Position(108, 15, 60), 4,
-            GridTopologyKind.HexPrism, GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, Orientation),
-            Stride == 1 ? GridStorageKind.Dense : GridStorageKind.Sparse);
+        var config = new GridConfiguration(Vector3d.Zero, Position(108, 15, 60),
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, Orientation),
+            layout: new GridLayout(new GridDimensions(4), Stride == 1 ? GridStorageKind.Dense : GridStorageKind.Sparse, sparseBlockSize: Stride == 1 ? null : 4));
         bool created = Stride == 1
             ? _world.TryAddGrid(config, out _)
             : _world.TryAddGrid(config, SparseAddresses(), out _);

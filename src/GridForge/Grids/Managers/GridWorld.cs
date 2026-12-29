@@ -1700,7 +1700,7 @@ public sealed partial class GridWorld : IDisposable
         out VoxelIndex[] preparedVoxels)
     {
         preparedVoxels = Array.Empty<VoxelIndex>();
-        if (configuration.StorageKind != GridStorageKind.Sparse)
+        if (configuration.Layout.StorageKind != GridStorageKind.Sparse)
             return true;
 
         if (configuredVoxelMask != null)
@@ -1716,20 +1716,20 @@ public sealed partial class GridWorld : IDisposable
     {
         preparedVoxels = Array.Empty<VoxelIndex>();
 
-        if (configuredVoxelMask.GetLength(0) != dimensions.Width
-            || configuredVoxelMask.GetLength(1) != dimensions.Height
-            || configuredVoxelMask.GetLength(2) != dimensions.Length)
+        if (configuredVoxelMask.GetLength(0) != dimensions.X
+            || configuredVoxelMask.GetLength(1) != dimensions.Y
+            || configuredVoxelMask.GetLength(2) != dimensions.Z)
         {
             GridForgeLogger.Channel.Warn($"Sparse voxel mask dimensions must match normalized grid dimensions.");
             return false;
         }
 
         int configuredCount = 0;
-        for (int x = 0; x < dimensions.Width; x++)
+        for (int x = 0; x < dimensions.X; x++)
         {
-            for (int y = 0; y < dimensions.Height; y++)
+            for (int y = 0; y < dimensions.Y; y++)
             {
-                for (int z = 0; z < dimensions.Length; z++)
+                for (int z = 0; z < dimensions.Z; z++)
                 {
                     if (configuredVoxelMask[x, y, z])
                         configuredCount++;
@@ -1742,11 +1742,11 @@ public sealed partial class GridWorld : IDisposable
 
         preparedVoxels = new VoxelIndex[configuredCount];
         int index = 0;
-        for (int x = 0; x < dimensions.Width; x++)
+        for (int x = 0; x < dimensions.X; x++)
         {
-            for (int y = 0; y < dimensions.Height; y++)
+            for (int y = 0; y < dimensions.Y; y++)
             {
-                for (int z = 0; z < dimensions.Length; z++)
+                for (int z = 0; z < dimensions.Z; z++)
                 {
                     if (configuredVoxelMask[x, y, z])
                         preparedVoxels[index++] = new VoxelIndex(x, y, z);
@@ -1775,7 +1775,7 @@ public sealed partial class GridWorld : IDisposable
 
         foreach (VoxelIndex configuredVoxel in configuredVoxels)
         {
-            if (!IsConfiguredVoxelInBounds(configuredVoxel, dimensions))
+            if (!dimensions.Contains(configuredVoxel.x, configuredVoxel.y, configuredVoxel.z))
                 return RejectConfiguredVoxel(configuredVoxel);
 
             indices.Add(configuredVoxel);
@@ -1800,7 +1800,7 @@ public sealed partial class GridWorld : IDisposable
         for (int i = 0; i < source.Length; i++)
         {
             VoxelIndex index = source[i];
-            if (!IsConfiguredVoxelInBounds(index, dimensions))
+            if (!dimensions.Contains(index.x, index.y, index.z))
                 return RejectConfiguredVoxel(index);
             snapshot[i] = index;
         }
@@ -1825,12 +1825,6 @@ public sealed partial class GridWorld : IDisposable
             method: nameof(TryPrepareConfiguredVoxelIndices));
         return false;
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool IsConfiguredVoxelInBounds(VoxelIndex voxelIndex, GridDimensions dimensions) =>
-        (uint)voxelIndex.x < (uint)dimensions.Width
-        && (uint)voxelIndex.y < (uint)dimensions.Height
-        && (uint)voxelIndex.z < (uint)dimensions.Length;
 
     private static void SortAndCompactPreparedVoxels(ref VoxelIndex[] preparedVoxels)
     {

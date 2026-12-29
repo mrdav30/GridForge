@@ -7,6 +7,7 @@
 
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
+using GridForge.Configuration;
 using GridForge.Spatial;
 
 namespace GridForge.Grids.Topology;
@@ -203,12 +204,6 @@ internal sealed partial class HexPrismTopology : IGridTopology
         return GetWorldPosition(boundsMin, index);
     }
 
-    public (int x, int y, int z) SnapToScanCell(Vector3d boundsMin, Vector3d position, int scanCellSize)
-    {
-        VoxelIndex index = GetVoxelIndex(boundsMin, position);
-        return (index.x / scanCellSize, index.y / scanCellSize, index.z / scanCellSize);
-    }
-
     private VoxelIndex ClampToGrid(
         Vector3d boundsMin,
         int width,
@@ -223,7 +218,7 @@ internal sealed partial class HexPrismTopology : IGridTopology
             FixedMath.Clamp(rounded.z, 0, length - 1));
     }
 
-    private VoxelIndex GetVoxelIndex(Vector3d boundsMin, Vector3d position)
+    public VoxelIndex GetVoxelIndex(Vector3d boundsMin, Vector3d position)
     {
         Vector3d offset = position - boundsMin;
         _basis.GetAxial(offset.X, offset.Z, out Fixed64 q, out Fixed64 r);

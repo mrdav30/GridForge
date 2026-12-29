@@ -221,7 +221,7 @@ public class VoxelGridTests : IDisposable
             new GridConfiguration(
                 new Vector3d(10, 0, 0),
                 new Vector3d(11, 0, 1),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             new[] { new VoxelIndex(0, 0, 0) },
             out ushort sparseIndex));
         VoxelGrid sparseGrid = _world.ActiveGrids[sparseIndex];
@@ -395,7 +395,7 @@ public class VoxelGridTests : IDisposable
         var config = new GridConfiguration(
             new Vector3d(0, 0, 0),
             new Vector3d(15, 0, 15),
-            scanCellSize: 4);
+            layout: new GridLayout(new GridDimensions(4)));
 
         Assert.True(_world.TryAddGrid(config, out ushort index));
 
@@ -474,7 +474,8 @@ public class VoxelGridTests : IDisposable
     public void ScanCellQueries_ShouldReturnGracefulDefaultsForInvalidKeysAndIndices()
     {
         Assert.True(_world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7), scanCellSize: 2),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7),
+                layout: new GridLayout(new GridDimensions(2))),
             out ushort index));
         VoxelGrid grid = _world.ActiveGrids[index];
 
@@ -701,7 +702,8 @@ public class VoxelGridTests : IDisposable
     public void GetActiveScanCells_ShouldReturnOnlyOccupiedCells()
     {
         Assert.True(_world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7), scanCellSize: 2),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7),
+                layout: new GridLayout(new GridDimensions(2))),
             out ushort index));
         VoxelGrid grid = _world.ActiveGrids[index];
         TestOccupant firstOccupant = new(new Vector3d(0, 0, 0));
@@ -806,12 +808,12 @@ public class VoxelGridTests : IDisposable
             Vector3d.Zero,
             new Vector3d(firstExtent, Fixed64.Zero, Fixed64.Zero),
             topologyMetrics: GridTopologyMetrics.Rectangular(firstExtent),
-            storageKind: firstStorage);
+            layout: new GridLayout(storageKind: firstStorage));
         GridConfiguration secondConfiguration = new(
             new Vector3d(firstExtent, Fixed64.Zero, Fixed64.Zero),
             new Vector3d(firstExtent + secondExtent, Fixed64.Zero, Fixed64.Zero),
             topologyMetrics: GridTopologyMetrics.Rectangular(secondExtent),
-            storageKind: secondStorage);
+            layout: new GridLayout(storageKind: secondStorage));
 
         Assert.True(_world.TryAddGrid(firstConfiguration, out ushort firstIndex));
         Assert.True(_world.TryAddGrid(secondConfiguration, out ushort secondIndex));
@@ -834,11 +836,11 @@ public class VoxelGridTests : IDisposable
         GridConfiguration centerConfig = new(
             new Vector3d(0, 0, 0),
             new Vector3d(1, 0, 1),
-            scanCellSize: 8);
+            layout: new GridLayout(new GridDimensions(8)));
         GridConfiguration eastConfig = new(
             new Vector3d(1, 0, 0),
             new Vector3d(2, 0, 1),
-            scanCellSize: 8);
+            layout: new GridLayout(new GridDimensions(8)));
         TestOccupant occupant = new(new Vector3d(0, 0, 0), 4);
         ObstacleToken obstacleToken = _world.AllocateObstacleToken();
 
@@ -912,7 +914,7 @@ public class VoxelGridTests : IDisposable
         GridConfiguration config = new(
             new Vector3d(0, 0, 0),
             new Vector3d(3, 0, 3),
-            scanCellSize: 2);
+            layout: new GridLayout(new GridDimensions(2)));
 
         Assert.True(_world.TryAddGrid(config, out ushort firstIndex));
         VoxelGrid firstGrid = _world.ActiveGrids[firstIndex];
@@ -983,11 +985,11 @@ public class VoxelGridTests : IDisposable
         GridConfiguration first = new(
             new Vector3d(0, 0, 0),
             new Vector3d(5, 0, 5),
-            scanCellSize: 2);
+            layout: new GridLayout(new GridDimensions(2)));
         GridConfiguration second = new(
             new Vector3d(0, 0, 0),
             new Vector3d(5, 0, 5),
-            scanCellSize: 16);
+            layout: new GridLayout(new GridDimensions(16)));
         BoundsKey firstKey = first.ToBoundsKey();
         BoundsKey secondKey = second.ToBoundsKey();
         BoundsKey differentKey = new(new Vector3d(1, 0, 1), new Vector3d(5, 0, 5));

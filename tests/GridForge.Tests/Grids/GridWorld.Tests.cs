@@ -29,7 +29,7 @@ public class GridWorldTests
             new Vector3d(-extent, -extent, -extent),
             new Vector3d(extent, extent, extent),
             topologyMetrics: GridTopologyMetrics.Rectangular(extent),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
         Assert.True(world.TryAddGrid(configuration, out ushort gridIndex));
         Assert.True(world.TryGetGrid(Vector3d.Zero, out VoxelGrid resolvedGrid));
@@ -47,7 +47,7 @@ public class GridWorldTests
             Vector3d.Zero,
             new Vector3d(3_200, 0, 0),
             topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)3_200),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         GridConfiguration ordinaryConfiguration = new(
             Vector3d.Zero,
             Vector3d.Zero);
@@ -77,7 +77,7 @@ public class GridWorldTests
             Vector3d.Zero,
             new Vector3d(3_200, 0, 0),
             topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)3_200),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(oversizedConfiguration, out ushort oversizedIndex));
         Assert.False(world.TryAddGrid(oversizedConfiguration, out ushort duplicateIndex));
         Assert.Equal(oversizedIndex, duplicateIndex);
@@ -131,7 +131,7 @@ public class GridWorldTests
                 Vector3d.Zero,
                 new Vector3d(3_200, 0, 0),
                 topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)3_200),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             out _));
         Assert.True(world.TryAddGrid(
             new GridConfiguration(new Vector3d(10_000, 0, 0), new Vector3d(10_000, 0, 0)),
@@ -182,8 +182,8 @@ public class GridWorldTests
         GridConfiguration rawConfiguration = new(
             Vector3d.FromDouble(-1.25, 0, -1.25),
             Vector3d.FromDouble(1.25, 0, 1.25),
-            scanCellSize: 4,
-            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)0.5));
+            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)0.5),
+            layout: new GridLayout(new GridDimensions(4)));
 
         Assert.Equal(Vector3d.FromDouble(-1.25, 0, -1.25), rawConfiguration.BoundsMin);
         Assert.Equal(Vector3d.FromDouble(1.25, 0, 1.25), rawConfiguration.BoundsMax);
@@ -195,7 +195,7 @@ public class GridWorldTests
         VoxelGrid grid = world.ActiveGrids[gridIndex];
         Assert.Equal(Vector3d.FromDouble(-1.5, 0, -1.5), grid.BoundsMin);
         Assert.Equal(Vector3d.FromDouble(1.5, 0, 1.5), grid.BoundsMax);
-        Assert.Equal(rawConfiguration.ScanCellSize, grid.Configuration.ScanCellSize);
+        Assert.Equal(rawConfiguration.Layout, grid.Configuration.Layout);
         Assert.Equal(rawConfiguration.TopologyMetrics, grid.Configuration.TopologyMetrics);
     }
 
@@ -248,7 +248,7 @@ public class GridWorldTests
         GridConfiguration sparseConfiguration = new(
             new Vector3d(0, 0, 0),
             new Vector3d(1, 0, 1),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         using GridWorld sparseWorld = GridWorldTestFactory.CreateWorld();
         Assert.False(sparseWorld.TryAddGrid(sparseConfiguration, new bool[3, 1, 2], out _));
         Assert.False(sparseWorld.TryAddGrid(sparseConfiguration, new[] { new VoxelIndex(99, 0, 0) }, out _));
@@ -460,7 +460,7 @@ public class GridWorldTests
         GridConfiguration sparseConfiguration = new(
             new Vector3d(0, 0, 0),
             new Vector3d(1, 0, 1),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
         using GridWorld maskWorld = GridWorldTestFactory.CreateWorld();
         Assert.False(maskWorld.TryAddGrid(sparseConfiguration, new bool[3, 1, 2], out ushort maskIndex));

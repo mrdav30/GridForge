@@ -18,17 +18,17 @@ internal static class GridSpatialIndexBenchmarkData
             origin,
             origin + new Vector3d(extent, extent, extent),
             topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)HashCellSize),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
     }
 
     public static GridConfiguration CreateOrdinaryConfiguration(int x, int z) =>
         new(
             new Vector3d(x, 0, z),
             new Vector3d(x + 1, 0, z + 1),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
     public static GridConfiguration CreatePointConfiguration(Vector3d position) =>
-        new(position, position, storageKind: GridStorageKind.Sparse);
+        new(position, position, layout: new GridLayout(GridStorageKind.Sparse));
 
     public static Vector3d GetLargeGridOrigin(int index) =>
         new(10_000 + index * 1_600, 10_000, 10_000);

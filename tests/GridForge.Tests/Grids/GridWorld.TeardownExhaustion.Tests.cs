@@ -256,7 +256,7 @@ public sealed class GridWorldTeardownExhaustionTests
         GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelIndex present = new VoxelIndex(1, 0, 0);
         GridConfiguration sparse = new GridConfiguration(Vector3d.Zero, new Vector3d(65, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(sparse, new[] { default(VoxelIndex), present }, out ushort slot));
         VoxelGrid first = world.ActiveGrids[slot];
         VoxelGrid live = GridWorldTestFactory.AddGrid(world, Vector3d.One, Vector3d.One);
@@ -641,7 +641,7 @@ public sealed class GridWorldTeardownExhaustionTests
         using GridWorld other = GridWorldTestFactory.CreateWorld();
         VoxelGrid prefix = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, Vector3d.Zero);
         Vector3d middle = new Vector3d(32, 0, 0);
-        var middleConfig = new GridConfiguration(middle, middle, storageKind: GridStorageKind.Sparse);
+        var middleConfig = new GridConfiguration(middle, middle, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(middleConfig, "middle"),
             new[] { default(VoxelIndex) }, out ushort middleSlot));
         Assert.True(world.ActiveGrids[middleSlot].TryGetVoxel(middle, out Voxel voxel));
@@ -683,7 +683,7 @@ public sealed class GridWorldTeardownExhaustionTests
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         using GridWorld other = GridWorldTestFactory.CreateWorld();
-        var sparse = new GridConfiguration(Vector3d.Zero, new Vector3d(15, 0, 0), storageKind: GridStorageKind.Sparse);
+        var sparse = new GridConfiguration(Vector3d.Zero, new Vector3d(15, 0, 0), layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex last = new VoxelIndex(2, 0, 0);
         Assert.True(world.TryAddGrid(sparse, new[] { default(VoxelIndex), new VoxelIndex(1, 0, 0), last }, out ushort slot));
         VoxelGrid grid = world.ActiveGrids[slot];
@@ -726,7 +726,7 @@ public sealed class GridWorldTeardownExhaustionTests
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         GridConfiguration sparse = new GridConfiguration(Vector3d.Zero, new Vector3d(65, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex present = new VoxelIndex(1, 0, 0);
         Assert.True(world.TryAddGrid(sparse, new[] { default(VoxelIndex), present }, out ushort slot));
         VoxelGrid grid = world.ActiveGrids[slot];

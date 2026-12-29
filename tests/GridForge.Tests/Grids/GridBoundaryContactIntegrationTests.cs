@@ -47,7 +47,7 @@ public sealed class GridBoundaryContactIntegrationTests
     public void FilteredBridgeContactsFollowMaskAndReveal(bool bridgeFirst)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
-        var bank = new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 0), storageKind: GridStorageKind.Sparse);
+        var bank = new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 0), layout: new GridLayout(GridStorageKind.Sparse));
         var bridge = new GridRegistrationDefinition(new GridConfiguration(Vector3d.Right, Vector3d.Right), "bridge", 5);
         var cells = new[] { default(VoxelIndex), new VoxelIndex(2, 0, 0) };
         if (bridgeFirst)
@@ -75,7 +75,7 @@ public sealed class GridBoundaryContactIntegrationTests
 
         AssertBanks();
         var hole = new GridRegistrationDefinition(new GridConfiguration(Vector3d.Right, Vector3d.Right,
-            storageKind: GridStorageKind.Sparse), "hole", 10);
+            layout: new GridLayout(GridStorageKind.Sparse)), "hole", 10);
         Assert.True(world.TryRegisterGrid(hole, out ushort holeSlot));
         Assert.True(world.TryBeginEffectiveBoundaryContacts(bank.ToGridKey(), cursor));
         Assert.Empty(Drain(world, cursor));

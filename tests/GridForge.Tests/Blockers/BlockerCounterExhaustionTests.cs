@@ -93,7 +93,7 @@ public sealed class BlockerCounterExhaustionTests : IDisposable
     public void ExhaustionDoesNotClaimAnAttachmentRemovedByItsOwnNotification(bool removeInCallback, bool removeVoxel)
     {
         Vector3d max = new(1, 0, 0);
-        GridConfiguration configuration = new(Vector3d.Zero, max, storageKind: GridStorageKind.Sparse);
+        GridConfiguration configuration = new(Vector3d.Zero, max, layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex[] indices = { new(0, 0, 0), new(1, 0, 0) };
         Assert.True(_world.TryAddGrid(configuration, indices, out ushort slot));
         VoxelGrid grid = _world.ActiveGrids[slot];

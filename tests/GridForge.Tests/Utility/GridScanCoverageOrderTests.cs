@@ -88,7 +88,7 @@ public sealed class GridScanCoverageOrderTests
         for (int i = 0; i < 16; i++)
         {
             Vector3d outside = new Vector3d(100 + i * 10, 0, 0);
-            GridWorldTestFactory.AddGrid(world, new GridConfiguration(outside, outside, storageKind: GridStorageKind.Sparse));
+            GridWorldTestFactory.AddGrid(world, new GridConfiguration(outside, outside, layout: new GridLayout(GridStorageKind.Sparse)));
         }
         Assert.False(new GridSpatialIndex(2).ShouldScanActiveGrids(
             new FixedBoundVolume(new Vector3d(-1, -1, -1), new Vector3d(5, 1, 1)), world.ActiveGrids.Count));
@@ -125,7 +125,7 @@ public sealed class GridScanCoverageOrderTests
         Assert.False(laterCell.IsOccupied);
         if (hidden)
         {
-            var mask = new GridConfiguration(Vector3d.Right, Vector3d.Right, storageKind: GridStorageKind.Sparse);
+            var mask = new GridConfiguration(Vector3d.Right, Vector3d.Right, layout: new GridLayout(GridStorageKind.Sparse));
             Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(mask, "mask", 1), out _));
         }
         SwiftList<TestOccupant> results = new SwiftList<TestOccupant>();
@@ -165,7 +165,8 @@ public sealed class GridScanCoverageOrderTests
         Vector3d extent = topologyKind == GridTopologyKind.HexPrism
             ? HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(2, 2, 2), metrics)
             : new Vector3d(2, 2, 2);
-        GridConfiguration configuration = new GridConfiguration(origin, origin + extent, 2, topologyKind, metrics, storageKind);
+        GridConfiguration configuration = new GridConfiguration(origin, origin + extent, topologyKind: topologyKind, topologyMetrics: metrics,
+            layout: new GridLayout(new GridDimensions(2), storageKind, sparseBlockSize: storageKind == GridStorageKind.Sparse ? 2 : null));
         ushort gridIndex;
         if (storageKind == GridStorageKind.Sparse)
             Assert.True(world.TryAddGrid(configuration, occupiedIndices.Reverse().ToArray(), out gridIndex));

@@ -34,7 +34,8 @@ public class GridRegistrationTests
             Assert.Equal(RowName, grid.Name);
             Assert.Equal(0, grid.Priority);
 
-            GridConfiguration sparse = new GridConfiguration(Row.BoundsMin, Row.BoundsMax, 16, storageKind: GridStorageKind.Sparse);
+            GridConfiguration sparse = new GridConfiguration(Row.BoundsMin, Row.BoundsMax,
+                layout: new GridLayout(new GridDimensions(16), GridStorageKind.Sparse, sparseBlockSize: 16));
             Assert.False(world.TryAddGrid(sparse, new[] { new VoxelIndex(1, 0, 0) }, out ushort existing));
             Assert.Equal(slot, existing);
             Assert.False(world.TryRegisterGrid(new GridRegistrationDefinition(sparse, RowName, 100), out existing));
@@ -177,7 +178,7 @@ public class GridRegistrationTests
     public void FailedSparseReplacementKeepsNamedResidentAndSequence()
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
-        GridConfiguration sparse = new GridConfiguration(Row.BoundsMin, Row.BoundsMax, storageKind: GridStorageKind.Sparse);
+        GridConfiguration sparse = new GridConfiguration(Row.BoundsMin, Row.BoundsMax, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(sparse, "old"), new[] { new VoxelIndex(1, 0, 0) }, out _));
         ulong sequence = world.ChangeSequence;
         Assert.False(world.TryRegisterGrid(new GridRegistrationDefinition(sparse, "new"), new bool[1, 1, 1], out ushort slot));

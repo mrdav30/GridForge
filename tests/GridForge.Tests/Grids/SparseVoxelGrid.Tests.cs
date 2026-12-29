@@ -31,12 +31,11 @@ public class SparseVoxelGridTests : IDisposable
     [InlineData(GridTopologyKind.HexPrism)]
     public void SparseGrid_RemovingMiddleVoxelPreservesLiveNeighbors(GridTopologyKind kind)
     {
-        var config = new GridConfiguration(Vector3d.Zero, new Vector3d(12, 0, 4),
-            scanCellSize: 2, topologyKind: kind,
+        var config = new GridConfiguration(Vector3d.Zero, new Vector3d(12, 0, 4), topologyKind: kind,
             topologyMetrics: kind == GridTopologyKind.HexPrism
                 ? GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, HexOrientation.PointyTop)
                 : default,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(new GridDimensions(2), GridStorageKind.Sparse, sparseBlockSize: 2));
         var cells = new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(1, 0, 0), new VoxelIndex(2, 0, 0) };
         Assert.True(_world.TryAddGrid(config, cells, out ushort slot));
         VoxelGrid grid = _world.ActiveGrids[slot];
@@ -677,27 +676,25 @@ public class SparseVoxelGridTests : IDisposable
         Assert.True(denseVoxel.IsAllocated);
     }
 
-    private static GridConfiguration CreateSparseConfig(Vector3d min, Vector3d max, int scanCellSize = GridConfiguration.DefaultScanCellSize)
+    private static GridConfiguration CreateSparseConfig(Vector3d min, Vector3d max, int scanCellSize = 8)
     {
         return new GridConfiguration(
             min,
             max,
-            scanCellSize,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(new GridDimensions(scanCellSize), GridStorageKind.Sparse, sparseBlockSize: scanCellSize));
     }
 
     private static GridConfiguration CreateSparseHexConfig(
         GridTopologyMetrics metrics,
         VoxelIndex maxIndex,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize)
+        int scanCellSize = 8)
     {
         Vector3d boundsMax = HexCoordinateUtility.AxialToWorldOffset(maxIndex, metrics);
         return new GridConfiguration(
             Vector3d.Zero,
             boundsMax,
-            scanCellSize,
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: metrics,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(new GridDimensions(scanCellSize), GridStorageKind.Sparse, sparseBlockSize: scanCellSize));
     }
 }

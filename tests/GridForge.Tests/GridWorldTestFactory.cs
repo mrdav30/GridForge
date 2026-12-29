@@ -49,9 +49,9 @@ internal static class GridWorldTestFactory
         GridWorld world,
         Vector3d boundsMin,
         Vector3d boundsMax,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize)
+        int scanCellSize = 8)
     {
-        GridConfiguration configuration = new(boundsMin, boundsMax, scanCellSize);
+        GridConfiguration configuration = new(boundsMin, boundsMax, layout: new GridLayout(new GridDimensions(scanCellSize)));
         return AddGrid(world, configuration);
     }
 

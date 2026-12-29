@@ -36,7 +36,7 @@ public class ScanCellTests : IDisposable
     {
         using var other = GridWorldTestFactory.CreateWorld();
         VoxelIndex[] indices = { new(1, 0, 1), new(1, 0, 5), new(5, 0, 1) };
-        GridConfiguration configuration = new(Vector3d.Zero, new Vector3d(7, 0, 7), storageKind: storage);
+        GridConfiguration configuration = new(Vector3d.Zero, new Vector3d(7, 0, 7), layout: new GridLayout(storageKind: storage));
         TestOccupant first = new(new Vector3d(1, 0, 1), 1);
         TestOccupant second = new(new Vector3d(1, 0, 5), 2);
         TestOccupant third = new(new Vector3d(5, 0, 1), 3);
@@ -323,7 +323,8 @@ public class ScanCellTests : IDisposable
     public void ScanRadius2D_ShouldLockToSelectedLayerAndUseXzDistance()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(5, 3, 5), scanCellSize: 4),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(5, 3, 5),
+                layout: new GridLayout(new GridDimensions(4))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         Vector2d scanCenter = new(0, 0);
@@ -347,7 +348,8 @@ public class ScanCellTests : IDisposable
     public void ScanRadius2D_ShouldDifferFrom3DScanWhenVerticalOffsetIsInsideSphere()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(5, 3, 5), scanCellSize: 4),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(5, 3, 5),
+                layout: new GridLayout(new GridDimensions(4))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         Vector2d scanCenter2D = new(0, 0);
@@ -470,7 +472,8 @@ public class ScanCellTests : IDisposable
     public void ScanRadiusInto_ShouldAvoidSteadyStateAllocation()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(31, 0, 31), scanCellSize: 8),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(31, 0, 31),
+                layout: new GridLayout(new GridDimensions(8))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
 
@@ -509,7 +512,8 @@ public class ScanCellTests : IDisposable
     public void ScanRadiusInto2D_ShouldAvoidSteadyStateAllocation()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(31, 1, 31), scanCellSize: 8),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(31, 1, 31),
+                layout: new GridLayout(new GridDimensions(8))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
 
@@ -614,7 +618,8 @@ public class ScanCellTests : IDisposable
     public void ScanCell_ShouldRemainEmptyUntilOccupied()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(15, 0, 15), scanCellSize: 4),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(15, 0, 15),
+                layout: new GridLayout(new GridDimensions(4))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
 
@@ -629,7 +634,8 @@ public class ScanCellTests : IDisposable
     public void AddOccupantsWithinRadiusTo_ShouldNoOpForEmptyScanCell()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(3, 0, 3), scanCellSize: 2),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(3, 0, 3),
+                layout: new GridLayout(new GridDimensions(2))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         Assert.True(grid.TryGetScanCell(new Vector3d(1, 0, 1), out ScanCell scanCell));
@@ -647,7 +653,8 @@ public class ScanCellTests : IDisposable
     public void ScanCell_ShouldTrackHighOccupancyWithinSingleCell()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(15, 0, 15), scanCellSize: 8),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(15, 0, 15),
+                layout: new GridLayout(new GridDimensions(8))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         Vector3d position = new(2, 0, 2);
@@ -672,7 +679,8 @@ public class ScanCellTests : IDisposable
     public void GetOccupantsFor_ShouldIsolateOccupantsByVoxelBucket()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7), scanCellSize: 8),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7),
+                layout: new GridLayout(new GridDimensions(8))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
 
@@ -723,7 +731,8 @@ public class ScanCellTests : IDisposable
     public void PublicRetrievalHelpers_ShouldReturnEmptyOrFalseForNeverOccupiedScanCells()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7), scanCellSize: 8),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7),
+                layout: new GridLayout(new GridDimensions(8))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
 
@@ -741,7 +750,8 @@ public class ScanCellTests : IDisposable
     public void ScanCell_InternalOperations_ShouldReturnEmptyOrFalseForMissingBucketsAndTickets()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7), scanCellSize: 8),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7),
+                layout: new GridLayout(new GridDimensions(8))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         TestOccupant occupant = new(new Vector3d(1, 0, 1), 3);
@@ -763,7 +773,8 @@ public class ScanCellTests : IDisposable
     public void TryGetOccupantAt_ShouldReturnFalseForRemovedOrInvalidTickets()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7), scanCellSize: 8),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(7, 0, 7),
+                layout: new GridLayout(new GridDimensions(8))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         TestOccupant occupant = new(new Vector3d(1, 0, 1), 7);
@@ -864,7 +875,7 @@ public class ScanCellTests : IDisposable
         GridConfiguration configuration = new(
             Vector3d.Zero,
             Vector3d.Zero,
-            storageKind: storageKind);
+            layout: new GridLayout(storageKind: storageKind));
         Assert.True(_world.TryAddGrid(configuration, new[] { new VoxelIndex(0, 0, 0) }, out ushort gridIndex));
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         TestOccupant occupant = new(Vector3d.Zero, 1);
@@ -990,7 +1001,8 @@ public class ScanCellTests : IDisposable
     public void ScanRadius_ShouldRespectOccupantConditionAcrossScanCellBoundaries()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(20, 0, 20), scanCellSize: 8),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(20, 0, 20),
+                layout: new GridLayout(new GridDimensions(8))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
 
@@ -1017,7 +1029,8 @@ public class ScanCellTests : IDisposable
     public void OccupantOperations_ShouldRemainConsistentUnderConcurrentLoad()
     {
         _world.TryAddGrid(
-            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(15, 0, 15), scanCellSize: 8),
+            new GridConfiguration(new Vector3d(0, 0, 0), new Vector3d(15, 0, 15),
+                layout: new GridLayout(new GridDimensions(8))),
             out ushort gridIndex);
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
         Vector3d position = new(2, 0, 2);

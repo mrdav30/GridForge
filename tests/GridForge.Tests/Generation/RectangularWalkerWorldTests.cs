@@ -65,7 +65,7 @@ public class RectangularWalkerWorldTests
 
         int offset = westX + side * 32;
         GridConfiguration config = new GridConfiguration(new Vector3d(offset, 0, 0), new Vector3d(offset + 31, 0, 31),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryAddGrid(config, floor, out ushort slot));
         grid = world.ActiveGrids[slot];
         return status;

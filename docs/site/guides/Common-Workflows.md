@@ -20,8 +20,7 @@ using GridWorld world = new GridWorld();
 
 GridConfiguration config = new GridConfiguration(
     new Vector3d(-10, 0, -10),
-    new Vector3d(10, 0, 10),
-    scanCellSize: 8);
+    new Vector3d(10, 0, 10));
 
 if (!world.TryAddGrid(config, out ushort gridIndex))
     throw new InvalidOperationException("Could not add grid.");
@@ -44,7 +43,7 @@ using GridWorld sparseWorld = new GridWorld();
 GridConfiguration sparseConfig = new GridConfiguration(
     new Vector3d(0, 0, 0),
     new Vector3d(7, 0, 7),
-    storageKind: GridStorageKind.Sparse);
+    layout: new GridLayout(GridStorageKind.Sparse));
 
 VoxelIndex[] configured =
 {
@@ -79,7 +78,7 @@ using GridWorld hexWorld = new GridWorld();
 GridConfiguration hexConfig = new GridConfiguration(
     new Vector3d(16, 0, 0),
     new Vector3d(32, 0, 16),
-    scanCellSize: 4,
+    layout: new GridLayout(new GridDimensions(4)),
     topologyKind: GridTopologyKind.HexPrism,
     topologyMetrics: GridTopologyMetrics.Hex(
         new Fixed64(2),

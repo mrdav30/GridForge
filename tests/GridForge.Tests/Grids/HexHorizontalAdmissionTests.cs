@@ -122,7 +122,7 @@ public sealed class HexHorizontalAdmissionTests
     private static GridConfiguration Configuration(Vector3d min, Vector3d max, Fixed64 radius, HexOrientation orientation) =>
         new GridConfiguration(min, max, topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: GridTopologyMetrics.Hex(radius, Fixed64.One, orientation),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
     private static Vector3d Planar(Fixed64 widthAxis, Fixed64 rowAxis, HexOrientation orientation) =>
         orientation == HexOrientation.FlatTop

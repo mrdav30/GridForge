@@ -176,13 +176,11 @@ public static partial class GridTracer
             return;
         }
 
+        var min = currentGrid.ScanCellDimensions.Project(minIndex);
+        var max = currentGrid.ScanCellDimensions.Project(maxIndex);
         currentGrid.AddScanCellsInRange(
-            minIndex.x / currentGrid.ScanCellSize,
-            minIndex.y / currentGrid.ScanCellSize,
-            minIndex.z / currentGrid.ScanCellSize,
-            maxIndex.x / currentGrid.ScanCellSize,
-            maxIndex.y / currentGrid.ScanCellSize,
-            maxIndex.z / currentGrid.ScanCellSize,
+            min.x, min.y, min.z,
+            max.x, max.y, max.z,
             scanCells,
             scanCellRedundancyCheck);
     }

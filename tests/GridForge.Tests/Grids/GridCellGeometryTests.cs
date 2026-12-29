@@ -3320,7 +3320,7 @@ public sealed class GridCellGeometryTests : IDisposable
         GridConfiguration sparseTarget = new GridConfiguration(
             new Vector3d(2, 0, 0),
             new Vector3d(2, 0, 1),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             sparseTarget,
             new[] { new VoxelIndex(0, 0, 1), new VoxelIndex(0, 0, 0) },
@@ -3353,7 +3353,7 @@ public sealed class GridCellGeometryTests : IDisposable
         GridConfiguration sparseSource = new GridConfiguration(
             Vector3d.Zero,
             new Vector3d(4, 4, 4),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             sparseSource,
             new[] { new VoxelIndex(2, 2, 2) },
@@ -3486,7 +3486,7 @@ public sealed class GridCellGeometryTests : IDisposable
                 Vector3d.Zero,
                 Vector3d.Zero,
                 topologyMetrics: GridTopologyMetrics.Rectangular(oddCellSize),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             new[] { default(VoxelIndex) },
             out ushort inexactIndex));
         Assert.True(_world.TryAddGrid(

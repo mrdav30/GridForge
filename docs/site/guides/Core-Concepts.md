@@ -8,8 +8,8 @@ GridForge is easiest to reason about as a stack of layers:
 
 1. `GridWorld` owns world lifecycle, registration, lookup, and world-scoped
    identity.
-2. `GridConfiguration` defines input bounds, topology metrics, storage kind, and
-   scan-cell size for a grid.
+2. `GridConfiguration` defines bounds and topology. Its `Layout` specifies
+   storage kind, sparse block edge and scan dimensions.
 3. `VoxelGrid` owns one grid's physical voxels, scan cells, neighbors, and
    versioned state.
 4. `Voxel` is the per-cell unit of occupancy, obstacles, partitions, and
@@ -78,23 +78,22 @@ It defines:
 - `BoundsMin`
 - `BoundsMax`
 - derived `GridCenter`
-- `ScanCellSize`
+- `Layout` with `StorageKind`, `ScanCellDimensions` and `SparseBlockSize`
 - `TopologyKind`
 - `TopologyMetrics`
-- `StorageKind`
 
 Important details:
 
-- bounds are ordered during construction, but not snapped until a world
-  registers the grid
+- construction orders bounds and `TryNormalize` snaps them, either offline
+  or during registration
 - `GridCenter` uses the full-domain nearest-even Q32.32 midpoint and does not
   saturate same-sign endpoints before halving
-- `ScanCellSize` is expressed in voxels, not world units
+- [scan dimensions](Scan-Cells-and-Query-Flow.md#choose-scan-dimensions) count local addresses
 - `TopologyKind` chooses rectangular-prism or hex-prism cells for this grid
 - `TopologyMetrics` owns rectangular cell width/layer height/length or hex
   radius/layer height/orientation
-- `StorageKind.Dense` allocates every in-bounds topology-local voxel
-- `StorageKind.Sparse` allocates only explicitly configured topology-local
+- `GridStorageKind.Dense` allocates every in-bounds topology-local voxel
+- `GridStorageKind.Sparse` allocates only explicitly configured topology-local
   voxels
 - `ToBoundsKey()` creates an exact bounds geometry key
 - `ToGridKey()` creates an exact key from the current bounds and topology; use

@@ -141,7 +141,7 @@ public sealed class GridBoundaryContactCursorTests
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld(spatialGridCellSize: 16);
         Assert.True(world.TryAddGrid(
-            new GridConfiguration(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse),
+            new GridConfiguration(Vector3d.Zero, Vector3d.Zero, layout: new GridLayout(GridStorageKind.Sparse)),
             out ushort sparseIndex));
         Assert.True(world.TryAddGrid(
             new GridConfiguration(new Vector3d(1, 0, 0), new Vector3d(1, 0, 0)),
@@ -770,7 +770,7 @@ public sealed class GridBoundaryContactCursorTests
             new GridConfiguration(
                 Vector3d.Zero,
                 new Vector3d(9_999, 0, 0),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             out ushort sourceIndex));
         Assert.True(world.TryAddGrid(
             new GridConfiguration(

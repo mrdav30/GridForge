@@ -941,5 +941,5 @@ public class VoxelTests : IDisposable
     }
 
     private static GridConfiguration CreateSparseConfig(Vector3d min, Vector3d max) =>
-        new(min, max, storageKind: GridStorageKind.Sparse);
+        new(min, max, layout: new GridLayout(GridStorageKind.Sparse));
 }

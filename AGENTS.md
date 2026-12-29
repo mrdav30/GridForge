@@ -197,8 +197,11 @@ The runtime is built around explicit world ownership:
   version.
 - Dense storage materializes every in-bounds topology-local voxel. Sparse
   storage uses bounds as an address space and materializes only configured
-  voxels. `GridConfiguration.Layout` owns the optional sparse block edge independently
-  of `ScanCellSize`. Key each map separately. A sparse scan cell lives from
+  voxels. `GridConfiguration.Layout` owns storage kind, sparse block
+  edge and independent scan counts. Use `GridDimensions` for grid and
+  scan counts. Use `VoxelGrid.ScanCellDimensions`
+  and its shared projection for both topologies. Validate scan and block
+  map counts separately. A sparse scan cell lives from
   its first configured voxel through its last, regardless of occupancy or
   block turnover. Preserve both maps through voxel teardown callbacks.
 - `Voxel` owns local and world-scoped identity, obstacle state, occupant count,

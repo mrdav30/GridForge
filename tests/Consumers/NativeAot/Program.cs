@@ -20,14 +20,14 @@ namespace GridForge.Tests.NativeAot;
 internal static partial class Program
 {
     // Frozen host inputs. Live grids, pooled results and registration tickets are never persisted.
-    private const string DefinitionJson = """{"Version":1,"Configuration":{"BoundsMin":{"X":{"m_rawValue":0},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"BoundsMax":{"X":{"m_rawValue":8589934592},"Y":{"m_rawValue":4294967296},"Z":{"m_rawValue":0}},"ScanCellSize":8,"TopologyKind":0,"TopologyMetrics":{"CellRadius":{"m_rawValue":0},"CellWidth":{"m_rawValue":4294967296},"LayerHeight":{"m_rawValue":4294967296},"CellLength":{"m_rawValue":4294967296},"HexOrientation":1},"StorageKind":0},"Name":" A ","Priority":-2147483648}""";
-    private const string SparseJson = """{"Version":1,"Configuration":{"BoundsMin":{"X":{"m_rawValue":0},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"BoundsMax":{"X":{"m_rawValue":8589934592},"Y":{"m_rawValue":4294967296},"Z":{"m_rawValue":0}},"ScanCellSize":8,"TopologyKind":0,"TopologyMetrics":{"CellRadius":{"m_rawValue":0},"CellWidth":{"m_rawValue":4294967296},"LayerHeight":{"m_rawValue":4294967296},"CellLength":{"m_rawValue":4294967296},"HexOrientation":1},"StorageKind":1,"Layout":{"SparseBlockSize":16}},"Name":" A ","Priority":-2147483648}""";
+    private const string DefinitionJson = """{"Version":1,"Configuration":{"BoundsMin":{"X":{"m_rawValue":0},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"BoundsMax":{"X":{"m_rawValue":8589934592},"Y":{"m_rawValue":4294967296},"Z":{"m_rawValue":0}},"TopologyKind":0,"TopologyMetrics":{"CellRadius":{"m_rawValue":0},"CellWidth":{"m_rawValue":4294967296},"LayerHeight":{"m_rawValue":4294967296},"CellLength":{"m_rawValue":4294967296},"HexOrientation":1},"Layout":{"StorageKind":0,"ScanCellDimensions":{"X":8,"Y":8,"Z":8}}},"Name":" A ","Priority":-2147483648}""";
+    private const string SparseJson = """{"Version":1,"Configuration":{"BoundsMin":{"X":{"m_rawValue":0},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"BoundsMax":{"X":{"m_rawValue":8589934592},"Y":{"m_rawValue":4294967296},"Z":{"m_rawValue":0}},"TopologyKind":0,"TopologyMetrics":{"CellRadius":{"m_rawValue":0},"CellWidth":{"m_rawValue":4294967296},"LayerHeight":{"m_rawValue":4294967296},"CellLength":{"m_rawValue":4294967296},"HexOrientation":1},"Layout":{"StorageKind":1,"SparseBlockSize":16,"ScanCellDimensions":{"X":8,"Y":3,"Z":5}}},"Name":" A ","Priority":-2147483648}""";
     private const string MetricsJson = """{"CellRadius":{"m_rawValue":0},"CellWidth":{"m_rawValue":4294967296},"LayerHeight":{"m_rawValue":12884901888},"CellLength":{"m_rawValue":17179869184},"HexOrientation":1}""";
     private const string AgentsJson = """[{"GlobalId":"00000001-0000-0000-0000-000000000000","Position":{"X":{"m_rawValue":8589934592},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"OccupantGroupId":2},{"GlobalId":"00000002-0000-0000-0000-000000000000","Position":{"X":{"m_rawValue":0},"Y":{"m_rawValue":0},"Z":{"m_rawValue":0}},"OccupantGroupId":1},{"GlobalId":"00000003-0000-0000-0000-000000000000","Position":{"X":{"m_rawValue":4294967296},"Y":{"m_rawValue":4294967296},"Z":{"m_rawValue":0}},"OccupantGroupId":2}]""";
 
 #if !GRIDFORGE_DISABLE_MEMORYPACK
-    private const string DefinitionBinary = "BARtCwQBAAAABxgYBAQoBAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAABAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAAAAAAA//z///8DAAAAIEEgAAAAgA==";
-    private const string SparseBinary = "BARyCwQBAAAABxgYBAQoBAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAABAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAABAAAAAQQQAAAA/P///wMAAAAgQSAAAACA";
+    private const string DefinitionBinary = "BASEgwALBAEAAAAJGBgABCgAAAAdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAAEAAQIDAAAAAAAAAAAAAAAAAgAAAAIAAAACAAAAPz///8DAAAAIEEgAAAAgA==";
+    private const string SparseBinary = "BASEgwALBAEAAAAJGBgABCgAAAAdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAAEAAQIDAEAAAABAAAAEAAAAAgAAAADAAAABQAAAPz///8DAAAAIEEgAAAAgA==";
     private const string MetricsBinary = "AAAAAAAAAAAAAAAAAQAAAAAAAAADAAAAAAAAAAQAAAABAAAAAAAAAA==";
 #endif
 
@@ -97,13 +97,13 @@ internal static partial class Program
 
     private static GridRegistrationDefinition Sparse() =>
         new(new GridConfiguration(Vector3d.Zero, new Vector3d(2, 1, 0),
-            storageKind: GridStorageKind.Sparse, layout: new GridLayout(16)), " A ", int.MinValue);
+            layout: new GridLayout(new GridDimensions(8, 3, 5), GridStorageKind.Sparse, 16)), " A ", int.MinValue);
 
     private static void CheckSparse(GridRegistrationDefinition definition)
     {
         using GridWorld world = new();
         if (!definition.Equals(Sparse()) || !world.TryRegisterGrid(definition, out ushort slot) ||
-            world.ActiveGrids[slot].SparseBlockSize != 16 || world.ActiveGrids[slot].ScanCellSize != 8)
+            world.ActiveGrids[slot].SparseBlockSize != 16 || world.ActiveGrids[slot].ScanCellDimensions != new GridDimensions(8, 3, 5))
             throw new InvalidOperationException("Sparse layout changed.");
     }
 

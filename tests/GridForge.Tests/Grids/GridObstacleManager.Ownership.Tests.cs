@@ -348,7 +348,7 @@ public class GridObstacleManagerOwnershipTests
         GridConfiguration configuration = new GridConfiguration(
             Vector3d.Zero,
             new Vector3d(2, 0, 0),
-            storageKind: storageKind);
+            layout: new GridLayout(storageKind: storageKind));
         VoxelIndex[] indices = { new VoxelIndex(0, 0, 0), new VoxelIndex(1, 0, 0), new VoxelIndex(2, 0, 0) };
         Assert.True(world.TryAddGrid(configuration, indices, out ushort gridIndex));
         Assert.True(world.TryGetGrid(gridIndex, out VoxelGrid original));
@@ -521,7 +521,7 @@ public class GridObstacleManagerOwnershipTests
         Vector3d position,
         out Voxel voxel)
     {
-        GridConfiguration configuration = new GridConfiguration(position, position, storageKind: storageKind);
+        GridConfiguration configuration = new GridConfiguration(position, position, layout: new GridLayout(storageKind: storageKind));
         VoxelIndex index = new VoxelIndex(0, 0, 0);
         Assert.True(world.TryAddGrid(configuration, new[] { index }, out ushort gridIndex));
         Assert.True(world.TryGetGrid(gridIndex, out VoxelGrid grid));

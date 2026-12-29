@@ -269,7 +269,7 @@ public class HexPrismTopologyBenchmarks
         GridConfiguration rectangularConfiguration = new GridConfiguration(
             new Vector3d(0, 0, 0),
             new Vector3d(GridExtent, 0, GridExtent),
-            scanCellSize: 8);
+            layout: new GridLayout(new GridDimensions(8)));
         GridConfiguration pointyConfiguration = CreateHexConfiguration(
             new Vector3d(256, 0, 0),
             _pointyMetrics,
@@ -282,7 +282,7 @@ public class HexPrismTopologyBenchmarks
         _rectangularConstructionConfiguration = new GridConfiguration(
             new Vector3d(1600, 0, 0),
             new Vector3d(1600 + GridExtent, 0, GridExtent),
-            scanCellSize: 8);
+            layout: new GridLayout(new GridDimensions(8)));
         _pointyConstructionConfiguration = CreateHexConfiguration(
             new Vector3d(1800, 0, 0),
             _pointyMetrics,
@@ -442,9 +442,9 @@ public class HexPrismTopologyBenchmarks
         return new GridConfiguration(
             boundsMin,
             boundsMax,
-            scanCellSize: 8,
             topologyKind: GridTopologyKind.HexPrism,
-            topologyMetrics: metrics);
+            topologyMetrics: metrics,
+            layout: new GridLayout(new GridDimensions(8)));
     }
 
     private static BenchmarkOccupant[] CreateOccupants(

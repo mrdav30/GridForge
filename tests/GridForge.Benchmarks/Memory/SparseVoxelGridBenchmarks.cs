@@ -29,13 +29,12 @@ public class SparseVoxelGridBenchmarks
     private readonly GridConfiguration _denseConfiguration = new(
         new Vector3d(0, 0, 0),
         new Vector3d(GridExtent, 0, GridExtent),
-        scanCellSize: 8);
+        layout: new GridLayout(new GridDimensions(8)));
 
     private readonly GridConfiguration _sparseConfiguration = new(
         new Vector3d(0, 0, 0),
         new Vector3d(GridExtent, 0, GridExtent),
-        scanCellSize: 8,
-        storageKind: GridStorageKind.Sparse);
+        layout: new GridLayout(storageKind: GridStorageKind.Sparse, scanCellDimensions: new GridDimensions(8)));
 
     private VoxelIndex[] _lowDensityVoxels;
     private VoxelIndex[] _mediumDensityVoxels;
@@ -401,12 +400,11 @@ public class SparseVoxelGridBenchmarks
         GridConfiguration denseConfiguration = new(
             new Vector3d(0, 0, 0),
             new Vector3d(31, 0, 31),
-            scanCellSize: 8);
+            layout: new GridLayout(new GridDimensions(8)));
         GridConfiguration sparseConfiguration = new(
             new Vector3d(31, 0, 0),
             new Vector3d(62, 0, 31),
-            scanCellSize: 8,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(storageKind: GridStorageKind.Sparse, scanCellDimensions: new GridDimensions(8)));
         VoxelIndex[] sparseBoundaryVoxels = CreateSparseEastNeighborBoundary();
 
         if (!_world.TryAddGrid(denseConfiguration, out ushort denseGridIndex))

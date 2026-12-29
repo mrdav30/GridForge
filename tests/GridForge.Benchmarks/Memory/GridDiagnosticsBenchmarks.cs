@@ -119,14 +119,13 @@ public class GridDiagnosticsBenchmarks
         _denseRectangularGrid = AddGrid(new GridConfiguration(
             new Vector3d(0, 0, 0),
             new Vector3d(RectangularExtent, 0, RectangularExtent),
-            scanCellSize: 8));
+            layout: new GridLayout(new GridDimensions(8))));
 
         _sparseRectangularGrid = AddGrid(
             new GridConfiguration(
                 new Vector3d(128, 0, 0),
                 new Vector3d(128 + RectangularExtent, 0, RectangularExtent),
-                scanCellSize: 8,
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(storageKind: GridStorageKind.Sparse, scanCellDimensions: new GridDimensions(8))),
             _sparseRectangularVoxels);
 
         _denseHexGrid = AddGrid(CreateHexConfiguration(
@@ -225,10 +224,9 @@ public class GridDiagnosticsBenchmarks
         return new GridConfiguration(
             boundsMin,
             boundsMax,
-            scanCellSize: 8,
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: _hexMetrics,
-            storageKind: storageKind);
+            layout: new GridLayout(storageKind: storageKind, scanCellDimensions: new GridDimensions(8)));
     }
 
     private static VoxelIndex[] CreateRectangularStridePattern(int stride)

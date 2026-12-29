@@ -2,25 +2,38 @@
 
 ## Unreleased — Grid configuration and binary saves
 
-Rebuild hosts and adapters together. Existing constructor calls still compile.
-`GridConfiguration` now holds an optional immutable `GridLayout` reference.
-Replace unmanaged constraints, raw copies and stack allocation of configurations
-or containing types. Include the layout when copying settings into host models.
-Omitting it retains the previous sparse block size equal to the scan size.
+**Breaking change.** Rebuild hosts and adapters together. Bounds and
+topology still describe geometry. `GridConfiguration.Layout` now owns
+storage and scans. A two-corner construction uses dense storage and
+8 × 8 × 8 scans.
 
-Both profiles read existing JSON. A missing layout stays omitted on save.
+| Previous setting or read | Replacement |
+| --- | --- |
+| `scanCellSize: 4` on a dense grid | `layout: new GridLayout(new GridDimensions(4))` |
+| `storageKind: GridStorageKind.Sparse` | `layout: new GridLayout(GridStorageKind.Sparse)` |
+| Sparse grid with scalar 4 for both maps | `layout: new GridLayout(new GridDimensions(4), GridStorageKind.Sparse, sparseBlockSize: 4)` |
+| `configuration.StorageKind` | `configuration.Layout.StorageKind` |
+| `grid.ScanCellSize` | `grid.ScanCellDimensions` with `X`, `Y` and `Z` |
 
-**Standard MemoryPack saves from earlier versions are incompatible** for
-`GridConfiguration`, `GridRegistrationDefinition` and containers holding them.
-Recreate these settings from your host inputs or export them as JSON with
-the previous build before upgrading. Keep configured voxel addresses separately.
+Choose both sizes explicitly to keep a previously coupled nondefault
+sparse layout. Omitting the block edge gives sparse grids an edge of 8,
+independent of scan counts. Use `new GridDimensions(8, 3, 8)` for
+[per-axis scans](site/guides/Scan-Cells-and-Query-Flow.md#choose-scan-dimensions).
+Nonpositive counts and maps with more than 2²⁹ possible keys fail
+normalization. `GetScanCellKey` returns −1 for addresses outside the
+grid, including those in the last clipped group.
 
-Advance the host save version so older bytes never reach the new reader.
-Registration schema version 1 does not identify the binary format. The new
-format uses numbered fields so readers can skip future additions.
+Copy the complete immutable layout when converting host models.
+Configurations contain a managed reference. Replace unmanaged constraints,
+raw copies and stack allocation of these values or containing types.
 
-Upgrade lockstep peers together before choosing a
-[different block size](site/guides/Sparse-Grid-Storage.md#choose-a-sparse-block-size).
+**Recreate previous JSON and Standard MemoryPack configurations and
+registrations from host inputs.** Retain configured voxel addresses
+separately. Advance your save version and upgrade all peers together.
+Registration schema version 1 does not identify the wire format. JSON
+requires a layout and normalization requires valid scan dimensions.
+The numbered binary format reserves retired field numbers. Skipping
+unknown additions cannot restore settings from the previous contract.
 
 ## Unreleased — Occupant scan order
 
@@ -643,7 +656,7 @@ using GridForge.Spatial;
 GridConfiguration sparseConfig = new GridConfiguration(
     boundsMin,
     boundsMax,
-    storageKind: GridStorageKind.Sparse);
+    layout: new GridLayout(GridStorageKind.Sparse));
 
 VoxelIndex[] configuredVoxels =
 {

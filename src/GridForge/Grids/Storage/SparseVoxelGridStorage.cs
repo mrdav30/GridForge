@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using FixedMathSharp;
+using GridForge.Configuration;
 using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using SwiftCollections;
@@ -33,20 +34,14 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
     private SwiftSparseMap<SparseVoxelBlock>? _blocks;
     private Voxel[]? _voxels;
     internal int BlockSize { get; private set; }
-    private int _blockWidth;
-    private int _blockHeight;
-    private int _blockLength;
-    private int _blockLayerSize;
+    private GridDimensions _blockCounts;
     private SwiftFixedBVH<Voxel>? _closestVoxelTree;
     private int[]? _closestQueryStack;
 
     public void Initialize(VoxelGrid grid, VoxelIndex[] configuredVoxels)
     {
-        BlockSize = grid.Configuration.Layout?.SparseBlockSize ?? grid.ScanCellSize;
-        _blockWidth = (grid.Width - 1) / BlockSize + 1;
-        _blockHeight = (grid.Height - 1) / BlockSize + 1;
-        _blockLength = (grid.Length - 1) / BlockSize + 1;
-        _blockLayerSize = _blockWidth * _blockHeight;
+        BlockSize = grid.Configuration.Layout.SparseBlockSize!.Value;
+        _blockCounts = grid.Dimensions.GroupedBy(new GridDimensions(BlockSize));
 
         ConfiguredVoxelCount = configuredVoxels.Length;
         if (ConfiguredVoxelCount == 0)
@@ -292,7 +287,7 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
             {
                 for (long blockZ = blockZMin; blockZ <= blockZMax; blockZ++)
                 {
-                    int blockKey = FlattenBlockKey(
+                    int blockKey = _blockCounts.GetKey(
                         (int)blockX,
                         (int)blockY,
                         (int)blockZ);
@@ -535,27 +530,8 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int GetBlockKey(int x, int y, int z)
-    {
-        int blockX = x / BlockSize;
-        int blockY = y / BlockSize;
-        int blockZ = z / BlockSize;
-
-        return FlattenBlockKey(blockX, blockY, blockZ);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int FlattenBlockKey(int blockX, int blockY, int blockZ)
-    {
-        if ((uint)blockX >= (uint)_blockWidth
-            || (uint)blockY >= (uint)_blockHeight
-            || (uint)blockZ >= (uint)_blockLength)
-        {
-            return -1;
-        }
-
-        return blockX + blockY * _blockWidth + blockZ * _blockLayerSize;
-    }
+    private int GetBlockKey(int x, int y, int z) =>
+        _blockCounts.GetKey(x / BlockSize, y / BlockSize, z / BlockSize);
 
     private void ReleaseBlocks(VoxelGrid grid, ref GridChangePublication publication)
     {
@@ -581,10 +557,7 @@ internal sealed class SparseVoxelGridStorage : IVoxelGridStorage
 
         _voxels = null;
         BlockSize = 0;
-        _blockWidth = 0;
-        _blockHeight = 0;
-        _blockLength = 0;
-        _blockLayerSize = 0;
+        _blockCounts = default;
     }
 
     private void ReleaseClosestVoxelTree()

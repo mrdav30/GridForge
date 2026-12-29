@@ -17,7 +17,7 @@ public sealed class GridWorldSelectionTests
     {
         using GridWorld world = new GridWorld();
         GridConfiguration row = new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 0));
-        GridConfiguration sparse = new GridConfiguration(row.BoundsMin, row.BoundsMax, storageKind: GridStorageKind.Sparse);
+        GridConfiguration sparse = new GridConfiguration(row.BoundsMin, row.BoundsMax, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(row, "base", int.MinValue), out ushort low));
         Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(sparse, "overlay", int.MaxValue), out ushort high));
         Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(row, "equal", int.MaxValue), out ushort tied));
@@ -98,7 +98,7 @@ public sealed class GridWorldSelectionTests
         Scan();
         Assert.Equal(planar ? 2 : 3, matches.Count);
         Vector3d far = new Vector3d(4, 0, 0);
-        GridConfiguration empty = new GridConfiguration(far, far, storageKind: GridStorageKind.Sparse);
+        GridConfiguration empty = new GridConfiguration(far, far, layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(world.TryRegisterGrid(new GridRegistrationDefinition(empty, "mask", 1), out ushort high));
         Scan();
         Assert.Equal(planar ? 1 : 2, matches.Count);

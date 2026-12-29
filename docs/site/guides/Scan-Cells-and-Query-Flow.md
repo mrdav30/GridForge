@@ -34,13 +34,50 @@ to inspect regions that might contain occupants at all.
 
 Scan cells solve that by grouping voxels into larger buckets:
 
-- `ScanCellSize` is measured in voxels
+- each axis counts local voxel addresses
 - one scan cell represents a region of neighboring topology-local voxels
 - occupants are indexed into the scan cell that contains their voxel
-- grids only track scan cells that are currently active
+- the active set tracks scan cells with occupants
 
 This lets many queries start with "which scan cells matter?" instead of "which
 voxels exist?"
+
+## Choose scan dimensions
+
+For a building with three voxel layers per floor, group eight addresses
+horizontally and three vertically. A group starting at local layer 0
+ends at layer 2. Layer 3 starts the next group.
+
+```csharp
+var building = new GridConfiguration(
+    Vector3d.Zero, new Vector3d(17, 6, 9),
+    layout: new GridLayout(new GridDimensions(8, 3, 8)));
+```
+
+These bounds give 18 × 7 × 10 unit voxels. The last group contains
+2 × 1 × 2 voxels. Unequal world-space voxel edges change the physical
+span of a group. Hex grids count axial Q, layer and axial R respectively.
+
+A default `GridLayout` uses dense storage and groups eight addresses
+per axis. Use `new GridDimensions(4)` for four on every axis. Choosing
+a different scan size leaves the [sparse block edge](Sparse-Grid-Storage.md#choose-a-sparse-block-size)
+unchanged. It defaults to eight for sparse grids.
+
+All three counts must be positive. Both storage kinds accept scan
+dimensions. Only sparse grids accept a block override. Each map can
+have up to 2²⁹ possible keys, including unmaterialized groups.
+
+Read `grid.Dimensions` for the full grid and `grid.ScanCellDimensions`
+for one group. Both expose `X`, `Y` and `Z` as local address counts.
+Use `grid.SnapToScanCell(position)` for an in-grid position or
+`grid.GetScanCellKey(position)` to return −1 outside the grid.
+A sparse hole can share a group with a physical voxel. Looking up a
+scan cell by voxel index requires a voxel there. Looking it up by
+position checks whether the group exists.
+
+Changing scan dimensions can change visit order. Configure the same
+dimensions on every lockstep peer. Physical voxel coverage and its work
+budget stay the same when the storage settings are unchanged.
 
 ## How The Overlay Is Built
 
@@ -286,7 +323,7 @@ therefore many occupants that are nearby in bucket terms but not truly in range.
 
 The scan architecture performs best when:
 
-- `ScanCellSize` is tuned to your occupancy patterns
+- scan dimensions fit your occupancy patterns
 - occupancy is sparse enough that active scan cells are meaningfully fewer than
   all scan cells
 - scans are common enough to benefit from the overlay
@@ -296,8 +333,7 @@ Tradeoffs to remember:
 - smaller scan cells improve locality but increase overlay count
 - larger scan cells reduce overlay count but increase per-query false positives
 
-This is why scan-cell size belongs in `GridConfiguration` instead of being
-hardcoded globally.
+Choose scan dimensions per grid through `GridConfiguration.Layout`.
 
 Exact ticket-based occupant lookup validates `Slot` plus `Generation` in O(1)
 and uses the owning grid's existing occupant monitor, shared with mutation and
@@ -331,7 +367,7 @@ No single type does all of it, and that separation is intentional.
 
 ## Common Mistakes
 
-- Treating `ScanCellSize` as world units instead of voxel count
+- Treating scan dimensions as world units
 - Forgetting that radius scans still apply an exact distance check after
   scan-cell enumeration
 - Assuming a scan cell corresponds to exactly one voxel

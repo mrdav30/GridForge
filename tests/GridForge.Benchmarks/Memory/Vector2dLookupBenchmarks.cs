@@ -130,7 +130,7 @@ public class Vector2dLookupBenchmarks
             {
                 Vector3d min = new Vector3d(tile % 8 * 100, layer * 100, tile / 8 * 100);
                 _areaConfigurations[layer * footprints + tile] = new GridConfiguration(
-                    min, min + new Vector3d(1, 0, 1), storageKind: GridStorageKind.Sparse);
+                    min, min + new Vector3d(1, 0, 1), layout: new GridLayout(GridStorageKind.Sparse));
             }
         }
         RegisterAreaGrids();

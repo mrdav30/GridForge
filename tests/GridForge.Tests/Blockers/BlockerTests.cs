@@ -400,7 +400,7 @@ public class BlockerTests : IDisposable
         GridConfiguration configuration = new(
             Vector3d.Zero,
             Vector3d.Zero,
-            storageKind: sparse ? GridStorageKind.Sparse : GridStorageKind.Dense);
+            layout: new GridLayout(storageKind: sparse ? GridStorageKind.Sparse : GridStorageKind.Dense));
 
         Assert.True(sparse
             ? _world.TryAddGrid(configuration, new[] { new VoxelIndex(0, 0, 0) }, out _)
@@ -1306,41 +1306,40 @@ public class BlockerTests : IDisposable
     }
 
     private static GridConfiguration CreateSparseConfig(Vector3d min, Vector3d max) =>
-        new(min, max, storageKind: GridStorageKind.Sparse);
+        new(min, max, layout: new GridLayout(GridStorageKind.Sparse));
 
     private static GridConfiguration CreateSparseHexConfig(
         GridTopologyMetrics metrics,
         VoxelIndex maxIndex,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize)
+        int scanCellSize = 8)
     {
         Vector3d boundsMax = HexCoordinateUtility.AxialToWorldOffset(maxIndex, metrics);
         return new GridConfiguration(
             Vector3d.Zero,
             boundsMax,
-            scanCellSize,
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: metrics,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(new GridDimensions(scanCellSize), GridStorageKind.Sparse, sparseBlockSize: scanCellSize));
     }
 
     private static GridConfiguration CreateHexConfiguration(
         GridTopologyMetrics metrics,
         VoxelIndex maxIndex,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize) =>
+        int scanCellSize = 8) =>
         CreateHexConfiguration(Vector3d.Zero, metrics, maxIndex, scanCellSize);
 
     private static GridConfiguration CreateHexConfiguration(
         Vector3d boundsMin,
         GridTopologyMetrics metrics,
         VoxelIndex maxIndex,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize)
+        int scanCellSize = 8)
     {
         Vector3d boundsMax = boundsMin + HexCoordinateUtility.AxialToWorldOffset(maxIndex, metrics);
         return new GridConfiguration(
             boundsMin,
             boundsMax,
-            scanCellSize,
             topologyKind: GridTopologyKind.HexPrism,
-            topologyMetrics: metrics);
+            topologyMetrics: metrics,
+            layout: new GridLayout(new GridDimensions(scanCellSize)));
     }
 }

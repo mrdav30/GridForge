@@ -22,8 +22,8 @@ public sealed class EffectiveTraceTests
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         Vector3d end = Vector3d.Right * 2;
         VoxelGrid floor = Register(world, new GridConfiguration(Vector3d.Zero, end), "floor", 0);
-        Register(world, new GridConfiguration(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse), "left", 1);
-        Register(world, new GridConfiguration(end, end, storageKind: GridStorageKind.Sparse), "right", 2);
+        Register(world, new GridConfiguration(Vector3d.Zero, Vector3d.Zero, layout: new GridLayout(GridStorageKind.Sparse)), "left", 1);
+        Register(world, new GridConfiguration(end, end, layout: new GridLayout(GridStorageKind.Sparse)), "right", 2);
 
         var cells = new SwiftList<Voxel>();
         GridTracer.GetCoveredVoxelsInto(world, Vector3d.Zero, end, cells, new GridTraceScratch());
@@ -38,7 +38,7 @@ public sealed class EffectiveTraceTests
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         Vector3d end = new Vector3d(2, 0, 2);
         VoxelGrid floor = Register(world, new GridConfiguration(Vector3d.Zero, end), "floor", 0);
-        Register(world, new GridConfiguration(end, end, storageKind: GridStorageKind.Sparse), "mask", 1);
+        Register(world, new GridConfiguration(end, end, layout: new GridLayout(GridStorageKind.Sparse)), "mask", 1);
 
         // The entire raw box is east of the floor. Outward snapping still samples
         // its last X column, where only the voxel at Z=2 is masked.
@@ -58,7 +58,7 @@ public sealed class EffectiveTraceTests
         Vector3d gap = new Vector3d(1, 0, 0);
         Vector3d farBank = new Vector3d(2, 0, 0);
         VoxelGrid banks = Register(world, new GridConfiguration(Vector3d.Zero, farBank,
-            storageKind: GridStorageKind.Sparse), "banks", 0,
+            layout: new GridLayout(GridStorageKind.Sparse)), "banks", 0,
             new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(2, 0, 0) });
         SwiftList<Voxel> cells = new SwiftList<Voxel>();
         GridTraceScratch scratch = new GridTraceScratch();
@@ -89,7 +89,7 @@ public sealed class EffectiveTraceTests
         {
             int i = reverse ? 2 - n : n;
             GridConfiguration config = new GridConfiguration(new Vector3d(-2 + i, 0, 0), new Vector3d(4 - i, 0, 0),
-                storageKind: i == 2 && hole ? GridStorageKind.Sparse : GridStorageKind.Dense);
+                layout: new GridLayout(storageKind: i == 2 && hole ? GridStorageKind.Sparse : GridStorageKind.Dense));
             layers[i] = Register(world, config, i.ToString(), i, new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(2, 0, 0) });
         }
 
@@ -130,11 +130,11 @@ public sealed class EffectiveTraceTests
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         VoxelGrid floor = Register(world, new GridConfiguration(Vector3d.Zero, new Vector3d(2, 0, 0),
-            storageKind: GridStorageKind.Sparse), "floor", -1, overlayPresent
+            layout: new GridLayout(GridStorageKind.Sparse)), "floor", -1, overlayPresent
                 ? new[] { new VoxelIndex(1, 0, 0) }
                 : new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(1, 0, 0) });
         VoxelGrid overlay = Register(world, new GridConfiguration(Vector3d.Zero, Vector3d.Zero,
-            storageKind: GridStorageKind.Sparse), "overlay", 1, overlayPresent
+            layout: new GridLayout(GridStorageKind.Sparse)), "overlay", 1, overlayPresent
                 ? new[] { new VoxelIndex(0, 0, 0) } : Array.Empty<VoxelIndex>());
         Vector3d point = new Vector3d((Fixed64)0.75m, Fixed64.Zero, Fixed64.Zero);
         SwiftList<Voxel> results = new SwiftList<Voxel>();
@@ -163,7 +163,7 @@ public sealed class EffectiveTraceTests
         Register(world, new GridConfiguration(origin, origin,
             topologyKind: hex ? GridTopologyKind.HexPrism : GridTopologyKind.RectangularPrism,
             topologyMetrics: hex ? GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One) : default,
-            storageKind: GridStorageKind.Sparse), "mask", 1);
+            layout: new GridLayout(GridStorageKind.Sparse)), "mask", 1);
         Assert.True(floor.TryGetVoxel(Vector3d.Zero, out Voxel existing));
         SwiftList<Voxel> output = new SwiftList<Voxel> { existing };
         GridTraceScratch scratch = new GridTraceScratch();
@@ -266,7 +266,7 @@ public sealed class EffectiveTraceTests
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         Vector3d start = new Vector3d(6, 0, 0);
         Register(world, new GridConfiguration(Vector3d.Zero, start), "floor", 0);
-        Register(world, new GridConfiguration(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse), "mask", 1);
+        Register(world, new GridConfiguration(Vector3d.Zero, Vector3d.Zero, layout: new GridLayout(GridStorageKind.Sparse)), "mask", 1);
         SwiftList<Voxel> results = new SwiftList<Voxel>();
         GridTracer.TraceLineInto(world, start, Vector3d.Zero, results, new GridTraceScratch(), (Fixed64)3);
         Assert.Equal(new Vector3d(3, 0, 0), Assert.Single(results).WorldPosition);
@@ -355,7 +355,7 @@ public sealed class EffectiveTraceTests
         Assert.True(floor.TryAddVoxelOccupant(bucket, moved));
         Register(world, new GridConfiguration(far, far,
             topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)2),
-            storageKind: GridStorageKind.Sparse), "coarse-hole", 1);
+            layout: new GridLayout(GridStorageKind.Sparse)), "coarse-hole", 1);
         SwiftList<TestOccupant> matches = new SwiftList<TestOccupant> { moved };
         Assert.Throws<NotSupportedException>(() =>
             GridScanManager.ScanRadiusInto(world, Vector3d.Zero, Fixed64.Zero, matches, new GridScanScratch()));

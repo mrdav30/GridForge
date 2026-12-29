@@ -772,7 +772,7 @@ public static partial class GridCellGeometry
         VoxelGrid targetGrid,
         GridContactQueryScratch scratch)
     {
-        if (targetGrid.Configuration.StorageKind == GridStorageKind.Sparse)
+        if (targetGrid.StorageKind == GridStorageKind.Sparse)
         {
             AllocatedVoxelCollector collector = new AllocatedVoxelCollector(scratch.CandidateVoxels);
             targetGrid.VisitVoxels(ref collector);

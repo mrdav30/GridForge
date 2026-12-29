@@ -11,7 +11,7 @@ internal static class BenchmarkScenarioFactory
         int tilesX,
         int tilesZ,
         int extent,
-        int scanCellSize = GridConfiguration.DefaultScanCellSize,
+        int scanCellSize = 8,
         bool overlapBoundaries = false,
         int originX = 0,
         int originZ = 0)
@@ -30,7 +30,7 @@ internal static class BenchmarkScenarioFactory
                 configurations[index++] = new GridConfiguration(
                     new Vector3d(minX, 0, minZ),
                     new Vector3d(minX + extent, 0, minZ + extent),
-                    scanCellSize);
+                    layout: new GridLayout(new GridDimensions(scanCellSize)));
             }
         }
 

@@ -26,7 +26,7 @@ public sealed class GridEffectiveBoundaryContactCursorTests
         Register(world, selectedSecond ? neighbor : selected, "first");
         Register(world, selectedSecond ? selected : neighbor, "second");
 
-        var hole = new GridConfiguration(new Vector3d(1, 0, 0), new Vector3d(1, 0, 0), storageKind: GridStorageKind.Sparse);
+        var hole = new GridConfiguration(new Vector3d(1, 0, 0), new Vector3d(1, 0, 0), layout: new GridLayout(GridStorageKind.Sparse));
         GridConfiguration narrow = Cell(1, GridTopologyMetrics.Rectangular(Fixed64.Half));
         if (narrowFirst)
             Register(world, narrow, "partial", partialPriority);
@@ -118,7 +118,7 @@ public sealed class GridEffectiveBoundaryContactCursorTests
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
         ushort lower = Register(world, Cell(0), "lower");
-        var cover = new GridConfiguration(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse);
+        var cover = new GridConfiguration(Vector3d.Zero, Vector3d.Zero, layout: new GridLayout(GridStorageKind.Sparse));
         ushort hole = Register(world, cover, "opaque-hole", 2);
         for (int i = 0; i < 24; i++)
             Register(world, Cell(10 + 4 * i), $"distant-{i}");
@@ -240,7 +240,7 @@ public sealed class GridEffectiveBoundaryContactCursorTests
     public void MissingEndpointDoesNotPublishAnEffectiveContact(bool missingSource)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
-        GridConfiguration missing = new GridConfiguration(Vector3d.Zero, Vector3d.Zero, storageKind: GridStorageKind.Sparse);
+        GridConfiguration missing = new GridConfiguration(Vector3d.Zero, Vector3d.Zero, layout: new GridLayout(GridStorageKind.Sparse));
         Register(world, missingSource ? missing : Cell(1), "first");
         Register(world, missingSource ? Cell(1) : missing, "second");
         var cursor = new GridEffectiveBoundaryContactCursor();

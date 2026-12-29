@@ -21,7 +21,7 @@ public class HexQuantizedLatticeTests
             new Vector3d(0, -1_500_000_000, 0), new Vector3d(0, 1_500_000_000, 0),
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: GridTopologyMetrics.Hex(Fixed64.One, new Fixed64(128), orientation),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
         Assert.False(configuration.TryNormalize(out NormalizedGridConfiguration descriptor));
         Assert.Equal(default, descriptor);
@@ -33,9 +33,10 @@ public class HexQuantizedLatticeTests
     public void VerticalAdmission_UsesExactLayerBelowAWideCellBoundary(HexOrientation orientation)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
-        GridConfiguration input = new(Vector3d.Zero, new Vector3d(0, 256, 0), scanCellSize: 1,
+        GridConfiguration input = new(Vector3d.Zero, new Vector3d(0, 256, 0),
             topologyKind: GridTopologyKind.HexPrism,
-            topologyMetrics: GridTopologyMetrics.Hex(Fixed64.One, new Fixed64(128), orientation));
+            topologyMetrics: GridTopologyMetrics.Hex(Fixed64.One, new Fixed64(128), orientation),
+            layout: new GridLayout(new GridDimensions(1)));
         Assert.True(world.TryAddGrid(input, out ushort slot));
         VoxelGrid grid = world.ActiveGrids[slot];
         Vector3d point = new(Fixed64.Zero, new Fixed64(128) - Fixed64.MinIncrement, Fixed64.Zero);
@@ -60,7 +61,7 @@ public class HexQuantizedLatticeTests
         GridConfiguration configuration = new GridConfiguration(min, max,
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: GridTopologyMetrics.Hex(Fixed64.One, edge, orientation),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
 
         Assert.True(configuration.TryNormalize(out NormalizedGridConfiguration descriptor));
         Assert.Equal(center - edge, descriptor.Configuration.BoundsMin.Y);
@@ -90,7 +91,8 @@ public class HexQuantizedLatticeTests
                     GridTopologyMetrics metrics = GridTopologyMetrics.Hex(Fixed64.FromRaw(radiusRaw), Fixed64.One, orientation);
                     Vector3d max = min + new Vector3d(Fixed64.FromRaw(xRaw), Fixed64.Zero, Fixed64.FromRaw(zRaw));
                     GridConfiguration input = new GridConfiguration(min, max, topologyKind: GridTopologyKind.HexPrism,
-                        topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+                        topologyMetrics: metrics,
+                        layout: new GridLayout(GridStorageKind.Sparse));
                     Assert.True(input.TryNormalize(out NormalizedGridConfiguration first));
                     Assert.True(first.Configuration.BoundsMax.X >= max.X);
                     Assert.True(first.Configuration.BoundsMax.Z >= max.Z);
@@ -108,13 +110,15 @@ public class HexQuantizedLatticeTests
         GridTopologyMetrics metrics = GridTopologyMetrics.Hex(Fixed64.FromRaw(6), Fixed64.One, orientation);
         GridConfiguration largest = new GridConfiguration(Vector3d.Zero,
             HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(int.MaxValue - 1, 0, 0), metrics),
-            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(largest.TryNormalize(out NormalizedGridConfiguration descriptor));
         Assert.Equal(int.MaxValue, descriptor.Width);
         Assert.Equal(int.MaxValue, descriptor.AddressCount);
         GridConfiguration oversized = new GridConfiguration(Vector3d.Zero,
             HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(int.MaxValue, 0, 0), metrics),
-            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.False(oversized.TryNormalize(out _));
     }
 
@@ -132,7 +136,8 @@ public class HexQuantizedLatticeTests
                     GridTopologyMetrics metrics = GridTopologyMetrics.Hex(Fixed64.FromRaw(radiusRaw), Fixed64.One, orientation);
                     Vector3d max = min + HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(q, 0, r), metrics);
                     GridConfiguration input = new GridConfiguration(min, max, topologyKind: GridTopologyKind.HexPrism,
-                        topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+                        topologyMetrics: metrics,
+                        layout: new GridLayout(GridStorageKind.Sparse));
                     Assert.True(input.TryNormalize(out NormalizedGridConfiguration first));
                     Assert.Equal(max, first.Configuration.BoundsMax);
                     Assert.Equal(q + 1, first.Width);
@@ -156,8 +161,9 @@ public class HexQuantizedLatticeTests
         GridTopologyMetrics metrics = GridTopologyMetrics.Hex(Fixed64.FromRaw(radiusRaw), Fixed64.One, orientation);
         Vector3d min = new Vector3d(-1000, 0, 1000);
         Vector3d max = min + HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(120, 0, 120), metrics);
-        GridConfiguration configuration = new GridConfiguration(min, max, scanCellSize: 4,
-            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics);
+        GridConfiguration configuration = new GridConfiguration(min, max,
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(new GridDimensions(4)));
         Assert.True(world.TryAddGrid(configuration, out ushort gridIndex));
         VoxelGrid grid = world.ActiveGrids[gridIndex];
         VoxelIndex expected = new VoxelIndex(101, 0, 99);
@@ -166,7 +172,7 @@ public class HexQuantizedLatticeTests
         Assert.True(grid.TryGetVoxelIndex(center, out VoxelIndex actual));
         Assert.Equal(expected, actual);
         Assert.Equal(expected, grid.Topology.GetClosestVoxelIndex(grid.BoundsMin, grid.Width, grid.Height, grid.Length, center));
-        Assert.Equal((25, 0, 24), grid.Topology.SnapToScanCell(grid.BoundsMin, center, 4));
+        Assert.Equal((25, 0, 24), grid.SnapToScanCell(center));
         Assert.Equal(center, grid.FloorToGrid(center));
         Assert.Equal(center, grid.CeilToGrid(center));
         Assert.True(TopologyVoxelRangeUtility.TryGetCandidateRange(grid, center, center, out VoxelIndex lower, out VoxelIndex upper));
@@ -190,7 +196,8 @@ public class HexQuantizedLatticeTests
         GridTopologyMetrics metrics = GridTopologyMetrics.Hex(Fixed64.FromRaw(radiusRaw), Fixed64.One, orientation);
         Vector3d max = HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(120, 0, 120), metrics);
         GridConfiguration configuration = new GridConfiguration(Vector3d.Zero, max,
-            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelIndex index = new VoxelIndex(100, 0, 100);
         Assert.True(world.TryAddGrid(configuration, new[] { index }, out ushort gridIndex));
         VoxelGrid grid = world.ActiveGrids[gridIndex];

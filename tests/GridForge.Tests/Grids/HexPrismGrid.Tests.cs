@@ -53,9 +53,9 @@ public class HexPrismGridTests
         Assert.True(paddedMin.Z < unpaddedMin.Z);
         Assert.True(paddedMax.X > unpaddedMax.X);
         Assert.True(paddedMax.Z > unpaddedMax.Z);
-        Assert.Equal(1, dimensions.Width);
-        Assert.Equal(1, dimensions.Height);
-        Assert.Equal(1, dimensions.Length);
+        Assert.Equal(1, dimensions.X);
+        Assert.Equal(1, dimensions.Y);
+        Assert.Equal(1, dimensions.Z);
     }
 
     [Theory]
@@ -314,7 +314,7 @@ public class HexPrismGridTests
             firstMax,
             topologyKind: GridTopologyKind.HexPrism,
             topologyMetrics: metrics,
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Vector3d secondMin = HexCoordinateUtility.AxialToWorldOffset(
             new VoxelIndex(1_001, 0, 0),
             metrics);
@@ -523,9 +523,9 @@ public class HexPrismGridTests
         GridConfiguration configuration = new(
             Vector3d.Zero,
             HexCoordinateUtility.AxialToWorldOffset(maxIndex, metrics),
-            scanCellSize: 2,
             topologyKind: GridTopologyKind.HexPrism,
-            topologyMetrics: metrics);
+            topologyMetrics: metrics,
+            layout: new GridLayout(new GridDimensions(2)));
 
         Assert.True(world.TryAddGrid(configuration, out ushort gridIndex));
 
@@ -543,9 +543,9 @@ public class HexPrismGridTests
 
         Assert.Equal(Vector3d.FromDouble(-0.5, -1, -0.5), paddedMin);
         Assert.True(paddedMax.X > oneOneOffset.X);
-        Assert.Equal(1, clampedDimensions.Width);
-        Assert.Equal(1, clampedDimensions.Height);
-        Assert.Equal(1, clampedDimensions.Length);
+        Assert.Equal(1, clampedDimensions.X);
+        Assert.Equal(1, clampedDimensions.Y);
+        Assert.Equal(1, clampedDimensions.Z);
         Assert.Equal((1, 1, 1), grid.SnapToScanCell(center));
         Assert.Equal(center, grid.CeilToGrid(center));
 

@@ -299,7 +299,7 @@ public sealed class GridCoveredAddressCursorTests
         var configuration = new GridConfiguration(
             Vector3d.Zero,
             new Vector3d(2, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         VoxelGrid grid = GridWorldTestFactory.AddGrid(world, configuration);
         var cursor = new GridCoveredAddressCursor(generationCapacity: 1);
         var output = new GridCoveredAddress[3];

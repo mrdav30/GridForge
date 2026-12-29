@@ -46,7 +46,7 @@ public sealed class ClosestQueryTests : IDisposable
         GridConfiguration configuration = new(
             Vector3d.Zero,
             new Vector3d(8, 0, 8),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             configuration,
             new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(8, 0, 8) },
@@ -66,7 +66,7 @@ public sealed class ClosestQueryTests : IDisposable
         GridConfiguration configuration = new(
             Vector3d.Zero,
             new Vector3d(8, 0, 8),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             configuration,
             new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(8, 0, 8) },
@@ -95,7 +95,7 @@ public sealed class ClosestQueryTests : IDisposable
         GridConfiguration configuration = new(
             Vector3d.Zero,
             new Vector3d(8, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             configuration,
             new[] { new VoxelIndex(8, 0, 0), new VoxelIndex(0, 0, 0) },
@@ -115,7 +115,7 @@ public sealed class ClosestQueryTests : IDisposable
         GridConfiguration configuration = new(
             Vector3d.Zero,
             new Vector3d(4, 0, 4),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(configuration, Array.Empty<VoxelIndex>(), out ushort gridIndex));
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
 
@@ -202,7 +202,7 @@ public sealed class ClosestQueryTests : IDisposable
         GridConfiguration largeSparseConfiguration = new(
             Vector3d.Zero,
             new Vector3d(100, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             largeSparseConfiguration,
             new[] { new VoxelIndex(100, 0, 0) },
@@ -212,7 +212,7 @@ public sealed class ClosestQueryTests : IDisposable
         GridConfiguration smallerSparseConfiguration = new(
             new Vector3d(10, 0, 0),
             new Vector3d(12, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             smallerSparseConfiguration,
             new[] { new VoxelIndex(0, 0, 0) },
@@ -234,7 +234,7 @@ public sealed class ClosestQueryTests : IDisposable
         GridConfiguration lowerIndexConfiguration = new(
             new Vector3d(0, 0, 0),
             new Vector3d(1, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             lowerIndexConfiguration,
             new[] { new VoxelIndex(0, 0, 0) },
@@ -243,7 +243,7 @@ public sealed class ClosestQueryTests : IDisposable
         GridConfiguration closerBoundsConfiguration = new(
             new Vector3d(1, 0, 0),
             new Vector3d(3, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             closerBoundsConfiguration,
             new[] { new VoxelIndex(2, 0, 0) },
@@ -267,13 +267,13 @@ public sealed class ClosestQueryTests : IDisposable
         GridConfiguration emptySparseConfiguration = new(
             Vector3d.Zero,
             new Vector3d(2, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(emptySparseConfiguration, out ushort emptyGridIndex));
 
         GridConfiguration configuredSparseConfiguration = new(
             new Vector3d(4, 0, 0),
             new Vector3d(4, 0, 0),
-            storageKind: GridStorageKind.Sparse);
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(_world.TryAddGrid(
             configuredSparseConfiguration,
             new[] { new VoxelIndex(0, 0, 0) },
@@ -282,7 +282,7 @@ public sealed class ClosestQueryTests : IDisposable
             new GridConfiguration(
                 new Vector3d(100, 0, 0),
                 new Vector3d(100, 0, 0),
-                storageKind: GridStorageKind.Sparse),
+                layout: new GridLayout(GridStorageKind.Sparse)),
             new[] { new VoxelIndex(0, 0, 0) },
             out _));
 

@@ -72,7 +72,8 @@ public class HexWalkerWorldTests
         Assert.True(lattice.TryGetCellPrism(new VoxelIndex(q, 0, r), out GridCellPrism first));
         Assert.True(lattice.TryGetCellPrism(new VoxelIndex(q + width - 1, 0, r + length - 1), out GridCellPrism last));
         GridConfiguration config = new GridConfiguration(first.Center, last.Center,
-            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics, storageKind: GridStorageKind.Sparse);
+            topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics,
+            layout: new GridLayout(GridStorageKind.Sparse));
         Assert.True(config.TryNormalize(out NormalizedGridConfiguration region));
         Assert.Equal((width, 1, length), (region.Width, region.Height, region.Length));
         return region;

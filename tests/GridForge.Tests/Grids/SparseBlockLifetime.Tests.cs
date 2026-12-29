@@ -14,7 +14,8 @@ public class SparseBlockLifetimeTests
     private static VoxelGrid RegisterColumn(GridWorld world, params VoxelIndex[] indices)
     {
         GridConfiguration config = new(Vector3d.Zero, new Vector3d(0, 16, 0),
-            scanCellSize: 3, storageKind: GridStorageKind.Sparse, layout: new GridLayout(sparseBlockSize: 16));
+            layout: new GridLayout(storageKind: GridStorageKind.Sparse, sparseBlockSize: 16,
+                scanCellDimensions: new GridDimensions(8, 3, 8)));
         Assert.True(world.TryAddGrid(config, indices, out ushort slot));
         return world.ActiveGrids[slot];
     }

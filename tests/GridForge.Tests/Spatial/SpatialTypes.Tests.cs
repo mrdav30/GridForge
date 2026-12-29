@@ -86,16 +86,15 @@ public class SpatialTypesTests
     }
 
     [Fact]
-    public void GridConfiguration_ShouldNormalizeOrderingAndFallbackToDefaultScanCellSize_WhenInputsAreInvalid()
+    public void GridConfiguration_OrdersBoundsAndUsesDefaultLayout()
     {
         GridConfiguration configuration = new(
             new Vector3d(5, 5, 5),
-            new Vector3d(1, 1, 1),
-            scanCellSize: 0);
+            new Vector3d(1, 1, 1));
 
         Assert.Equal(new Vector3d(1, 1, 1), configuration.BoundsMin);
         Assert.Equal(new Vector3d(5, 5, 5), configuration.BoundsMax);
-        Assert.Equal(GridConfiguration.DefaultScanCellSize, configuration.ScanCellSize);
+        Assert.Equal(GridLayout.Default, configuration.Layout);
         Assert.Equal(new Vector3d(3, 3, 3), configuration.GridCenter);
         Assert.Equal(configuration.ToBoundsKey(), new BoundsKey(configuration.BoundsMin, configuration.BoundsMax));
         Assert.Equal(GridTopologyKind.RectangularPrism, configuration.TopologyKind);
@@ -129,11 +128,11 @@ public class SpatialTypesTests
         GridConfiguration defaultRectangular = new(
             new Vector3d(0, 0, 0),
             new Vector3d(4, 0, 4),
-            scanCellSize: 2);
+            layout: new GridLayout(new GridDimensions(2)));
         GridConfiguration differentScanSize = new(
             new Vector3d(0, 0, 0),
             new Vector3d(4, 0, 4),
-            scanCellSize: 16);
+            layout: new GridLayout(new GridDimensions(16)));
         GridConfiguration halfCellRectangular = new(
             new Vector3d(0, 0, 0),
             new Vector3d(4, 0, 4),
@@ -324,7 +323,7 @@ public class SpatialTypesTests
             {
               "BoundsMin": {{boundsMinJson}},
               "BoundsMax": {{boundsMaxJson}},
-              "ScanCellSize": 0
+              "Layout": {{JsonSerializer.Serialize(GridLayout.Default)}}
             }
             """;
 
@@ -332,7 +331,7 @@ public class SpatialTypesTests
 
         Assert.Equal(new Vector3d(1, 1, 1), configuration.BoundsMin);
         Assert.Equal(new Vector3d(5, 5, 5), configuration.BoundsMax);
-        Assert.Equal(GridConfiguration.DefaultScanCellSize, configuration.ScanCellSize);
+        Assert.Equal(GridLayout.Default, configuration.Layout);
     }
 
     [Fact]
@@ -341,7 +340,7 @@ public class SpatialTypesTests
         GridConfiguration configuration = new(
             new Vector3d(-2, 0, -1),
             new Vector3d(2, 0, 1),
-            scanCellSize: 4);
+            layout: new GridLayout(new GridDimensions(4)));
         WorldVoxelIndex voxelIndex = new(13, 7, 42, new VoxelIndex(1, 2, 3));
         using GridWorld world = new();
         ObstacleToken obstacleToken = world.AllocateObstacleToken();

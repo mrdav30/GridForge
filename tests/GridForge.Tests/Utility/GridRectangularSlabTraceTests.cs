@@ -566,7 +566,7 @@ public sealed class GridRectangularSlabTraceTests : IDisposable
         GridConfiguration configuration = new GridConfiguration(
             new Vector3d(-6, -8, -12), new Vector3d(2, -8, 12),
             topologyMetrics: GridTopologyMetrics.Rectangular(Fixed64.Two, new Fixed64(4), new Fixed64(6)),
-            storageKind: sparse ? GridStorageKind.Sparse : GridStorageKind.Dense);
+            layout: new GridLayout(storageKind: sparse ? GridStorageKind.Sparse : GridStorageKind.Dense));
         VoxelIndex[] physical = { new VoxelIndex(1, 0, 1), new VoxelIndex(2, 0, 2), new VoxelIndex(3, 0, 3) };
         Assert.True(_world.TryAddGrid(configuration, sparse ? physical : null, out ushort gridIndex));
         VoxelGrid grid = _world.ActiveGrids[gridIndex];
@@ -641,7 +641,7 @@ public sealed class GridRectangularSlabTraceTests : IDisposable
     private VoxelGrid AddGrid(bool sparse = false)
     {
         GridConfiguration config = new GridConfiguration(Vector3d.Zero, new Vector3d(4, 0, 4),
-            storageKind: sparse ? GridStorageKind.Sparse : GridStorageKind.Dense);
+            layout: new GridLayout(storageKind: sparse ? GridStorageKind.Sparse : GridStorageKind.Dense));
         Assert.True(_world.TryAddGrid(config,
             sparse ? new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(4, 0, 4) } : null, out ushort index));
         return _world.ActiveGrids[index];
