@@ -244,6 +244,13 @@ apply their own semantic or materialization rules. Any world or grid generation
 mismatch makes the entire run `Stale`; the cursor retains only value state and
 supports allocation-free reuse after its fixed capacity is constructed.
 
+If your run declares just one generation, keep that identity once and pass
+a `Span<VoxelIndex>` to `GridWorld.AdvanceCoveredVoxelIndices(...)`. It follows
+the same order, budgets and stale-run rules as full addresses. You can switch
+destinations between calls, even after a probe with no output space. For two
+or more declared generations, use full addresses so each index identifies
+its grid, even when a filter may leave only one match.
+
 ## Related guides
 
 - [Architecture Overview](Architecture-Overview.md) for owners and mutation

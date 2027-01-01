@@ -99,17 +99,58 @@ public sealed partial class GridWorld
         out int outputCount)
     {
         ChronicleGuard.ThrowIfNull(cursor, nameof(cursor));
+        return AdvanceCoverage(cursor, generationInputs, results, default,
+            lookupProbeLimit, addressProbeLimit, outputLimit,
+            out lookupProbesConsumed, out addressProbesConsumed, out generationInputsConsumed, out outputCount);
+    }
+
+    /// <summary>
+    /// Advances a covered-address run for at most one generation, writing only topology-local indices.
+    /// </summary>
+    /// <inheritdoc cref="AdvanceCoveredAddresses"/>
+    /// <exception cref="ArgumentException">The run declared more than one generation, even if filtered.</exception>
+    public GridCoveredAddressCursorStatus AdvanceCoveredVoxelIndices(
+        GridCoveredAddressCursor cursor,
+        ReadOnlySpan<GridCoveredAddressGeneration> generationInputs,
+        Span<VoxelIndex> results,
+        int lookupProbeLimit,
+        int addressProbeLimit,
+        int outputLimit,
+        out int lookupProbesConsumed,
+        out int addressProbesConsumed,
+        out int generationInputsConsumed,
+        out int outputCount)
+    {
+        ChronicleGuard.ThrowIfNull(cursor, nameof(cursor));
+        if (cursor.ExpectedGenerationCount > 1)
+            throw new ArgumentException("Index-only output requires at most one declared generation.", nameof(cursor));
+
+        return AdvanceCoverage(cursor, generationInputs, default, results,
+            lookupProbeLimit, addressProbeLimit, outputLimit,
+            out lookupProbesConsumed, out addressProbesConsumed, out generationInputsConsumed, out outputCount);
+    }
+
+    private GridCoveredAddressCursorStatus AdvanceCoverage(
+        GridCoveredAddressCursor cursor,
+        ReadOnlySpan<GridCoveredAddressGeneration> generationInputs,
+        Span<GridCoveredAddress> results,
+        Span<VoxelIndex> indices,
+        int lookupProbeLimit,
+        int addressProbeLimit,
+        int outputLimit,
+        out int lookupProbesConsumed,
+        out int addressProbesConsumed,
+        out int generationInputsConsumed,
+        out int outputCount)
+    {
         ChronicleGuard.ThrowIfNegative(lookupProbeLimit, nameof(lookupProbeLimit));
         ChronicleGuard.ThrowIfNegative(addressProbeLimit, nameof(addressProbeLimit));
         ChronicleGuard.ThrowIfNegative(outputLimit, nameof(outputLimit));
-        if (outputLimit > results.Length)
+        // Each entry point supplies exactly one destination.
+        if (outputLimit > Math.Max(results.Length, indices.Length))
             throw new ArgumentOutOfRangeException(nameof(outputLimit));
 
         ThrowIfNavigationMaintenanceUnavailable();
-        lookupProbesConsumed = 0;
-        addressProbesConsumed = 0;
-        generationInputsConsumed = 0;
-        outputCount = 0;
         EnterNavigationMaintenanceSnapshot();
         try
         {
@@ -117,6 +158,7 @@ public sealed partial class GridWorld
                 cursor,
                 generationInputs,
                 results,
+                indices,
                 lookupProbeLimit,
                 addressProbeLimit,
                 outputLimit,
@@ -174,6 +216,7 @@ public sealed partial class GridWorld
         GridCoveredAddressCursor cursor,
         ReadOnlySpan<GridCoveredAddressGeneration> generationInputs,
         Span<GridCoveredAddress> results,
+        Span<VoxelIndex> indices,
         int lookupProbeLimit,
         int addressProbeLimit,
         int outputLimit,
@@ -220,50 +263,80 @@ public sealed partial class GridWorld
         if (cursor.BoundGenerationCount < cursor.ExpectedGenerationCount)
             return GridCoveredAddressCursorStatus.More;
 
+        return WriteCoveredAddresses(cursor, results, indices, addressProbeLimit, outputLimit,
+            ref addressProbesConsumed, ref outputCount);
+    }
+
+    private GridCoveredAddressCursorStatus WriteCoveredAddresses(
+        GridCoveredAddressCursor cursor,
+        Span<GridCoveredAddress> results,
+        Span<VoxelIndex> indices,
+        int addressProbeLimit,
+        int outputLimit,
+        ref int addressProbesConsumed,
+        ref int outputCount)
+    {
         while (cursor.HasPendingOutput || cursor.GenerationOrdinal < cursor.RangeGenerationCount)
         {
             if (cursor.HasPendingOutput)
             {
-                if (outputCount == outputLimit)
+                if (outputLimit == 0)
                     return GridCoveredAddressCursorStatus.More;
 
-                results[outputCount++] = cursor.PendingOutput;
+                if (indices.IsEmpty)
+                    results[outputCount] = cursor.PendingOutput;
+                else
+                    indices[outputCount] = cursor.PendingOutput.VoxelIndex;
                 cursor.PendingOutput = default;
                 cursor.HasPendingOutput = false;
-                if (cursor.OutputOrdinal != ulong.MaxValue)
-                    cursor.OutputOrdinal++;
-                if (outputCount == outputLimit && cursor.GenerationOrdinal < cursor.RangeGenerationCount)
+            }
+            else
+            {
+                if (!cursor.HasCurrentAddress)
+                {
+                    cursor.CurrentAddress = cursor.Generations[cursor.GenerationOrdinal].Minimum;
+                    cursor.HasCurrentAddress = true;
+                }
+
+                if (addressProbesConsumed == addressProbeLimit)
                     return GridCoveredAddressCursorStatus.More;
 
-                continue;
+                GridCoveredAddressCursor.BoundGeneration current =
+                    cursor.Generations[cursor.GenerationOrdinal];
+                VoxelIndex address = cursor.CurrentAddress;
+                cursor.HasCurrentAddress = AdvanceCoveredAddress(
+                    ref cursor.CurrentAddress,
+                    current.Minimum,
+                    current.Maximum);
+                if (!cursor.HasCurrentAddress)
+                    cursor.GenerationOrdinal++;
+
+                ConsumeAddressProbe(cursor, ref addressProbesConsumed);
+                if (!IsCoveredAddress(cursor, current.Generation, address))
+                    continue;
+
+                // A probe-only call can stop on a hit. Preserve its identity so either
+                // destination can drain it later without spending another probe.
+                if (outputLimit == 0)
+                {
+                    cursor.PendingOutput = new GridCoveredAddress(current.Generation, address);
+                    cursor.HasPendingOutput = true;
+                    return GridCoveredAddressCursorStatus.More;
+                }
+
+                if (indices.IsEmpty)
+                    results[outputCount] = new GridCoveredAddress(current.Generation, address);
+                else
+                    indices[outputCount] = address;
             }
 
-            if (!cursor.HasCurrentAddress)
-            {
-                cursor.CurrentAddress = cursor.Generations[cursor.GenerationOrdinal].Minimum;
-                cursor.HasCurrentAddress = true;
-            }
-
-            if (addressProbesConsumed == addressProbeLimit)
+            outputCount++;
+            if (cursor.OutputOrdinal != ulong.MaxValue)
+                cursor.OutputOrdinal++;
+            if (outputCount == outputLimit && cursor.GenerationOrdinal < cursor.RangeGenerationCount)
                 return GridCoveredAddressCursorStatus.More;
-
-            GridCoveredAddressCursor.BoundGeneration current =
-                cursor.Generations[cursor.GenerationOrdinal];
-            VoxelIndex address = cursor.CurrentAddress;
-            cursor.HasCurrentAddress = AdvanceCoveredAddress(
-                ref cursor.CurrentAddress,
-                current.Minimum,
-                current.Maximum);
-            if (!cursor.HasCurrentAddress)
-                cursor.GenerationOrdinal++;
-
-            ConsumeAddressProbe(cursor, ref addressProbesConsumed);
-            if (IsCoveredAddress(cursor, current.Generation, address))
-            {
-                cursor.PendingOutput = new GridCoveredAddress(current.Generation, address);
-                cursor.HasPendingOutput = true;
-            }
         }
+
         cursor.CurrentStatus = GridCoveredAddressCursorStatus.Complete;
         return cursor.CurrentStatus;
     }

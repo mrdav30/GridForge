@@ -293,6 +293,76 @@ public sealed class GridCoveredAddressCursorTests
     }
 
     [Fact]
+    public void IndexOutput_ShouldResumeAcrossDestinationsWithoutReprobingSparseHits()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        var end = new Vector3d(2, 0, 0);
+        VoxelGrid grid = GridWorldTestFactory.AddGrid(world, new GridConfiguration(
+            Vector3d.Zero, end, layout: new GridLayout(GridStorageKind.Sparse)));
+        var cursor = new GridCoveredAddressCursor(generationCapacity: 2);
+        var generation = new[] { CreateGeneration(grid) };
+        var sentinel = new VoxelIndex(9, 9, 9);
+        var indices = new[] { sentinel, sentinel, sentinel };
+        Assert.True(world.TryBeginCoveredAddresses(cursor, Vector3d.Zero, end, 1));
+
+        // The full-address call stops on the first hit without emitting it.
+        Assert.Equal(GridCoveredAddressCursorStatus.More, world.AdvanceCoveredAddresses(
+            cursor, generation, default, 1, 3, 0, out _, out int probes, out _, out _));
+        Assert.Equal(1, probes);
+        Assert.Equal(GridCoveredAddressCursorStatus.More, world.AdvanceCoveredVoxelIndices(
+            cursor, default, indices, 0, 3, 0, out _, out probes, out _, out _));
+        Assert.Equal(0, probes);
+        Assert.Equal(GridCoveredAddressCursorStatus.More, world.AdvanceCoveredVoxelIndices(
+            cursor, default, indices, 0, 1, 2, out _, out probes, out _, out int written));
+        Assert.Equal(1, probes);
+        Assert.Equal(2, written);
+        Assert.Equal(new[] { new VoxelIndex(0, 0, 0), new VoxelIndex(1, 0, 0), sentinel }, indices);
+
+        // Reverse the handoff on the very last probe. The full generation must survive.
+        Assert.Equal(GridCoveredAddressCursorStatus.More, world.AdvanceCoveredVoxelIndices(
+            cursor, default, default, 0, 1, 0, out _, out probes, out _, out written));
+        Assert.Equal(1, probes);
+        Assert.Equal(0, written);
+        var result = new GridCoveredAddress[1];
+        Assert.Equal(GridCoveredAddressCursorStatus.Complete, world.AdvanceCoveredAddresses(
+            cursor, default, result, 0, 0, 1, out _, out probes, out _, out written));
+        Assert.Equal(0, probes);
+        Assert.Equal(1, written);
+        Assert.Equal(generation[0].GridSpawnToken, result[0].GridSpawnToken);
+        Assert.Equal(new VoxelIndex(2, 0, 0), result[0].VoxelIndex);
+        Assert.Equal(3UL, cursor.OutputOrdinal);
+        Assert.Equal(3UL, cursor.AddressProbeOrdinal);
+    }
+
+    [Fact]
+    public void IndexOutput_ShouldRejectAmbiguousGenerationsAndDiscardStaleRuns()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        var end = new Vector3d(1, 0, 0);
+        VoxelGrid grid = GridWorldTestFactory.AddGrid(world, Vector3d.Zero, end);
+        var cursor = new GridCoveredAddressCursor(generationCapacity: 2);
+        var generation = new[] { CreateGeneration(grid) };
+        var indices = new VoxelIndex[1];
+        Assert.True(world.TryBeginCoveredAddresses(cursor, Vector3d.Zero, end, 2, generation[0].ConfigurationKey));
+        Assert.Throws<ArgumentException>(() => world.AdvanceCoveredVoxelIndices(
+            cursor, generation, default, 1, 2, 0, out _, out _, out _, out _));
+        Assert.Equal(0UL, cursor.LookupProbeOrdinal);
+
+        Assert.True(world.TryBeginCoveredAddresses(cursor, Vector3d.Zero, end, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => world.AdvanceCoveredVoxelIndices(
+            cursor, generation, indices, 1, 2, 2, out _, out _, out _, out _));
+        Assert.Equal(GridCoveredAddressCursorStatus.More, world.AdvanceCoveredVoxelIndices(
+            cursor, generation, indices, 1, 2, 1, out int lookups, out int probes, out int consumed, out int written));
+        Assert.Equal((1, 1, 1, 1), (lookups, probes, consumed, written));
+
+        GridWorldTestFactory.AddGrid(world, new Vector3d(5, 0, 0), new Vector3d(6, 0, 0));
+        Assert.Equal(GridCoveredAddressCursorStatus.Stale, world.AdvanceCoveredVoxelIndices(
+            cursor, default, indices, 0, 1, 1, out _, out probes, out _, out written));
+        Assert.Equal((0, 0), (probes, written));
+        Assert.Equal(default, cursor.RunStamp);
+    }
+
+    [Fact]
     public void Advance_ShouldYieldSparseTopologyAddressesWithoutPhysicalVoxels()
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();
