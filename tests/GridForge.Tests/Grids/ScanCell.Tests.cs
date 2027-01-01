@@ -1088,6 +1088,9 @@ public class ScanCellTests : IDisposable
         SwiftList<IVoxelOccupant> untypedResults = new SwiftList<IVoxelOccupant>();
         SwiftList<TestOccupant> typedResults = new SwiftList<TestOccupant>();
 
+        var hits = new SwiftList<OccupantHit<IVoxelOccupant>>();
+        scanCell.AddResidentHits(hits, Vector3d.Zero, Fixed64.One, 0, null, null);
+        Assert.Empty(hits);
         scanCell.AddTypedOccupantsWithinRadius2dTo(
             untypedResults,
             Vector3d.Zero,

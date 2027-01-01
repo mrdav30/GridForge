@@ -16,6 +16,64 @@ public class GridScanManagerVoxelOccupantTests
     [Theory]
     [InlineData(GridStorageKind.Dense)]
     [InlineData(GridStorageKind.Sparse)]
+    public void ResidentHitsKeepRegistrationIdentityAcrossBucketHolesAndReplacement(GridStorageKind storageKind)
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        VoxelGrid grid = CreateSharedScanCell(world, storageKind, out Voxel target, out Voxel upper, out Voxel other);
+        TestOccupant hole = new TestOccupant(Vector3d.Zero);
+        TestOccupant body = new TestOccupant(Vector3d.Right);
+        TestOccupant above = new TestOccupant(Vector3d.Up + Vector3d.Right);
+        Assert.True(grid.TryAddVoxelOccupant(target, hole));
+        Assert.True(grid.TryAddVoxelOccupant(target, body, out OccupantTicket original));
+        Assert.True(grid.TryAddVoxelOccupant(other, body, out OccupantTicket duplicate));
+        Assert.True(grid.TryAddVoxelOccupant(upper, above));
+        Assert.True(grid.TryRemoveVoxelOccupant(target, hole));
+
+        SwiftList<OccupantHit<TestOccupant>> hits = new SwiftList<OccupantHit<TestOccupant>>();
+        GridScanScratch scratch = new GridScanScratch();
+        GridScanManager.Resident.ScanRadiusHitsInto(world, Vector3d.Zero, Fixed64.One, hits, scratch);
+        Assert.Equal(2, hits.Count);
+        Assert.True(hits[0].Matches(original));
+        Assert.False(hits[0].Matches(duplicate));
+        Assert.True(hits[1].Matches(duplicate));
+        Assert.False(default(OccupantHit<TestOccupant>).Matches(default));
+        OccupantHit<TestOccupant> saved = hits[0];
+        Assert.True(grid.TryRemoveVoxelOccupant(target, body));
+        Assert.True(grid.TryAddVoxelOccupant(target, body, out OccupantTicket replacement));
+        GridScanManager.Resident.ScanRadiusHitsInto(world, Vector2d.Zero, Fixed64.One, hits, scratch);
+        Assert.Equal(2, hits.Count);
+        Assert.DoesNotContain(hits, hit => hit.Matches(original));
+        Assert.Contains(hits, hit => hit.Matches(replacement));
+        Assert.True(saved.Matches(original));
+        Assert.False(saved.Matches(replacement));
+
+        GridScanManager.Resident.ScanRadiusHitsInto(world, Vector2d.Zero, Fixed64.One, hits, scratch,
+            Fixed64.One, occupant => occupant == above);
+        Assert.Same(above, Assert.Single(hits).Occupant);
+        Assert.Equal(Fixed64.One, hits[0].DistanceSquared);
+        GridScanManager.Resident.ScanRadiusHitsInto(world, Vector3d.Zero, Fixed64.Two, hits, scratch,
+            occupant => occupant == above);
+        Assert.Equal(Fixed64.Two, Assert.Single(hits).DistanceSquared);
+
+        world.Reset();
+        grid = CreateSharedScanCell(world, storageKind, out target, out _, out _);
+        Assert.True(grid.TryAddVoxelOccupant(target, body, out OccupantTicket current));
+        GridScanManager.Resident.ScanRadiusHitsInto(world, Vector3d.Zero, Fixed64.One, hits, scratch);
+        Assert.True(Assert.Single(hits).Matches(current));
+        Assert.False(hits[0].Matches(replacement));
+        Assert.False(hits[0].Matches(duplicate));
+
+        var selected = new SwiftList<OccupantHit<SelectedOccupant>>();
+        GridScanManager.Resident.ScanRadiusHitsInto(world, Vector3d.Zero, Fixed64.One, selected, scratch);
+        Assert.Empty(selected);
+        world.Reset(deactivate: true);
+        GridScanManager.Resident.ScanRadiusHitsInto(world, Vector3d.Zero, Fixed64.One, hits, scratch);
+        Assert.Empty(hits);
+    }
+
+    [Theory]
+    [InlineData(GridStorageKind.Dense)]
+    [InlineData(GridStorageKind.Sparse)]
     public void GetOccupants_ShouldSelectExactVoxelAcrossOverloads_WhenNeighborsShareScanCell(GridStorageKind storageKind)
     {
         using GridWorld world = GridWorldTestFactory.CreateWorld();

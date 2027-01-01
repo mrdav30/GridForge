@@ -30,10 +30,9 @@ plans instead of burying it in notes.
 
 ## Active Coordination
 
-[GF-Benchmark-018](benchmark-signal-hardening-backlog.md#gf-benchmark-018--registration-aware-spatial-queries)
-remains separate from the completed partition work. Recheck registration costs
-against Trailblazer's spatial and top-down crowds before proposing a different
-query result. Gravitas owns the next physics investigation.
+Gravitas owns the next physics investigation. Trailblazer can now use
+[resident registration hits](../site/guides/Scan-Cells-and-Query-Flow.md#match-a-registration-you-already-own)
+for spatial and top-down crowds.
 
 ## Deferred Design
 

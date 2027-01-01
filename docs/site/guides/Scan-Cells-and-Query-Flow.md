@@ -27,6 +27,22 @@ loaded grid, even when a higher-priority sparse hole masks the lower voxel. Both
 scopes preserve distinct registrations of the same occupant.
 [Named grids and overlap](World-Changes-and-Composition.md#named-grids-and-overlap)
 
+### Match a registration you already own
+
+For a simulation that tracks its own tickets, pass a
+`SwiftList<OccupantHit<T>>` and a `GridScanScratch` to
+`GridScanManager.Resident.ScanRadiusHitsInto`. The same sphere and XZ
+overloads return one hit per registration in resident scan order.
+Read `hit.Occupant` and `hit.DistanceSquared` to rank candidates.
+Use `hit.Matches(ticket)` to identify the particular registration that
+produced a hit. A second registration of that body has its own ticket.
+
+Keep poses and registrations stable while processing the results.
+The occupant is a live reference. Distance and identity describe the
+scan, so a saved hit can still match a ticket after removal. For a
+current check, use `GridScanManager.TryGetVoxelOccupant` with the world,
+registered address and ticket. Reuse both buffers on the next scan.
+
 ## Why Scan Cells Exist
 
 A pure voxel-by-voxel occupant scan does not scale well. Many queries only need

@@ -19,31 +19,7 @@ concerns outside active feature work.
 
 ## Active Signals
 
-Highest priority first.
-
-### GF-Benchmark-018 — Registration-Aware Spatial Queries
-
-**Medium priority.** Start after [Trailblazer G6](https://github.com/mrdav30/Trailblazer/blob/a15675ef5da6d0467a4d202c079e7912f8851854/docs/feature-work/2026-12-22-movement-groups-and-local-steering-plan.md#g6--verify-crowds-recovery-and-cost)
-provides both crowd workloads. In the [TRB-Benchmark-044 replay](https://github.com/mrdav30/Trailblazer/blob/a15675ef5da6d0467a4d202c079e7912f8851854/docs/feature-work/2026-12-22-movement-groups-and-local-steering-plan.md#g3-follow-up-on-a-quiet-machine)
-with GridForge `4173835` and Trailblazer `98c111c4` on Windows x64 Release,
-64 ungrouped spatial actors made about 1,600 ticket checks in 896 scans.
-Omitting validation on known-live registrations saved 3.09% of frame
-cycles. A replacement at the same address must still fail validation.
-
-Compare [resident radius scans](../../src/GridForge/Grids/Managers/GridScanManager.Resident.cs)
-plus ticket lookup with an opt-in result carrying the occupant,
-`WorldVoxelIndex` and `OccupantTicket`. Measure returning squared distance
-separately. Include buffer size and copying costs. Preserve result order,
-multiple registrations and ticket invalidation on removal, replacement
-and reset. Require faster complete spatial and top-down frames with
-matching replay and no extra warm allocations.
-
-Use the existing 2D occupant-only scan as a control for time and allocations.
-Run the linked crowd replay separately to measure registration checks.
-
-```sh
-dotnet run --project tests/GridForge.Benchmarks -c Release -- all --filter '*ScanRadiusMemoryBenchmarks*'
-```
+No active signals.
 
 ## Resolved Signals
 
@@ -51,6 +27,7 @@ dotnet run --project tests/GridForge.Benchmarks -c Release -- all --filter '*Sca
 | --------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a id="gf-benchmark-020"></a>GF-Benchmark-020 | Medium | Closed locally. Direct projection and ordered row reads cut hex bounds time by 78–96% across 36 cases. | [Controls and validation](done/hexagonal-voxel-tracing-plan.md#phase-5--measurements) |
 | <a id="gf-benchmark-019--resident-bounds-coverage"></a>GF-Benchmark-019                                         | Medium   | Closed locally. Direct projection and dense row copies cut 1,024 orbit bounds traces from 986 to 269 µs with zero warm bytes.               | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-019--resident-bounds-coverage)                                         |
+| <a id="gf-benchmark-018--registration-aware-spatial-queries"></a>GF-Benchmark-018                               | Medium   | Resident hits reuse distance and match tickets in both dimensions. Occupant-only scans retain their own loop.                               | [Crowd trials and storage](benchmark-signal-evidence.md#gf-benchmark-018--registration-aware-spatial-queries)                                |
 | <a id="gf-benchmark-017--planar-body-sweep-cost"></a>GF-Benchmark-017                                           | Medium   | Closed locally. Exact bounds reduced a rectangular single-cell step from 65.55 to 2.31 µs.                                                  | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-017--planar-body-sweep-cost)                                           |
 | <a id="gf-benchmark-016--cost-of-certified-mixed-topology-contact-witnesses"></a>GF-Benchmark-016               | Medium   | Closed locally. An 18-portal streamed refresh saved 46–66 µs on this host.                                                                  | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-016--cost-of-certified-mixed-topology-contact-witnesses)               |
 | <a id="gf-benchmark-015--one-unrepresentable-grid-expands-bounded-contact-discovery"></a>GF-Benchmark-015       | High     | Closed locally. The full bridge query fell from 800 to 20 probes using the existing spatial index.                                          | [Workload and verification](benchmark-signal-evidence.md#gf-benchmark-015--one-unrepresentable-grid-expands-bounded-contact-discovery)       |

@@ -11,6 +11,7 @@ using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using GridForge.Utility;
+using SwiftCollections;
 #if !GRIDFORGE_DISABLE_MEMORYPACK
 using MemoryPack;
 #endif
@@ -183,6 +184,15 @@ internal static partial class Program
         var scan3D = GridScanManager.ScanRadius(world, new Vector3d(1, 0, 0), Fixed64.One);
         if (!scan3D.Select(a => a.GlobalId).SequenceEqual(spatial))
             throw new InvalidOperationException("Ordered 3D radius scan changed.");
+
+        var hits = new SwiftList<OccupantHit<Agent>>();
+        var scratch = new GridScanScratch();
+        GridScanManager.Resident.ScanRadiusHitsInto(world, new Vector2d(1, 0), Fixed64.One, hits, scratch);
+        if (!hits.Select(hit => hit.Occupant.GlobalId).SequenceEqual(planar))
+            throw new InvalidOperationException("Ordered 2D resident hits changed.");
+        GridScanManager.Resident.ScanRadiusHitsInto(world, new Vector3d(1, 0, 0), Fixed64.One, hits, scratch);
+        if (!hits.Select(hit => hit.Occupant.GlobalId).SequenceEqual(spatial))
+            throw new InvalidOperationException("Ordered 3D resident hits changed.");
 
         CheckTrace(GridTracer.TraceLine(world, Vector2d.Zero, new Vector2d(2, 0)));
         CheckTrace(GridTracer.TraceLine(world, Vector3d.Zero, new Vector3d(2, 0, 0)));

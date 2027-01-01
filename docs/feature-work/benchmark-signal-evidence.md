@@ -3,6 +3,44 @@
 Detailed workloads, commands and results for the
 [benchmark backlog](benchmark-signal-hardening-backlog.md).
 
+### GF-Benchmark-018 — Registration-Aware Spatial Queries
+
+[Trailblazer's original control](https://github.com/mrdav30/Trailblazer/blob/a15675ef5da6d0467a4d202c079e7912f8851854/docs/feature-work/2026-12-22-movement-groups-and-local-steering-plan.md#g3-follow-up-on-a-quiet-machine)
+at GridForge `4173835` and Trailblazer `98c111c4` made about 1,600
+ticket checks in 896 scans of 64 ungrouped actors. Omitting those
+checks on known-live registrations saved 3.09% of frame cycles.
+The check still matters if a host replaces a ticket at the same address.
+
+Repeat the [64 and 128 walker trips](https://github.com/mrdav30/Trailblazer/blob/develop/docs/feature-work/done/benchmark-signal-evidence.md#trb-benchmark-079---registration-aware-neighbor-discovery)
+on GridForge `f5d025eb`, Trailblazer `7163efb1` and their coordinated
+changes. Compare Windows x64 .NET 10 Release builds. A reference,
+world address, ticket and squared distance occupy 72 B per hit. The
+full prototype visited occupied slots by index to recover the ticket.
+It saved 8–13% spatial and 3–4% top-down cycles in screening.
+
+For identification, a caller with a ticket only needs to match
+the process-unique generation. The 24 B result keeps the existing
+slot enumerator. At 128 entries, its array payload is 3 KiB versus
+1 KiB for references alone or 9 KiB with addresses and tickets.
+Growing each pool from empty through the two crowd sizes allocated
+3,968 B more than references, down from 15,872 B extra for full
+identities. Warm allocations matched.
+
+A shared result writer added 2–4% in the existing occupant-only 2D
+scan. Keep that loop intact and share cell selection. One separate
+resident hit loop handles either distance metric. Replay
+`ScanRadiusMemoryBenchmarks.ScanRadiusInto2D_WarmScratch` in a
+disposable Release host with 8,192 occupants per layer. Take 512
+calls per sample, discard two of 12 and reverse launch order.
+The paired medians with tiering off were 871.0 → 871.7 million
+cycles (+0.09%, within noise), with matching counts and 0 B allocated.
+Tiered timings varied more. The two paired runs favored the candidate.
+
+The compact result saved 11–14% spatial and 3–4% top-down across
+grouped A* and Flow trips with tiering off. Reopen for a consumer
+that needs addresses without owning tickets, or if repeating an
+occupant-only control shows a sustained increase.
+
 ### GF-Benchmark-019 — Resident bounds coverage
 
 **Closed locally 2026-12-26.** In Gravitas `GRV-Benchmark-059`, the

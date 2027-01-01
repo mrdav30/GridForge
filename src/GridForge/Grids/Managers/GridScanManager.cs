@@ -335,20 +335,29 @@ public static partial class GridScanManager
         }
     }
 
-    private static void ScanRadiusCore<T>(GridWorld world, Vector3d center, Fixed64 radius,
-        SwiftList<T> results, GridScanScratch scratch, bool planar, bool effective,
-        Func<IVoxelOccupant, bool>? occupantCondition, Func<byte, bool>? groupCondition) where T : IVoxelOccupant
+    private static bool PrepareRadiusScan<T>(GridWorld world, Vector3d center, Fixed64 radius,
+        SwiftList<T> results, GridScanScratch scratch, bool planar, out Vector3d first, out Vector3d second)
     {
         ChronicleGuard.ThrowIfNull(results, nameof(results));
         ChronicleGuard.ThrowIfNull(scratch, nameof(scratch));
         results.Clear();
+        first = second = default;
         if (world == null || !world.IsActive)
-            return;
+            return false;
 
         Vector3d extent = new Vector3d(radius, planar ? Fixed64.Zero : radius, radius);
-        Vector3d first = center - extent;
-        Vector3d second = center + extent;
+        first = center - extent;
+        second = center + extent;
         GridTracer.AddCoveredScanCellsTo(world, first, second, scratch.ScanCells, scratch);
+        return true;
+    }
+
+    private static void ScanRadiusCore<T>(GridWorld world, Vector3d center, Fixed64 radius,
+        SwiftList<T> results, GridScanScratch scratch, bool planar, bool effective,
+        Func<IVoxelOccupant, bool>? occupantCondition, Func<byte, bool>? groupCondition) where T : IVoxelOccupant
+    {
+        if (!PrepareRadiusScan(world, center, radius, results, scratch, planar, out var first, out var second))
+            return;
 
         // A registration elsewhere in a touched scan cell may have moved inside the
         // radius. Determine visibility by its registered voxel before reading host positions.

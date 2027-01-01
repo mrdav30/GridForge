@@ -334,6 +334,40 @@ public partial class ScanCell
         }
     }
 
+    /// <summary>Filters registrations by sphere or by an XZ circle on one local layer.</summary>
+    internal void AddResidentHits<T>(
+        SwiftList<OccupantHit<T>> results,
+        Vector3d position,
+        Fixed64 squaredRadius,
+        int? localLayerY,
+        Func<IVoxelOccupant, bool>? occupantCondition,
+        Func<byte, bool>? groupCondition) where T : IVoxelOccupant
+    {
+        if (_voxelOccupants == null)
+            return;
+
+        bool planar = localLayerY.HasValue;
+        int layer = localLayerY.GetValueOrDefault();
+        foreach (var (voxel, bucket) in _voxelOccupants)
+        {
+            if (planar && voxel.y != layer)
+                continue;
+
+            foreach (OccupantEntry entry in bucket)
+            {
+                IVoxelOccupant occupant = entry.Occupant;
+                if (!OccupantPassesFilters(occupant, occupantCondition, groupCondition) || occupant is not T typed)
+                    continue;
+
+                Fixed64 distanceSquared = planar
+                    ? GridPlane2d.DistanceSquaredXZ(occupant.Position, position)
+                    : (occupant.Position - position).MagnitudeSquared;
+                if (distanceSquared <= squaredRadius)
+                    results.Add(new OccupantHit<T>(typed, distanceSquared, entry.Generation));
+            }
+        }
+    }
+
     internal void CollectHiddenRegistrations(GridWorld world, Vector3d min, Vector3d max, bool composed,
         GridScanScratch scratch, bool planar, Fixed64 layerY)
     {

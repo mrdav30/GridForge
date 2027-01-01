@@ -54,6 +54,7 @@ public sealed class GridScanCoverageOrderTests
         Vector3d queryMax = new Vector3d(20, 20, 20);
         SwiftList<ScanCell> cells = new SwiftList<ScanCell>();
         SwiftList<TestOccupant> occupants = new SwiftList<TestOccupant>();
+        SwiftList<OccupantHit<TestOccupant>> hits = new SwiftList<OccupantHit<TestOccupant>>();
         GridScanScratch scratch = new GridScanScratch();
 
         Assert.Equal(expectedCells, GridTracer.GetCoveredScanCells(world, queryMin, queryMax)
@@ -67,6 +68,8 @@ public sealed class GridScanCoverageOrderTests
             Assert.Equal(expectedCells, cells.Select(cell => (cell.GridIndex, cell.CellKey)));
             GridScanManager.Resident.ScanRadiusInto(world, Vector3d.Zero, (Fixed64)20, occupants, scratch);
             Assert.Equal(expectedOccupants, occupants);
+            GridScanManager.Resident.ScanRadiusHitsInto(world, Vector3d.Zero, (Fixed64)20, hits, scratch);
+            Assert.Equal(expectedOccupants, hits.Select(hit => hit.Occupant));
 
             // Reusing the same scratch must not retain prior candidates or results.
             Vector3d outside = new Vector3d(100, 100, 100);
