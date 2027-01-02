@@ -101,6 +101,14 @@ Dense ranges visit X, then Y, then Z, with Z changing fastest. Copying a
 contiguous row preserves that order. Sparse grids retain their configured
 block traversal.
 
+For one known dense rectangular grid, use
+`GridTracer.Resident.TryGetDenseVoxelRange` to get the same inclusive local
+index bounds without collecting the voxels. The query uses only the supplied
+grid, even if a higher-priority grid overlaps it. An empty range or a null,
+inactive, sparse or hex grid returns false with both indices set to default.
+Use `GridTracer.Resident.GetCoveredVoxelsInto` when you need every resident
+grid or the individual voxels in an irregular footprint.
+
 Hex-prism grids use axial coordinates in the XZ plane. Hex line tracing snaps endpoints
 through the grid topology, interpolates in axial/cube space, and rounds
 deterministically to `VoxelIndex(q, layer, r)`.

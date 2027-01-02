@@ -11,6 +11,21 @@ namespace GridForge.Spatial.Tests;
 public sealed class PartitionProviderTests
 {
     [Fact]
+    public void BoundedInspection_ShouldFindSecondInlinePartitionWithinOneChargedLookup()
+    {
+        // Pooled scan cells can retain overflow storage from an earlier grid.
+        PartitionProvider<object> provider = new();
+        var target = new PartitionB();
+        Assert.True(provider.TryAdd(typeof(PartitionA), new PartitionA()));
+        Assert.True(provider.TryAdd(typeof(PartitionB), target));
+
+        Assert.True(provider.TryGetWithinInspectionLimit(
+            typeof(PartitionB), typeof(PartitionA), typeof(PartitionC), 1, out ulong work, out var found));
+        Assert.Equal(1UL, work);
+        Assert.Same(target, found);
+    }
+
+    [Fact]
     public void TryAdd_FirstAndSecondConcreteTypes_ShouldNotAllocate()
     {
         PartitionProvider<object> warmup = new();

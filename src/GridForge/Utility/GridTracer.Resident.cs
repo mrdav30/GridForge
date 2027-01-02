@@ -9,6 +9,8 @@ using System;
 using System.Collections.Generic;
 using FixedMathSharp;
 using GridForge.Grids;
+using GridForge.Grids.Storage;
+using GridForge.Grids.Topology;
 using GridForge.Spatial;
 using SwiftCollections;
 
@@ -45,6 +47,29 @@ public static partial class GridTracer
         public static IEnumerable<GridVoxelSet> GetCoveredVoxels(GridWorld world, Vector2d boundsMin, Vector2d boundsMax,
             Fixed64 layerY = default, Fixed64? padding = null) =>
             GetCoveredVoxels(world, GridPlane2d.ToWorld(boundsMin, layerY), GridPlane2d.ToWorld(boundsMax, layerY), padding);
+
+        /// <summary>Finds the inclusive local voxel range covered by a world-space box on one dense rectangular grid.</summary>
+        /// <param name="grid">The resident grid to inspect, regardless of overlapping grids or their priority.</param>
+        /// <param name="boundsMin">First world-space corner.</param>
+        /// <param name="boundsMax">Second world-space corner.</param>
+        /// <param name="minimum">Lowest covered index on each axis, or default on failure.</param>
+        /// <param name="maximum">Highest covered index on each axis, or default on failure.</param>
+        /// <param name="padding">Positive expansion in world units applied before ordering the corners.</param>
+        /// <returns>True for a nonempty range. Null, inactive, sparse and hex grids return false.</returns>
+        /// <remarks>Uses the same outward rounding and clipping as resident voxel coverage without enumerating voxels.</remarks>
+        public static bool TryGetDenseVoxelRange(VoxelGrid? grid, Vector3d boundsMin, Vector3d boundsMax,
+            out VoxelIndex minimum, out VoxelIndex maximum, Fixed64? padding = null)
+        {
+            if (grid == null || !grid.IsActive || grid.StorageKind != GridStorageKind.Dense
+                || grid.Topology.Kind != GridTopologyKind.RectangularPrism)
+            {
+                minimum = maximum = default;
+                return false;
+            }
+
+            var (min, max) = CreatePaddedOrderedBounds(boundsMin, boundsMax, padding);
+            return TopologyVoxelRangeUtility.TryGetCandidateRange(grid, min, max, out minimum, out maximum);
+        }
 
         /// <summary>Collects physical voxels in a world-space box across every resident layer.</summary>
         public static void GetCoveredVoxelsInto(GridWorld world, Vector3d boundsMin, Vector3d boundsMax,

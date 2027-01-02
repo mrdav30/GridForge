@@ -721,6 +721,57 @@ public class GridTracerTests : IDisposable
     }
 
     [Fact]
+    public void TryGetDenseVoxelRange_ShouldMatchEveryResidentVoxelAfterPaddingOrderingAndClipping()
+    {
+        var config = new GridConfiguration(new Vector3d(-6, -2, -4), new Vector3d(6, 2, 4),
+            topologyMetrics: GridTopologyMetrics.Rectangular((Fixed64)3, (Fixed64)2, (Fixed64)2));
+        Assert.True(_world.TryAddGrid(config, out ushort slot));
+        var grid = _world.ActiveGrids[slot];
+        var from = new Vector3d(-7, 0, 2);
+        var to = new Vector3d(-3, 0, -2);
+
+        Assert.True(GridTracer.Resident.TryGetDenseVoxelRange(grid, from, to, out var min, out var max, Fixed64.Half));
+        Assert.Equal(new VoxelIndex(0, 0, 1), min);
+        Assert.Equal(new VoxelIndex(2, 2, 3), max);
+
+        var voxels = new SwiftList<Voxel>();
+        GridTracer.Resident.GetCoveredVoxelsInto(_world, from, to, voxels, new GridTraceScratch(), Fixed64.Half);
+        int i = 0;
+        for (int x = min.x; x <= max.x; x++)
+            for (int y = min.y; y <= max.y; y++)
+                for (int z = min.z; z <= max.z; z++)
+                    Assert.Equal(new VoxelIndex(x, y, z), voxels[i++].Index);
+        Assert.Equal(voxels.Count, i);
+    }
+
+    [Fact]
+    public void TryGetDenseVoxelRange_ShouldReturnDefaultCornersForMissingOrUnsupportedCoverage()
+    {
+        AssertMissing(null);
+        AssertMissing(new VoxelGrid());
+        Assert.True(_world.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.One), out ushort slot));
+        AssertMissing(_world.ActiveGrids[slot], new Vector3d(2, 0, 0));
+        Assert.True(_world.TryRemoveGrid(slot));
+
+        Assert.True(_world.TryAddGrid(CreateSparseConfig(Vector3d.Zero, Vector3d.One),
+            new[] { new VoxelIndex(0, 0, 0) }, out slot));
+        AssertMissing(_world.ActiveGrids[slot]);
+        Assert.True(_world.TryRemoveGrid(slot));
+
+        var hex = CreateHexConfiguration(GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One), new VoxelIndex(1, 0, 1));
+        Assert.True(_world.TryAddGrid(hex, out slot));
+        AssertMissing(_world.ActiveGrids[slot]);
+
+        static void AssertMissing(VoxelGrid candidate, Vector3d point = default)
+        {
+            Assert.False(GridTracer.Resident.TryGetDenseVoxelRange(candidate, point, point,
+                out var minimum, out var maximum));
+            Assert.False(minimum.IsAllocated);
+            Assert.False(maximum.IsAllocated);
+        }
+    }
+
+    [Fact]
     public void GetCoveredVoxels_ShouldReturnConfiguredSparseVoxelsOnly()
     {
         GridConfiguration config = CreateSparseConfig(new Vector3d(0, 0, 0), new Vector3d(4, 0, 4));
