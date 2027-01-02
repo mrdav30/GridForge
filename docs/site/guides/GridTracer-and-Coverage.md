@@ -107,7 +107,7 @@ index bounds without collecting the voxels. The query uses only the supplied
 grid, even if a higher-priority grid overlaps it. An empty range or a null,
 inactive, sparse or hex grid returns false with both indices set to default.
 Use `GridTracer.Resident.GetCoveredVoxelsInto` when you need every resident
-grid or the individual voxels in an irregular footprint.
+grid, configured sparse voxels or the individual voxel objects.
 
 Hex-prism grids use axial coordinates in the XZ plane. Hex line tracing snaps endpoints
 through the grid topology, interpolates in axial/cube space, and rounds
@@ -124,6 +124,32 @@ tops and `q + 2r` for flat tops). Exact ties follow the same nearest-even
 rounding as center placement relative to the first center. Both storage
 kinds emit Q, then layer, then R. Scan cells and metered address queries
 retain the padded corner projection and their existing traversal rules.
+
+For one dense hex grid, `GridTracer.Resident.TryGetDenseHexCoverage` gives
+the same local intervals without collecting voxel objects. Pass an optional
+`centerBounds` to keep only centers inside a second inclusive world-space
+box. This filter applies **after** radius expansion and layer rounding.
+For example, to count covered addresses without walking every layer or R
+coordinate, supply a grid and two world-space corners.
+
+```csharp
+int count = 0;
+if (GridTracer.Resident.TryGetDenseHexCoverage(grid, min, max, out var coverage))
+{
+    int layers = coverage.LastLayer - coverage.FirstLayer + 1;
+    for (int q = coverage.FirstQ; q <= coverage.LastQ; q++)
+    {
+        if (coverage.TryGetRow(q, out int firstR, out int lastR))
+            count += layers * (lastR - firstR + 1);
+    }
+}
+```
+
+Check each row. A narrow center filter can skip alternating Q values on
+a flat-top grid. Use `coverage.Contains(index)` for a single local address.
+Keep the grid generation with any retained result. The range alone cannot
+distinguish a replacement grid. Empty coverage and null, inactive, sparse
+or rectangular grids return false and an empty range.
 
 The shared axial inverse uses the same quantized width and row step as forward
 center projection. Its remaining center-rounding error is bounded independently

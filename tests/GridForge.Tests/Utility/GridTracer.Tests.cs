@@ -655,6 +655,9 @@ public class GridTracerTests : IDisposable
 
         Assert.Equal(gridIndex, Assert.Single(voxels).GridIndex);
         Assert.Equal(gridIndex, Assert.Single(scanCells).GridIndex);
+        Assert.True(GridTracer.Resident.TryGetDenseHexCoverage(_world.ActiveGrids[gridIndex],
+            point, point, out var range, Fixed64.Half, FixedBoundBox.FromMinMax(point, point)));
+        Assert.True(range.Contains(new VoxelIndex(0, 0, 0)));
     }
 
     [Theory]
@@ -718,6 +721,21 @@ public class GridTracerTests : IDisposable
 
         GridTracer.TraceLineInto(_world, start, end, results, scratch, layerY: layerY);
         Assert.Equal(expected, CopyCoveredVoxelIndices(results));
+    }
+
+    [Fact]
+    public void TryGetDenseHexCoverage_ShouldReturnEmptyForMissingOrRectangularGrids()
+    {
+        AssertMissing(null);
+        AssertMissing(new VoxelGrid());
+        Assert.True(_world.TryAddGrid(new GridConfiguration(Vector3d.Zero, Vector3d.One), out ushort slot));
+        AssertMissing(_world.ActiveGrids[slot]);
+
+        static void AssertMissing(VoxelGrid grid)
+        {
+            Assert.False(GridTracer.Resident.TryGetDenseHexCoverage(grid, Vector3d.Zero, Vector3d.One, out var empty));
+            Assert.False(empty.TryGetRow(0, out _, out _));
+        }
     }
 
     [Fact]

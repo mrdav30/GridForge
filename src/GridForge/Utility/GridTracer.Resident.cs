@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using FixedMathSharp;
+using FixedMathSharp.Geometry;
 using GridForge.Grids;
 using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
@@ -69,6 +70,31 @@ public static partial class GridTracer
 
             var (min, max) = CreatePaddedOrderedBounds(boundsMin, boundsMax, padding);
             return TopologyVoxelRangeUtility.TryGetCandidateRange(grid, min, max, out minimum, out maximum);
+        }
+
+        /// <summary>Finds the local rows covered by a world-space box on one dense hex-prism grid.</summary>
+        /// <param name="grid">The resident grid to inspect, regardless of overlapping grids or their priority.</param>
+        /// <param name="boundsMin">First world-space corner.</param>
+        /// <param name="boundsMax">Second world-space corner.</param>
+        /// <param name="coverage">Nonempty local coverage on success, or the empty default on failure.</param>
+        /// <param name="padding">Positive expansion in world units applied before ordering the corners.</param>
+        /// <param name="centerBounds">Optional inclusive world-space filter on the selected voxel centers.</param>
+        /// <returns>False for a null, inactive, sparse or rectangular grid, or if no centers qualify.</returns>
+        /// <remarks>
+        /// Applies the resident radius expansion in X/Z and outward layer rounding before filtering centers.
+        /// A narrow filter can leave some Q rows empty. No voxels are enumerated.
+        /// </remarks>
+        public static bool TryGetDenseHexCoverage(VoxelGrid? grid, Vector3d boundsMin, Vector3d boundsMax,
+            out HexCoverageRange coverage, Fixed64? padding = null, FixedBoundBox? centerBounds = null)
+        {
+            coverage = default;
+            if (grid == null || !grid.IsActive || grid.StorageKind != GridStorageKind.Dense
+                || grid.Topology.Kind != GridTopologyKind.HexPrism)
+                return false;
+
+            var (queryMin, queryMax) = CreatePaddedOrderedBounds(boundsMin, boundsMax, padding);
+            return TopologyVoxelRangeUtility.TryClipHexBounds(grid, queryMin, queryMax, out var min, out var max)
+                && HexCoverageRange.TryCreate(grid, min, max, centerBounds, out coverage);
         }
 
         /// <summary>Collects physical voxels in a world-space box across every resident layer.</summary>

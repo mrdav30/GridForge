@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using FixedMathSharp;
+using FixedMathSharp.Geometry;
 using GridForge.Configuration;
 using GridForge.Grids.Storage;
 using GridForge.Grids.Topology;
@@ -59,6 +60,13 @@ public class HexBoundsCoverageTests
             Assert.Equal(expected, results.Select(v => v.WorldIndex));
             GridTracer.GetCoveredVoxelsInto(world, point, point, results, scratch);
             Assert.Equal(expected, results.Select(v => v.WorldIndex));
+            bool found = GridTracer.Resident.TryGetDenseHexCoverage(grid, point, point, out var coverage);
+            Assert.Equal(storage == GridStorageKind.Dense && expected.Length != 0, found);
+            if (storage == GridStorageKind.Dense)
+            {
+                Assert.Equal(expected.Select(v => v.VoxelIndex), Enumerate(coverage));
+                Assert.Equal(expected, physical.Where(v => coverage.Contains(v.Index)).Select(v => v.WorldIndex));
+            }
         }
 
         foreach (Voxel voxel in physical)
@@ -77,6 +85,57 @@ public class HexBoundsCoverageTests
         Check(origin + Vector3d.Up * unit);
         Assert.Equal(physical, GridTracer.Resident.GetCoveredVoxels(world, end, origin).SelectMany(g => g.Voxels));
         Assert.Equal(physical, GridTracer.GetCoveredVoxels(world, end, origin).SelectMany(g => g.Voxels));
+    }
+
+    [Fact]
+    public void DenseHexCoverage_FilterPreservesAlternatingRowsAndOutwardLayerSelection()
+    {
+        using GridWorld world = GridWorldTestFactory.CreateWorld();
+        var metrics = GridTopologyMetrics.Hex(Fixed64.One, Fixed64.One, HexOrientation.FlatTop);
+        Vector3d end = HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(4, 2, 4), metrics);
+        var config = new GridConfiguration(Vector3d.Zero, end, topologyKind: GridTopologyKind.HexPrism, topologyMetrics: metrics);
+        Assert.True(world.TryAddGrid(config, out var slot));
+        VoxelGrid grid = world.ActiveGrids[slot];
+
+        // At half column 3 only Q=1 and Q=3 have a center. Y=1 is reached
+        // by outward rounding even though the padded query lies below it.
+        Vector3d first = HexCoordinateUtility.AxialToWorldOffset(new VoxelIndex(1, 1, 1), metrics);
+        var clip = FixedBoundBox.FromMinMax(new Vector3d(Fixed64.Zero, Fixed64.One, first.Z), new Vector3d(end.X, Fixed64.One, first.Z));
+        var min = new Vector3d(Fixed64.Zero, Fixed64.Zero, first.Z);
+        var max = new Vector3d(end.X, Fixed64.Zero, first.Z);
+        Assert.True(GridTracer.Resident.TryGetDenseHexCoverage(grid, min, max, out var range, Fixed64.Half, clip));
+        Assert.Equal(new[] { new VoxelIndex(1, 1, 1), new VoxelIndex(3, 1, 0) }, Enumerate(range));
+        Assert.False(range.TryGetRow(2, out int low, out int high));
+        Assert.Equal((0, 0), (low, high));
+        Assert.False(range.Contains(new VoxelIndex(-1, 1, 1)));
+        Assert.False(range.Contains(new VoxelIndex(1, 0, 1)));
+        Assert.False(range.Contains(new VoxelIndex(1, 2, 1)));
+        Assert.False(range.Contains(new VoxelIndex(1, 1, 0)));
+        Assert.False(range.Contains(new VoxelIndex(1, 1, 2)));
+
+        var between = new Vector3d(first.X, Fixed64.Half, first.Z);
+        AssertEmpty(Vector3d.Zero, end, between);
+        AssertEmpty(Vector3d.Zero, end, first + Vector3d.Forward * Fixed64.MinIncrement);
+        AssertEmpty(Vector3d.Zero, end, end + Vector3d.One);
+        AssertEmpty(Vector3d.Zero, Vector3d.Zero, new Vector3d(end.X, Fixed64.Zero, Fixed64.Zero));
+        AssertEmpty(Vector3d.Zero, Vector3d.Zero, new Vector3d(Fixed64.Zero, Fixed64.Zero, end.Z));
+
+        void AssertEmpty(Vector3d from, Vector3d to, Vector3d center)
+        {
+            var filter = FixedBoundBox.FromMinMax(center, center);
+            Assert.False(GridTracer.Resident.TryGetDenseHexCoverage(grid, from, to, out var empty, centerBounds: filter));
+            Assert.Empty(Enumerate(empty));
+            Assert.False(empty.Contains(default));
+        }
+    }
+
+    private static System.Collections.Generic.IEnumerable<VoxelIndex> Enumerate(HexCoverageRange range)
+    {
+        for (int q = range.FirstQ; q <= range.LastQ; q++)
+            if (range.TryGetRow(q, out int first, out int last))
+                for (int layer = range.FirstLayer; layer <= range.LastLayer; layer++)
+                    for (int r = first; r <= last; r++)
+                        yield return new VoxelIndex(q, layer, r);
     }
 
     [Theory]
